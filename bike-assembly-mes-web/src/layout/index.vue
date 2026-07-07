@@ -5,7 +5,8 @@
       <div class="header-left">🚲 自行车装配 MES 系统</div>
       <div class="header-right">
         <el-icon><User /></el-icon>
-        <span>{{ userStore.nickname }}</span>
+        <span>{{ nickname }}</span>
+        <el-button type="danger" link size="small" style="margin-left:12px" @click="handleLogout">退出</el-button>
       </div>
     </header>
 
@@ -89,6 +90,33 @@
               <span>质检单</span>
             </el-menu-item>
           </el-sub-menu>
+
+          <el-sub-menu index="report">
+            <template #title>
+              <el-icon><DataAnalysis /></el-icon>
+              <span>报表中心</span>
+            </template>
+            <el-menu-item index="/report/work-order">
+              <el-icon><Document /></el-icon>
+              <span>生产工单报表</span>
+            </el-menu-item>
+            <el-menu-item index="/report/inventory">
+              <el-icon><Goods /></el-icon>
+              <span>库存报表</span>
+            </el-menu-item>
+            <el-menu-item index="/report/quality">
+              <el-icon><Checked /></el-icon>
+              <span>质量检验报表</span>
+            </el-menu-item>
+            <el-menu-item index="/report/equipment-repair">
+              <el-icon><Monitor /></el-icon>
+              <span>设备维修报表</span>
+            </el-menu-item>
+            <el-menu-item index="/report/andon">
+              <el-icon><Warning /></el-icon>
+              <span>安灯告警报表</span>
+            </el-menu-item>
+          </el-sub-menu>
         </el-menu>
       </aside>
 
@@ -102,11 +130,26 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useRoute } from 'vue-router'
-import { useUserStore } from '@/stores/user'
+import { useRoute, useRouter } from 'vue-router'
+import axios from 'axios'
 
 const route = useRoute()
-const userStore = useUserStore()
+const router = useRouter()
 
 const activeMenu = computed(() => route.path)
+const nickname = computed(() => {
+  try {
+    const raw = localStorage.getItem('userInfo')
+    return raw ? JSON.parse(raw).nickname : '管理员'
+  } catch { return '管理员' }
+})
+
+async function handleLogout() {
+  try {
+    await axios.post('/admin/user/logout')
+  } catch { /* ignore */ }
+  localStorage.removeItem('token')
+  localStorage.removeItem('userInfo')
+  router.replace('/login')
+}
 </script>

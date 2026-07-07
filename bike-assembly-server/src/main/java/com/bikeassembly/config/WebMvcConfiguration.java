@@ -1,13 +1,20 @@
 package com.bikeassembly.config;
 
+import com.bikeassembly.interceptor.JwtTokenAdminInterceptor;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 @Configuration
 @Slf4j
+@RequiredArgsConstructor
 public class WebMvcConfiguration implements WebMvcConfigurer {
+
+    private final JwtTokenAdminInterceptor jwtTokenAdminInterceptor;
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
@@ -16,5 +23,25 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
                 .allowedHeaders("*")
                 .allowCredentials(true);
+    }
+
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        log.info("注册 JWT 拦截器...");
+        registry.addInterceptor(jwtTokenAdminInterceptor)
+                .addPathPatterns("/admin/**")
+                .excludePathPatterns(
+                        "/admin/user/login",
+                        "/admin/user/logout",
+                        "/admin/health",
+                        "/favicon.ico"
+                );
+    }
+
+    @Override
+    public void addResourceHandlers(ResourceHandlerRegistry registry) {
+        // 静态资源放行
+        registry.addResourceHandler("/static/**")
+                .addResourceLocations("classpath:/static/");
     }
 }

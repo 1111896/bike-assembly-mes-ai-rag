@@ -1,0 +1,69 @@
+<template>
+  <PageContainer title="库存报表">
+    <div class="search-bar">
+      <el-input v-model="form.itemId" placeholder="物料ID" clearable style="width:120px" />
+      <el-input v-model="form.locationId" placeholder="库位ID" clearable style="width:120px" />
+      <el-input v-model="form.itemType" placeholder="物料类型" clearable style="width:110px" />
+      <el-button type="primary" @click="fetchData">查询</el-button>
+      <el-button @click="reset">重置</el-button>
+      <el-button type="success" :loading="exporting" @click="doExport">导出 Excel</el-button>
+    </div>
+    <el-table :data="tableData" v-loading="loading" border stripe empty-text="暂无数据">
+      <el-table-column prop="inventoryId" label="ID" width="70" />
+      <el-table-column prop="itemCode" label="物料编码" width="110" />
+      <el-table-column prop="itemName" label="物料名称" min-width="120" />
+      <el-table-column prop="locationCode" label="库位编码" width="110" />
+      <el-table-column prop="locationName" label="库位名称" min-width="100" />
+      <el-table-column prop="quantity" label="库存数量" width="90" />
+      <el-table-column prop="lockedQuantity" label="锁定数量" width="90" />
+      <el-table-column prop="unit" label="单位" width="70" />
+      <el-table-column prop="batchNo" label="批次号" width="110" />
+      <el-table-column prop="updateTime" label="更新时间" width="160" />
+    </el-table>
+  </PageContainer>
+</template>
+
+<script setup lang="ts">
+import { reactive, ref, onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
+import PageContainer from '@/components/PageContainer.vue'
+import { getInventoryReport, exportInventoryReport, type InventoryReportRow } from '@/api/report'
+
+const tableData = ref<InventoryReportRow[]>([])
+const loading = ref(false)
+const exporting = ref(false)
+const form = reactive<Record<string, unknown>>({ itemId: '', locationId: '', itemType: '' })
+
+onMounted(() => fetchData())
+
+async function fetchData() {
+  loading.value = true
+  try {
+    const params = { ...form } as Record<string, unknown>
+    Object.keys(params).forEach(k => { if (!params[k]) delete params[k] })
+    tableData.value = await getInventoryReport(params)
+  } catch { /* handled */ }
+  finally { loading.value = false }
+}
+
+function reset() { form.itemId = ''; form.locationId = ''; form.itemType = ''; fetchData() }
+
+async function doExport() {
+  exporting.value = true
+  try {
+    const params = { ...form } as Record<string, unknown>
+    Object.keys(params).forEach(k => { if (!params[k]) delete params[k] })
+    const res = await exportInventoryReport(params)
+    downloadBlob(res.data as Blob, '库存报表.xlsx')
+    ElMessage.success('导出成功')
+  } catch { /* handled */ }
+  finally { exporting.value = false }
+}
+
+function downloadBlob(blob: Blob, fileName: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url; a.download = fileName; a.click()
+  URL.revokeObjectURL(url)
+}
+</script>

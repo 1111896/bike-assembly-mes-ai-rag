@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bikeassembly.mapper.ReportMapper">
+
+    <!-- ==================== 生产工单报表 ==================== -->
+    <select id="queryWorkOrderReport" resultType="com.bikeassembly.vo.report.WorkOrderReportVO">
+        SELECT
+            wo.work_order_id AS workOrderId,
+            wo.work_order_no AS workOrderNo,
+            wo.order_no      AS orderNo,
+            wo.item_id       AS itemId,
+            bi.item_code     AS itemCode,
+            bi.item_name     AS itemName,
+            wo.plan_qty      AS planQty,
+            wo.unit          AS unit,
+            wo.status        AS status,
+            wo.plan_start_time AS planStartTime,
+            wo.plan_end_time   AS planEndTime,
+            wo.create_time   AS createTime
+        FROM pro_work_order wo
+        LEFT JOIN base_item bi ON bi.item_id = wo.item_id
+        <where>
+            <if test="startTime != null and startTime != ''">
+                AND wo.create_time &gt;= #{startTime}
+            </if>
+            <if test="endTime != null and endTime != ''">
+                AND wo.create_time &lt;= #{endTime}
+            </if>
+            <if test="status != null and status != ''">
+                AND wo.status = #{status}
+            </if>
+            <if test="itemId != null">
+                AND wo.item_id = #{itemId}
+            </if>
+        </where>
+        ORDER BY wo.create_time DESC
+    </select>
+
+    <!-- ==================== 库存报表 ==================== -->
+    <select id="queryInventoryReport" resultType="com.bikeassembly.vo.report.InventoryReportVO">
+        SELECT
+            wi.inventory_id  AS inventoryId,
+            wi.item_id       AS itemId,
+            bi.item_code     AS itemCode,
+            bi.item_name     AS itemName,
+            wi.location_id   AS locationId,
+            wl.location_code AS locationCode,
+            wl.location_name AS locationName,
+            wi.qty           AS quantity,
+            wi.locked_qty    AS lockedQuantity,
+            bi.unit          AS unit,
+            wi.batch_no      AS batchNo,
+            wi.update_time   AS updateTime
+        FROM wms_inventory wi
+        LEFT JOIN base_item bi ON bi.item_id = wi.item_id
+        LEFT JOIN wms_location wl ON wl.location_id = wi.location_id
+        <where>
+            <if test="itemId != null">
+                AND wi.item_id = #{itemId}
+            </if>
+            <if test="locationId != null">
+                AND wi.location_id = #{locationId}
+            </if>
+            <if test="itemType != null and itemType != ''">
+                AND bi.item_type = #{itemType}
+            </if>
+        </where>
+        ORDER BY wi.update_time DESC
+    </select>
+
+    <!-- ==================== 质检报表 ==================== -->
+    <select id="queryQualityReport" resultType="com.bikeassembly.vo.report.QualityReportVO">
+        SELECT
+            qi.inspection_id   AS inspectionId,
+            qi.inspection_no   AS inspectionNo,
+            qi.work_order_id   AS workOrderId,
+            wo.work_order_no   AS workOrderNo,
+            bi.item_name       AS itemName,
+            bi.item_code       AS itemCode,
+            qi.result          AS result,
+            qi.inspector       AS inspector,
+            qi.inspection_time AS inspectionTime,
+            qi.status          AS status
+        FROM qms_inspection qi
+        LEFT JOIN pro_work_order wo ON wo.work_order_id = qi.work_order_id
+        LEFT JOIN base_item bi ON bi.item_id = wo.item_id
+        <where>
+            <if test="startTime != null and startTime != ''">
+                AND qi.inspection_time &gt;= #{startTime}
+            </if>
+            <if test="endTime != null and endTime != ''">
+                AND qi.inspection_time &lt;= #{endTime}
+            </if>
+            <if test="result != null and result != ''">
+                AND qi.result = #{result}
+            </if>
+            <if test="workOrderId != null">
+                AND qi.work_order_id = #{workOrderId}
+            </if>
+        </where>
+        ORDER BY qi.inspection_time DESC
+    </select>
+
+    <!-- ==================== 设备维修报表 ==================== -->
+    <select id="queryEquipmentRepairReport" resultType="com.bikeassembly.vo.report.EquipmentRepairReportVO">
+        SELECT
+            er.repair_id       AS repairId,
+            er.equipment_id    AS equipmentId,
+            be.equipment_code  AS equipmentCode,
+            be.equipment_name  AS equipmentName,
+            er.fault_desc      AS faultDesc,
+            er.report_user     AS reportUser,
+            er.repair_user     AS repairUser,
+            er.status          AS status,
+            er.report_time     AS reportTime,
+            er.finish_time     AS finishTime,
+            er.result_desc     AS resultDesc
+        FROM eqm_repair_order er
+        LEFT JOIN base_equipment be ON be.equipment_id = er.equipment_id
+        <where>
+            <if test="startTime != null and startTime != ''">
+                AND er.report_time &gt;= #{startTime}
+            </if>
+            <if test="endTime != null and endTime != ''">
+                AND er.report_time &lt;= #{endTime}
+            </if>
+            <if test="equipmentId != null">
+                AND er.equipment_id = #{equipmentId}
+            </if>
+            <if test="status != null and status != ''">
+                AND er.status = #{status}
+            </if>
+        </where>
+        ORDER BY er.report_time DESC
+    </select>
+
+    <!-- ==================== 安灯告警报表 ==================== -->
+    <select id="queryAndonReport" resultType="com.bikeassembly.vo.report.AndonReportVO">
+        SELECT
+            aa.alert_id       AS alertId,
+            aa.alert_no       AS alertNo,
+            aa.alert_type     AS alertType,
+            aa.alert_level    AS alertLevel,
+            aa.unit_id        AS unitId,
+            bwu.unit_name     AS unitName,
+            aa.equipment_id   AS equipmentId,
+            aa.status         AS status,
+            aa.create_time    AS createTime,
+            aa.handle_time    AS handleTime
+        FROM andon_alert aa
+        LEFT JOIN base_work_unit bwu ON bwu.unit_id = aa.unit_id
+        <where>
+            <if test="startTime != null and startTime != ''">
+                AND aa.create_time &gt;= #{startTime}
+            </if>
+            <if test="endTime != null and endTime != ''">
+                AND aa.create_time &lt;= #{endTime}
+            </if>
+            <if test="alertType != null and alertType != ''">
+                AND aa.alert_type = #{alertType}
+            </if>
+            <if test="level != null and level != ''">
+                AND aa.alert_level = #{level}
+            </if>
+            <if test="status != null and status != ''">
+                AND aa.status = #{status}
+            </if>
+        </where>
+        ORDER BY aa.create_time DESC
+    </select>
+
+</mapper>

@@ -20,6 +20,8 @@ bike-assembly-mes
 - Java 17
 - MyBatis-Plus
 - MySQL
+- RabbitMQ (Spring AMQP)
+- JWT (jjwt 0.11.5)
 - Lombok
 - Maven 多模块
 
@@ -152,7 +154,223 @@ DELETE /admin/sys-config/1
 - `GET http://localhost:8080/admin/base-route/list`
 - `GET http://localhost:8080/admin/base-equipment/list`
 
-## 注意
+## 登录认证
 
-这个版本是基础骨架，方便你们先跑通数据库和接口，然后 push 到 Gitee。
-登录认证、权限、分页查询、复杂业务校验、前端联调接口，可以后续在自己的 feature 分支上继续写。
+### 登录接口
+
+```text
+POST /admin/user/login
+```
+
+请求示例：
+
+```json
+{ "username": "admin", "password": "123456" }
+```
+
+响应示例：
+
+```json
+{
+  "code": 1,
+  "msg": "success",
+  "data": {
+    "id": 1,
+    "username": "admin",
+    "nickname": "系统管理员",
+    "roleId": 1,
+    "token": "eyJhbGciOiJIUzI1NiJ9..."
+  }
+}
+```
+
+### 后续请求携带 token
+
+请求头加上：
+
+```text
+token: eyJhbGciOiJIUzI1NiJ9...
+```
+
+所有 `/admin/**` 接口（除 login/logout/health 外）都需要携带有效 token。
+
+### 退出接口
+
+```text
+POST /admin/user/logout
+```
+
+---
+
+## 消息队列
+
+### RabbitMQ 默认配置
+
+| 配置项 | 默认值 |
+|--------|--------|
+| host | localhost |
+| port | 5672 |
+| username | guest |
+| password | guest |
+| virtual-host | / |
+
+可通过环境变量覆盖：
+- `RABBITMQ_HOST`
+- `RABBITMQ_PORT`
+- `RABBITMQ_USERNAME`
+- `RABBITMQ_PASSWORD`
+- `RABBITMQ_VHOST`
+
+### 交换机
+
+**DirectExchange**：`bike.mes.exchange`
+
+### 队列和路由键
+
+| 队列 | RoutingKey | 用途 |
+|------|-----------|------|
+| `bike.mes.work.order.queue` | `bike.mes.work.order` | 工单通知 |
+| `bike.mes.inventory.queue` | `bike.mes.inventory` | 库存变更 |
+| `bike.mes.quality.queue` | `bike.mes.quality` | 质检异常 |
+| `bike.mes.equipment.queue` | `bike.mes.equipment` | 设备维修 |
+| `bike.mes.andon.queue` | `bike.mes.andon` | 安灯告警 |
+
+消息体为 JSON 格式，通过 `Jackson2JsonMessageConverter` 自动序列化/反序列化。
+
+### 本地启动 RabbitMQ
+
+```bash
+docker run -d --name rabbitmq \
+  -p 5672:5672 \
+  -p 15672:15672 \
+  rabbitmq:3-management
+```
+
+启动后访问管理界面：http://localhost:15672（guest/guest）。
+
+### 测试消息发送
+
+先登录获取 token：
+
+```bash
+curl -X POST http://localhost:8080/admin/user/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"123456"}'
+```
+
+用返回的 token 调用测试接口：
+
+```bash
+TOKEN="your-token-here"
+
+# 发送测试消息
+curl -X POST http://localhost:8080/admin/message-test/work-order -H "token:$TOKEN"
+curl -X POST http://localhost:8080/admin/message-test/inventory  -H "token:$TOKEN"
+curl -X POST http://localhost:8080/admin/message-test/quality    -H "token:$TOKEN"
+curl -X POST http://localhost:8080/admin/message-test/equipment  -H "token:$TOKEN"
+curl -X POST http://localhost:8080/admin/message-test/andon      -H "token:$TOKEN"
+```
+
+消费者收到消息后会在控制台打印日志。
+
+### 注意
+
+- 项目启动时如果 RabbitMQ 未运行，Spring AMQP 默认会尝试重连，不会导致启动失败。
+- 但如果重连持续失败，启动可能被阻塞。建议先启动 RabbitMQ，再启动应用。
+
+---
+
+## 报表模块
+
+### 报表查询接口
+
+所有报表接口均在 `/admin/report` 下，需要登录 token。
+
+| 接口 | 说明 |
+|------|------|
+| `GET /admin/report/work-order` | 生产工单报表 |
+| `GET /admin/report/inventory` | 库存报表 |
+| `GET /admin/report/quality` | 质量检验报表 |
+| `GET /admin/report/equipment-repair` | 设备维修报表 |
+| `GET /admin/report/andon` | 安灯告警报表 |
+
+查询参数（全部可选，不传则不过滤）：
+
+**工单报表**：`startTime`, `endTime`, `status`, `itemId`
+**库存报表**：`itemId`, `locationId`, `itemType`
+**质检报表**：`startTime`, `endTime`, `result`, `workOrderId`
+**设备维修报表**：`startTime`, `endTime`, `equipmentId`, `status`
+**安灯告警报表**：`startTime`, `endTime`, `alertType`, `level`, `status`
+
+### 报表导出接口
+
+| 接口 | 说明 |
+|------|------|
+| `GET /admin/report/work-order/export` | 导出工单报表 Excel |
+| `GET /admin/report/inventory/export` | 导 出库存报表 Excel |
+| `GET /admin/report/quality/export` | 导出质检报表 Excel |
+| `GET /admin/report/equipment-repair/export` | 导出设备维修报表 Excel |
+| `GET /admin/report/andon/export` | 导出安灯告警报表 Excel |
+
+导出直接返回 `.xlsx` 文件，浏览器自动下载。
+
+### 积木报表集成
+
+项目预留了积木报表（JimuReport）集成接口：
+
+```text
+GET /admin/report/jimu/url
+```
+
+返回积木报表前端 URL，可用于 iframe 嵌入。
+
+如需启用完整积木报表功能，需要：
+1. 添加 `jimureport-spring-boot3-starter-fastjson2` 依赖
+2. 配置积木报表数据库表
+3. 配置积木报表 Maven 仓库
+
+---
+
+## 前端说明
+
+### 技术栈
+
+- Vue 3 + TypeScript + Vite
+- Element Plus + Element Plus Icons
+- Pinia + Vue Router
+- Axios
+
+### 启动前端
+
+```bash
+cd bike-assembly-mes-web
+npm install
+npm run dev
+```
+
+访问：http://localhost:5173
+
+### 页面结构
+
+| 路径 | 页面 | 说明 |
+|------|------|------|
+| `/login` | 登录页 | 无需登录即可访问 |
+| `/dashboard` | 首页 | 数据统计概览 |
+| `/system/user` | 用户管理 | CRUD 操作 |
+| `/system/config` | 参数配置 | CRUD 操作 |
+| `/base/item` | 物料管理 | CRUD 操作 |
+| `/base/equipment` | 设备台账 | CRUD 操作 |
+| `/production/work-order` | 工单管理 | CRUD 操作 |
+| `/warehouse/inventory` | 库存管理 | CRUD 操作 |
+| `/quality/inspection` | 质检单 | CRUD 操作 |
+| `/report/work-order` | 生产工单报表 | 查询 + 导出 |
+| `/report/inventory` | 库存报表 | 查询 + 导出 |
+| `/report/quality` | 质量检验报表 | 查询 + 导出 |
+| `/report/equipment-repair` | 设备维修报表 | 查询 + 导出 |
+| `/report/andon` | 安灯告警报表 | 查询 + 导出 |
+
+### 接口封装
+
+请求头 `token` 自动从 localStorage 携带，401 自动跳转登录页。
+
+导出接口使用 `responseType: 'blob'`，前端从响应流下载文件。

@@ -1,14 +1,42 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
+
+export interface UserInfo {
+  id: number
+  username: string
+  nickname: string
+  roleId: number
+  token: string
+}
 
 export const useUserStore = defineStore('user', () => {
-  const username = ref('管理员')
-  const nickname = ref('系统管理员')
+  const userInfo = ref<UserInfo | null>(loadUserInfo())
 
-  function setUser(name: string, nick: string) {
-    username.value = name
-    nickname.value = nick
+  const token = computed(() => userInfo.value?.token || '')
+  const nickname = computed(() => userInfo.value?.nickname || '未登录')
+  const username = computed(() => userInfo.value?.username || '')
+  const isLoggedIn = computed(() => !!userInfo.value?.token)
+
+  function loadUserInfo(): UserInfo | null {
+    try {
+      const raw = localStorage.getItem('userInfo')
+      return raw ? JSON.parse(raw) : null
+    } catch {
+      return null
+    }
   }
 
-  return { username, nickname, setUser }
+  function login(info: UserInfo) {
+    userInfo.value = info
+    localStorage.setItem('token', info.token)
+    localStorage.setItem('userInfo', JSON.stringify(info))
+  }
+
+  function logout() {
+    userInfo.value = null
+    localStorage.removeItem('token')
+    localStorage.removeItem('userInfo')
+  }
+
+  return { userInfo, token, nickname, username, isLoggedIn, login, logout }
 })

@@ -3,6 +3,12 @@ import Layout from '@/layout/index.vue'
 
 const routes: RouteRecordRaw[] = [
   {
+    path: '/login',
+    name: 'Login',
+    component: () => import('@/views/login/index.vue'),
+    meta: { title: '登录', noAuth: true }
+  },
+  {
     path: '/',
     component: Layout,
     redirect: '/dashboard',
@@ -13,6 +19,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/dashboard/index.vue'),
         meta: { title: '首页', icon: 'HomeFilled' }
       },
+      // 系统管理
       {
         path: 'system/user',
         name: 'SystemUser',
@@ -25,6 +32,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/system/config.vue'),
         meta: { title: '参数配置', icon: 'Setting' }
       },
+      // 基础数据
       {
         path: 'base/item',
         name: 'BaseItem',
@@ -37,23 +45,57 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/base/equipment.vue'),
         meta: { title: '设备台账', icon: 'Monitor' }
       },
+      // 生产执行
       {
         path: 'production/work-order',
         name: 'ProWorkOrder',
         component: () => import('@/views/production/workOrder.vue'),
         meta: { title: '工单管理', icon: 'Document' }
       },
+      // 仓储库存
       {
         path: 'warehouse/inventory',
         name: 'WmsInventory',
         component: () => import('@/views/warehouse/inventory.vue'),
         meta: { title: '库存管理', icon: 'Goods' }
       },
+      // 质量管理
       {
         path: 'quality/inspection',
         name: 'QmsInspection',
         component: () => import('@/views/quality/inspection.vue'),
         meta: { title: '质检单', icon: 'Checked' }
+      },
+      // 报表中心
+      {
+        path: 'report/work-order',
+        name: 'ReportWorkOrder',
+        component: () => import('@/views/report/workOrder.vue'),
+        meta: { title: '生产工单报表', icon: 'Document' }
+      },
+      {
+        path: 'report/inventory',
+        name: 'ReportInventory',
+        component: () => import('@/views/report/inventory.vue'),
+        meta: { title: '库存报表', icon: 'Goods' }
+      },
+      {
+        path: 'report/quality',
+        name: 'ReportQuality',
+        component: () => import('@/views/report/quality.vue'),
+        meta: { title: '质量检验报表', icon: 'Checked' }
+      },
+      {
+        path: 'report/equipment-repair',
+        name: 'ReportEquipmentRepair',
+        component: () => import('@/views/report/equipmentRepair.vue'),
+        meta: { title: '设备维修报表', icon: 'Monitor' }
+      },
+      {
+        path: 'report/andon',
+        name: 'ReportAndon',
+        component: () => import('@/views/report/andon.vue'),
+        meta: { title: '安灯告警报表', icon: 'Warning' }
       }
     ]
   }
@@ -62,6 +104,24 @@ const routes: RouteRecordRaw[] = [
 const router = createRouter({
   history: createWebHistory(),
   routes
+})
+
+// 路由守卫
+router.beforeEach((to, _from, next) => {
+  const token = localStorage.getItem('token')
+
+  // 登录页：已有 token → 跳转首页
+  if (to.path === '/login') {
+    if (token) return next('/dashboard')
+    return next()
+  }
+
+  // 其他页面：无 token → 跳转登录
+  if (!to.meta.noAuth && !token) {
+    return next('/login')
+  }
+
+  next()
 })
 
 export default router
