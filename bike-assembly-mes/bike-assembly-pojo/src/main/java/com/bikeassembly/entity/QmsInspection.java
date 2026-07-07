@@ -1,0 +1,45 @@
+package com.bikeassembly.entity;
+
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import lombok.Data;
+import java.time.LocalDateTime;
+
+import java.io.Serializable;
+
+@Data
+@TableName("qms_inspection")
+public class QmsInspection implements Serializable {
+
+    private static final long serialVersionUID = 1L;
+
+    /** 质检单ID */
+    @TableId(value = "inspection_id", type = IdType.AUTO)
+    private Long inspectionId;
+    /** 质检单号 */
+    @TableField("inspection_no")
+    private String inspectionNo;
+    /** 工单ID */
+    @TableField("work_order_id")
+    private Long workOrderId;
+    /** 工序ID */
+    @TableField("process_id")
+    private Long processId;
+    /** 检验结果 */
+    @TableField("result")
+    private String result;
+    /** 质检明细JSON */
+    @TableField("details_json")
+    private String detailsJson;
+    /** 检验人 */
+    @TableField("inspector")
+    private String inspector;
+    /** 检验时间 */
+    @TableField("inspection_time")
+    private LocalDateTime inspectionTime;
+    /** 状态 */
+    @TableField("status")
+    private String status;
+}

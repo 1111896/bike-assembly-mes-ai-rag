@@ -1,0 +1,33 @@
+package com.bikeassembly.dto;
+
+import lombok.Data;
+import java.time.LocalDateTime;
+
+import java.io.Serializable;
+
+@Data
+public class AndonAlertDTO implements Serializable {
+
+    private static final long serialVersionUID = 1L;
+
+    /** 告警ID */
+    private Long alertId;
+    /** 告警编号 */
+    private String alertNo;
+    /** 工单ID */
+    private Long workOrderId;
+    /** 生产单元ID */
+    private Long unitId;
+    /** 设备ID */
+    private Long equipmentId;
+    /** 告警类型 */
+    private String alertType;
+    /** 告警等级 */
+    private String alertLevel;
+    /** 状态 */
+    private String status;
+    /** 告警时间 */
+    private LocalDateTime createTime;
+    /** 处理时间 */
+    private LocalDateTime handleTime;
+}
