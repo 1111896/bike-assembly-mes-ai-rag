@@ -1,0 +1,194 @@
+<template>
+  <PageContainer title="用户管理">
+    <template #header>
+      <el-button type="primary" @click="handleAdd">
+        <el-icon><Plus /></el-icon> 新增用户
+      </el-button>
+    </template>
+
+    <!-- 搜索栏 -->
+    <div class="search-bar">
+      <el-input v-model="searchForm.username" placeholder="用户名" clearable />
+      <el-input v-model="searchForm.nickname" placeholder="昵称" clearable />
+      <el-button type="primary" @click="fetchList">查询</el-button>
+      <el-button @click="resetSearch">重置</el-button>
+    </div>
+
+    <!-- 表格 -->
+    <el-table :data="tableData" border stripe v-loading="loading" style="width: 100%">
+      <el-table-column prop="userId" label="ID" width="80" />
+      <el-table-column prop="username" label="用户名" width="120" />
+      <el-table-column prop="nickname" label="昵称" width="120" />
+      <el-table-column prop="phone" label="手机号" width="140" />
+      <el-table-column prop="roleId" label="角色ID" width="100" />
+      <el-table-column prop="status" label="状态" width="100">
+        <template #default="{ row }">
+          <el-tag :type="row.status === 1 ? 'success' : 'danger'" size="small">
+            {{ row.status === 1 ? '启用' : '禁用' }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column prop="createTime" label="创建时间" width="180" />
+      <el-table-column label="操作" min-width="150" fixed="right">
+        <template #default="{ row }">
+          <el-button type="primary" link size="small" @click="handleEdit(row)">编辑</el-button>
+          <el-popconfirm title="确定删除该用户吗？" @confirm="handleDelete(row.userId)">
+            <template #reference>
+              <el-button type="danger" link size="small">删除</el-button>
+            </template>
+          </el-popconfirm>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <!-- 新增/编辑对话框 -->
+    <el-dialog
+      v-model="dialogVisible"
+      :title="isEdit ? '编辑用户' : '新增用户'"
+      width="520px"
+      :close-on-click-modal="false"
+    >
+      <el-form ref="formRef" :model="form" :rules="rules" label-width="80px">
+        <el-form-item label="用户名" prop="username">
+          <el-input v-model="form.username" placeholder="请输入用户名" />
+        </el-form-item>
+        <el-form-item label="密码" prop="password">
+          <el-input v-model="form.password" placeholder="请输入密码" show-password />
+        </el-form-item>
+        <el-form-item label="昵称" prop="nickname">
+          <el-input v-model="form.nickname" placeholder="请输入昵称" />
+        </el-form-item>
+        <el-form-item label="手机号" prop="phone">
+          <el-input v-model="form.phone" placeholder="请输入手机号" />
+        </el-form-item>
+        <el-form-item label="角色ID" prop="roleId">
+          <el-input-number v-model="form.roleId" :min="1" placeholder="请输入角色ID" />
+        </el-form-item>
+        <el-form-item label="状态" prop="status">
+          <el-radio-group v-model="form.status">
+            <el-radio :value="1">启用</el-radio>
+            <el-radio :value="0">禁用</el-radio>
+          </el-radio-group>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="handleSubmit" :loading="submitting">确定</el-button>
+      </template>
+    </el-dialog>
+  </PageContainer>
+</template>
+
+<script setup lang="ts">
+import { reactive, ref, onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
+import type { FormInstance, FormRules } from 'element-plus'
+import PageContainer from '@/components/PageContainer.vue'
+import { getSysUserList, createSysUser, updateSysUser, deleteSysUser } from '@/api/sysUser'
+import type { SysUser } from '@/types/api'
+
+const tableData = ref<SysUser[]>([])
+const loading = ref(false)
+const dialogVisible = ref(false)
+const isEdit = ref(false)
+const submitting = ref(false)
+const formRef = ref<FormInstance>()
+const editId = ref<number>()
+
+const searchForm = reactive({
+  username: '',
+  nickname: ''
+})
+
+const form = reactive<SysUser>({
+  username: '',
+  password: '',
+  nickname: '',
+  phone: '',
+  roleId: 1,
+  status: 1
+})
+
+const rules: FormRules = {
+  username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
+  password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
+  nickname: [{ required: true, message: '请输入昵称', trigger: 'blur' }],
+  phone: [{ required: true, message: '请输入手机号', trigger: 'blur' }],
+  roleId: [{ required: true, message: '请选择角色', trigger: 'change' }],
+  status: [{ required: true, message: '请选择状态', trigger: 'change' }]
+}
+
+onMounted(() => {
+  fetchList()
+})
+
+async function fetchList() {
+  loading.value = true
+  try {
+    const res = await getSysUserList(searchForm)
+    tableData.value = Array.isArray(res) ? res : (res?.records || [])
+  } catch { /* 已在 request 拦截器中处理 */ }
+  finally { loading.value = false }
+}
+
+function resetSearch() {
+  searchForm.username = ''
+  searchForm.nickname = ''
+  fetchList()
+}
+
+function resetForm() {
+  form.username = ''
+  form.password = ''
+  form.nickname = ''
+  form.phone = ''
+  form.roleId = 1
+  form.status = 1
+}
+
+function handleAdd() {
+  isEdit.value = false
+  editId.value = undefined
+  resetForm()
+  dialogVisible.value = true
+}
+
+function handleEdit(row: SysUser) {
+  isEdit.value = true
+  editId.value = row.userId
+  form.username = row.username
+  form.password = ''
+  form.nickname = row.nickname
+  form.phone = row.phone
+  form.roleId = row.roleId
+  form.status = row.status
+  dialogVisible.value = true
+}
+
+async function handleSubmit() {
+  const valid = await formRef.value?.validate().catch(() => false)
+  if (!valid) return
+
+  submitting.value = true
+  try {
+    if (isEdit.value && editId.value) {
+      await updateSysUser(editId.value, { ...form })
+      ElMessage.success('编辑成功')
+    } else {
+      await createSysUser({ ...form })
+      ElMessage.success('新增成功')
+    }
+    dialogVisible.value = false
+    fetchList()
+  } catch { /* 已在 request 拦截器中处理 */ }
+  finally { submitting.value = false }
+}
+
+async function handleDelete(id: number) {
+  try {
+    await deleteSysUser(id)
+    ElMessage.success('删除成功')
+    fetchList()
+  } catch { /* 已在 request 拦截器中处理 */ }
+}
+</script>
