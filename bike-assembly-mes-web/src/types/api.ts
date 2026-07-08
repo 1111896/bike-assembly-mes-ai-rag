@@ -118,3 +118,36 @@ export interface QmsInspection {
   createTime?: string
   updateTime?: string
 }
+
+// ==================== 工序 ====================
+export interface BaseProcess {
+  processId?: number
+  processCode: string
+  processName: string
+  standardMinutes?: number
+  status: string
+  createTime?: string
+}
+
+// ==================== 工作单元 ====================
+export interface BaseWorkUnit {
+  unitId?: number
+  parentId?: number
+  unitCode: string
+  unitName: string
+  unitType: string
+  leader?: string
+  status: string
+  createTime?: string
+}
+
+// ==================== 库位 ====================
+export interface WmsLocation {
+  locationId?: number
+  parentId?: number
+  locationCode: string
+  locationName: string
+  locationType: string
+  status: string
+  createTime?: string
+}

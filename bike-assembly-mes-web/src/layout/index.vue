@@ -56,6 +56,14 @@
               <el-icon><Monitor /></el-icon>
               <span>设备台账</span>
             </el-menu-item>
+            <el-menu-item index="/base/process">
+              <el-icon><SetUp /></el-icon>
+              <span>工序管理</span>
+            </el-menu-item>
+            <el-menu-item index="/base/work-unit">
+              <el-icon><Grid /></el-icon>
+              <span>工作单元</span>
+            </el-menu-item>
           </el-sub-menu>
 
           <el-sub-menu index="production">
@@ -77,6 +85,10 @@
             <el-menu-item index="/warehouse/inventory">
               <el-icon><List /></el-icon>
               <span>库存管理</span>
+            </el-menu-item>
+            <el-menu-item index="/warehouse/location">
+              <el-icon><Location /></el-icon>
+              <span>库位管理</span>
             </el-menu-item>
           </el-sub-menu>
 

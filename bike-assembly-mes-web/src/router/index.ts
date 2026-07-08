@@ -45,6 +45,18 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/base/equipment.vue'),
         meta: { title: '设备台账', icon: 'Monitor' }
       },
+      {
+        path: 'base/process',
+        name: 'BaseProcess',
+        component: () => import('@/views/base/process.vue'),
+        meta: { title: '工序管理', icon: 'SetUp' }
+      },
+      {
+        path: 'base/work-unit',
+        name: 'BaseWorkUnit',
+        component: () => import('@/views/base/workUnit.vue'),
+        meta: { title: '工作单元', icon: 'Grid' }
+      },
       // 生产执行
       {
         path: 'production/work-order',
@@ -58,6 +70,12 @@ const routes: RouteRecordRaw[] = [
         name: 'WmsInventory',
         component: () => import('@/views/warehouse/inventory.vue'),
         meta: { title: '库存管理', icon: 'Goods' }
+      },
+      {
+        path: 'warehouse/location',
+        name: 'WmsLocation',
+        component: () => import('@/views/warehouse/location.vue'),
+        meta: { title: '库位管理', icon: 'Location' }
       },
       // 质量管理
       {
