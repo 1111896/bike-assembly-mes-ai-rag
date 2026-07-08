@@ -179,6 +179,32 @@ export interface BaseBom {
   updateTime?: string
 }
 
+// ==================== 工艺路线 ====================
+export interface BaseRoute {
+  routeId?: number
+  itemId?: number
+  routeCode: string
+  version: string
+  stepsJson: string
+  status: string
+  createTime?: string
+  updateTime?: string
+}
+
+// ==================== 安灯告警 ====================
+export interface AndonAlert {
+  alertId?: number
+  alertNo: string
+  workOrderId?: number
+  unitId?: number
+  equipmentId?: number
+  alertType: string
+  alertLevel: string
+  status: string
+  createTime?: string
+  handleTime?: string
+}
+
 // ==================== 缺陷 ====================
 export interface QmsDefect {
   defectId?: number

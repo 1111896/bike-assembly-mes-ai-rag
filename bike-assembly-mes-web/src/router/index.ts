@@ -63,6 +63,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/base/bom.vue'),
         meta: { title: 'BOM 管理', icon: 'Files' }
       },
+      {
+        path: 'base/route',
+        name: 'BaseRoute',
+        component: () => import('@/views/base/route.vue'),
+        meta: { title: '工艺路线', icon: 'Share' }
+      },
       // 生产执行
       {
         path: 'production/work-order',
@@ -75,6 +81,12 @@ const routes: RouteRecordRaw[] = [
         name: 'ProWorkProcess',
         component: () => import('@/views/production/workProcess.vue'),
         meta: { title: '生产工序', icon: 'Connection' }
+      },
+      {
+        path: 'production/andon-alert',
+        name: 'AndonAlert',
+        component: () => import('@/views/production/andonAlert.vue'),
+        meta: { title: '安灯告警管理', icon: 'Bell' }
       },
       // 仓储库存
       {
