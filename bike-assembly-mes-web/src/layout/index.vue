@@ -41,6 +41,22 @@
               <el-icon><Tools /></el-icon>
               <span>参数配置</span>
             </el-menu-item>
+            <el-menu-item index="/system/role">
+              <el-icon><UserFilled /></el-icon>
+              <span>角色管理</span>
+            </el-menu-item>
+            <el-menu-item index="/system/menu">
+              <el-icon><Menu /></el-icon>
+              <span>菜单管理</span>
+            </el-menu-item>
+            <el-menu-item index="/system/oper-log">
+              <el-icon><Notebook /></el-icon>
+              <span>操作日志</span>
+            </el-menu-item>
+            <el-menu-item index="/system/erp-sync-log">
+              <el-icon><Refresh /></el-icon>
+              <span>ERP 同步日志</span>
+            </el-menu-item>
           </el-sub-menu>
 
           <el-sub-menu index="base">
@@ -98,6 +114,14 @@
             <el-menu-item index="/production/repair-order">
               <el-icon><Wrench /></el-icon>
               <span>设备维修工单</span>
+            </el-menu-item>
+            <el-menu-item index="/production/safety-event">
+              <el-icon><WarningFilled /></el-icon>
+              <span>安全事件</span>
+            </el-menu-item>
+            <el-menu-item index="/production/safety-training">
+              <el-icon><School /></el-icon>
+              <span>安全培训</span>
             </el-menu-item>
           </el-sub-menu>
 

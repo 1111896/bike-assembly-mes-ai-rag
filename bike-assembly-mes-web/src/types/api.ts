@@ -266,3 +266,74 @@ export interface EqmRepairOrder {
   resultDesc: string
   createTime?: string
 }
+
+// ==================== 角色管理 ====================
+export interface SysRole {
+  roleId?: number
+  roleName: string
+  roleKey: string
+  status: string
+  createTime?: string
+}
+
+// ==================== 菜单管理 ====================
+export interface SysMenu {
+  menuId?: number
+  parentId?: number
+  menuName: string
+  path: string
+  perms: string
+  menuType: string
+  orderNum: number
+  status: string
+}
+
+// ==================== 操作日志 ====================
+export interface SysOperLog {
+  logId?: number
+  module: string
+  operType: string
+  operUser: string
+  operIp: string
+  requestMethod: string
+  status: string
+  operTime: string
+  errorMsg: string
+}
+
+// ==================== ERP 同步日志 ====================
+export interface ErpSyncLog {
+  syncId?: number
+  bizType: string
+  bizId: string
+  syncDirection: string
+  syncStatus: string
+  requestData: string
+  responseData: string
+  syncTime: string
+}
+
+// ==================== 安全事件 ====================
+export interface SafSafetyEvent {
+  eventId?: number
+  parentId?: number
+  eventType: string
+  title: string
+  level: string
+  responsibleUser: string
+  status: string
+  eventTime: string
+  closeTime: string
+}
+
+// ==================== 安全培训 ====================
+export interface SafTraining {
+  trainingId?: number
+  trainingTitle: string
+  trainingType: string
+  trainer: string
+  startTime: string
+  endTime: string
+  usersJson: string
+  status: string
+}

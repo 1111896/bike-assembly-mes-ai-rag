@@ -32,6 +32,30 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/system/config.vue'),
         meta: { title: '参数配置', icon: 'Setting' }
       },
+      {
+        path: 'system/role',
+        name: 'SystemRole',
+        component: () => import('@/views/system/role.vue'),
+        meta: { title: '角色管理', icon: 'UserFilled' }
+      },
+      {
+        path: 'system/menu',
+        name: 'SystemMenu',
+        component: () => import('@/views/system/menu.vue'),
+        meta: { title: '菜单管理', icon: 'Menu' }
+      },
+      {
+        path: 'system/oper-log',
+        name: 'SystemOperLog',
+        component: () => import('@/views/system/operLog.vue'),
+        meta: { title: '操作日志', icon: 'Notebook' }
+      },
+      {
+        path: 'system/erp-sync-log',
+        name: 'SystemErpSyncLog',
+        component: () => import('@/views/system/erpSyncLog.vue'),
+        meta: { title: 'ERP 同步日志', icon: 'Refresh' }
+      },
       // 基础数据
       {
         path: 'base/item',
@@ -99,6 +123,18 @@ const routes: RouteRecordRaw[] = [
         name: 'EqmRepairOrder',
         component: () => import('@/views/production/repairOrder.vue'),
         meta: { title: '设备维修工单', icon: 'Wrench' }
+      },
+      {
+        path: 'production/safety-event',
+        name: 'SafSafetyEvent',
+        component: () => import('@/views/production/safetyEvent.vue'),
+        meta: { title: '安全事件', icon: 'WarningFilled' }
+      },
+      {
+        path: 'production/safety-training',
+        name: 'SafTraining',
+        component: () => import('@/views/production/safetyTraining.vue'),
+        meta: { title: '安全培训', icon: 'School' }
       },
       // 仓储库存
       {
