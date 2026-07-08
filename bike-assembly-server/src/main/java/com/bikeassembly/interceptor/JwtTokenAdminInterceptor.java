@@ -3,6 +3,8 @@ package com.bikeassembly.interceptor;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.utils.JwtUtil;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.MalformedJwtException;
@@ -15,8 +17,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 /**
  * JWT 拦截器：校验 admin 端请求的 token，并将 userId 放入 BaseContext。
+ * 注意：拦截器 preHandle 中的异常不会被 @RestControllerAdvice 捕获，
+ * 因此这里直接写 JSON 响应。
  */
 @Component
 @Slf4j
@@ -24,6 +32,8 @@ import org.springframework.web.servlet.HandlerInterceptor;
 public class JwtTokenAdminInterceptor implements HandlerInterceptor {
 
     private final JwtUtil jwtUtil;
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper()
+            .registerModule(new JavaTimeModule());
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
@@ -40,9 +50,7 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
 
         if (token == null || token.isBlank()) {
             log.warn("请求缺少 token，URI={}", request.getRequestURI());
-            response.setStatus(HttpStatus.UNAUTHORIZED.value());
-            response.setContentType("application/json;charset=UTF-8");
-            response.getWriter().write("{\"code\":0,\"msg\":\"" + MessageConstant.TOKEN_INVALID + "\"}");
+            writeErrorResponse(response, HttpStatus.UNAUTHORIZED, MessageConstant.TOKEN_INVALID);
             return false;
         }
 
@@ -55,21 +63,15 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
             return true;
         } catch (ExpiredJwtException e) {
             log.warn("token 已过期，URI={}", request.getRequestURI());
-            response.setStatus(HttpStatus.UNAUTHORIZED.value());
-            response.setContentType("application/json;charset=UTF-8");
-            response.getWriter().write("{\"code\":0,\"msg\":\"token已过期\"}");
+            writeErrorResponse(response, HttpStatus.UNAUTHORIZED, "token已过期，请重新登录");
             return false;
         } catch (SignatureException | MalformedJwtException e) {
             log.warn("token 无效，URI={}", request.getRequestURI());
-            response.setStatus(HttpStatus.UNAUTHORIZED.value());
-            response.setContentType("application/json;charset=UTF-8");
-            response.getWriter().write("{\"code\":0,\"msg\":\"" + MessageConstant.TOKEN_INVALID + "\"}");
+            writeErrorResponse(response, HttpStatus.UNAUTHORIZED, MessageConstant.TOKEN_INVALID);
             return false;
         } catch (Exception e) {
             log.error("JWT 解析异常，URI={}", request.getRequestURI(), e);
-            response.setStatus(HttpStatus.UNAUTHORIZED.value());
-            response.setContentType("application/json;charset=UTF-8");
-            response.getWriter().write("{\"code\":0,\"msg\":\"" + MessageConstant.TOKEN_INVALID + "\"}");
+            writeErrorResponse(response, HttpStatus.UNAUTHORIZED, MessageConstant.TOKEN_INVALID);
             return false;
         }
     }
@@ -79,5 +81,24 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
             throws Exception {
         // 清理 ThreadLocal，防止内存泄漏
         BaseContext.removeCurrentId();
+    }
+
+    /**
+     * 写 JSON 错误响应，格式与 Result 保持一致。
+     */
+    private void writeErrorResponse(HttpServletResponse response, HttpStatus status, String message)
+            throws Exception {
+        response.setStatus(status.value());
+        response.setContentType("application/json;charset=UTF-8");
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("code", 0);
+        body.put("msg", message);
+        body.put("data", null);
+        body.put("path", null);
+        body.put("timestamp", LocalDateTime.now().toString());
+        body.put("requestId", null);
+
+        response.getWriter().write(OBJECT_MAPPER.writeValueAsString(body));
     }
 }

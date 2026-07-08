@@ -1,33 +1,125 @@
 package com.bikeassembly.exception;
 
 import com.bikeassembly.result.Result;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import java.util.stream.Collectors;
+
 /**
  * 全局异常处理器。
+ * 所有异常统一返回 Result 结构，前端只读 msg。
  */
 @RestControllerAdvice
 @Slf4j
 public class GlobalExceptionHandler {
 
+    // ==================== 业务异常 ====================
+
+    @ExceptionHandler(BaseException.class)
+    public Result<Void> handleBaseException(BaseException ex) {
+        log.warn("业务异常：{}", ex.getMessage());
+        return Result.error(ex.getCode(), ex.getMessage());
+    }
+
+    // ==================== 参数校验异常 ====================
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public Result<Void> handleMethodArgumentNotValid(MethodArgumentNotValidException ex) {
+        String msg = ex.getBindingResult().getFieldErrors().stream()
+                .map(FieldError::getDefaultMessage)
+                .collect(Collectors.joining("；"));
+        log.warn("参数校验失败：{}", msg);
+        return Result.error(400, msg);
+    }
+
+    @ExceptionHandler(org.springframework.validation.BindException.class)
+    public Result<Void> handleBindException(org.springframework.validation.BindException ex) {
+        String msg = ex.getFieldErrors().stream()
+                .map(fe -> fe.getField() + "：" + fe.getDefaultMessage())
+                .collect(Collectors.joining("；"));
+        log.warn("参数绑定失败：{}", msg);
+        return Result.error(400, msg);
+    }
+
+    @ExceptionHandler(jakarta.validation.ConstraintViolationException.class)
+    public Result<Void> handleConstraintViolation(jakarta.validation.ConstraintViolationException ex) {
+        String msg = ex.getConstraintViolations().stream()
+                .map(v -> v.getPropertyPath() + "：" + v.getMessage())
+                .collect(Collectors.joining("；"));
+        log.warn("约束校验失败：{}", msg);
+        return Result.error(400, msg);
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public Result<Void> handleMissingParam(MissingServletRequestParameterException ex) {
+        log.warn("缺少必要参数：{}", ex.getParameterName());
+        return Result.error(400, "缺少必要参数：" + ex.getParameterName());
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public Result<Void> handleHttpMessageNotReadable(HttpMessageNotReadableException ex) {
+        log.warn("请求体格式错误：{}", ex.getMessage());
+        return Result.error(400, "请求体格式错误，请检查 JSON 格式");
+    }
+
+    // ==================== 安全异常 ====================
+
+    @ExceptionHandler(UnauthorizedException.class)
+    public ResponseEntity<Result<Void>> handleUnauthorized(UnauthorizedException ex) {
+        log.warn("未授权访问：{}", ex.getMessage());
+        Result<Void> result = Result.error(401, ex.getMessage());
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(result);
+    }
+
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<Result<Void>> handleForbidden(ForbiddenException ex) {
+        log.warn("权限不足：{}", ex.getMessage());
+        Result<Void> result = Result.error(403, ex.getMessage());
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(result);
+    }
+
+    // ==================== 数据库异常 ====================
+
+    @ExceptionHandler(DuplicateKeyException.class)
+    public Result<Void> handleDuplicateKey(DuplicateKeyException ex) {
+        log.warn("唯一键冲突：{}", ex.getMessage());
+        return Result.error("数据已存在，请检查唯一字段是否重复");
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public Result<Void> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
+        log.warn("数据完整性冲突：{}", ex.getMessage());
+        return Result.error("数据操作冲突，可能存在关联数据约束");
+    }
+
+    // ==================== 404 ====================
+
     @ExceptionHandler(NoResourceFoundException.class)
-    public ResponseEntity<Void> noResourceFoundException(NoResourceFoundException ex) {
+    public ResponseEntity<Void> handleNoResourceFound(NoResourceFoundException ex) {
         return ResponseEntity.notFound().build();
     }
 
-    @ExceptionHandler(BaseException.class)
-    public Result<String> exceptionHandler(BaseException ex) {
-        log.error("业务异常：{}", ex.getMessage(), ex);
-        return Result.error(ex.getMessage());
-    }
+    // ==================== 兜底：未知异常 ====================
 
     @ExceptionHandler(Exception.class)
-    public Result<String> exceptionHandler(Exception ex) {
-        log.error("系统异常：{}", ex.getMessage(), ex);
-        return Result.error("系统异常，请联系管理员");
+    public Result<Object> handleException(Exception ex, HttpServletRequest request) {
+        String requestId = java.util.UUID.randomUUID().toString().substring(0, 8);
+        log.error("系统异常 [requestId={}, path={}]：{}", requestId, request.getRequestURI(), ex.getMessage(), ex);
+        Result<Object> result = Result.error(500, "系统繁忙，请稍后重试（" + requestId + "）");
+        result.setPath(request.getRequestURI());
+        result.setRequestId(requestId);
+        return result;
     }
 }

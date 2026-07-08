@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -48,14 +49,10 @@ public class ReportController {
     }
 
     @GetMapping("/work-order/export")
-    public void exportWorkOrder(WorkOrderReportDTO dto, HttpServletResponse response) {
-        try {
-            List<WorkOrderReportExcelVO> excelList = reportService.exportWorkOrderReport(dto);
-            setExcelResponse(response, "生产工单报表_" + today());
-            EasyExcel.write(response.getOutputStream(), WorkOrderReportExcelVO.class).sheet("工单报表").doWrite(excelList);
-        } catch (Exception e) {
-            log.error("导出工单报表失败", e);
-        }
+    public void exportWorkOrder(WorkOrderReportDTO dto, HttpServletResponse response) throws IOException {
+        List<WorkOrderReportExcelVO> excelList = reportService.exportWorkOrderReport(dto);
+        setExcelResponse(response, "生产工单报表_" + today());
+        EasyExcel.write(response.getOutputStream(), WorkOrderReportExcelVO.class).sheet("工单报表").doWrite(excelList);
     }
 
     // ==================== 库存报表 ====================
@@ -67,14 +64,10 @@ public class ReportController {
     }
 
     @GetMapping("/inventory/export")
-    public void exportInventory(InventoryReportDTO dto, HttpServletResponse response) {
-        try {
-            List<InventoryReportExcelVO> excelList = reportService.exportInventoryReport(dto);
-            setExcelResponse(response, "库存报表_" + today());
-            EasyExcel.write(response.getOutputStream(), InventoryReportExcelVO.class).sheet("库存报表").doWrite(excelList);
-        } catch (Exception e) {
-            log.error("导出库存报表失败", e);
-        }
+    public void exportInventory(InventoryReportDTO dto, HttpServletResponse response) throws IOException {
+        List<InventoryReportExcelVO> excelList = reportService.exportInventoryReport(dto);
+        setExcelResponse(response, "库存报表_" + today());
+        EasyExcel.write(response.getOutputStream(), InventoryReportExcelVO.class).sheet("库存报表").doWrite(excelList);
     }
 
     // ==================== 质检报表 ====================
@@ -86,14 +79,10 @@ public class ReportController {
     }
 
     @GetMapping("/quality/export")
-    public void exportQuality(QualityReportDTO dto, HttpServletResponse response) {
-        try {
-            List<QualityReportExcelVO> excelList = reportService.exportQualityReport(dto);
-            setExcelResponse(response, "质检报表_" + today());
-            EasyExcel.write(response.getOutputStream(), QualityReportExcelVO.class).sheet("质检报表").doWrite(excelList);
-        } catch (Exception e) {
-            log.error("导出质检报表失败", e);
-        }
+    public void exportQuality(QualityReportDTO dto, HttpServletResponse response) throws IOException {
+        List<QualityReportExcelVO> excelList = reportService.exportQualityReport(dto);
+        setExcelResponse(response, "质检报表_" + today());
+        EasyExcel.write(response.getOutputStream(), QualityReportExcelVO.class).sheet("质检报表").doWrite(excelList);
     }
 
     // ==================== 设备维修报表 ====================
@@ -105,14 +94,10 @@ public class ReportController {
     }
 
     @GetMapping("/equipment-repair/export")
-    public void exportEquipmentRepair(EquipmentRepairReportDTO dto, HttpServletResponse response) {
-        try {
-            List<EquipmentRepairReportExcelVO> excelList = reportService.exportEquipmentRepairReport(dto);
-            setExcelResponse(response, "设备维修报表_" + today());
-            EasyExcel.write(response.getOutputStream(), EquipmentRepairReportExcelVO.class).sheet("维修报表").doWrite(excelList);
-        } catch (Exception e) {
-            log.error("导出设备维修报表失败", e);
-        }
+    public void exportEquipmentRepair(EquipmentRepairReportDTO dto, HttpServletResponse response) throws IOException {
+        List<EquipmentRepairReportExcelVO> excelList = reportService.exportEquipmentRepairReport(dto);
+        setExcelResponse(response, "设备维修报表_" + today());
+        EasyExcel.write(response.getOutputStream(), EquipmentRepairReportExcelVO.class).sheet("维修报表").doWrite(excelList);
     }
 
     // ==================== 安灯告警报表 ====================
@@ -124,14 +109,10 @@ public class ReportController {
     }
 
     @GetMapping("/andon/export")
-    public void exportAndon(AndonReportDTO dto, HttpServletResponse response) {
-        try {
-            List<AndonReportExcelVO> excelList = reportService.exportAndonReport(dto);
-            setExcelResponse(response, "安灯告警报表_" + today());
-            EasyExcel.write(response.getOutputStream(), AndonReportExcelVO.class).sheet("安灯告警报表").doWrite(excelList);
-        } catch (Exception e) {
-            log.error("导出安灯告警报表失败", e);
-        }
+    public void exportAndon(AndonReportDTO dto, HttpServletResponse response) throws IOException {
+        List<AndonReportExcelVO> excelList = reportService.exportAndonReport(dto);
+        setExcelResponse(response, "安灯告警报表_" + today());
+        EasyExcel.write(response.getOutputStream(), AndonReportExcelVO.class).sheet("安灯告警报表").doWrite(excelList);
     }
 
     // ==================== 工具方法 ====================

@@ -1,5 +1,5 @@
 import axios, { type AxiosResponse, type InternalAxiosRequestConfig, type AxiosRequestConfig } from 'axios'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElNotification } from 'element-plus'
 import type { ApiResult } from '@/types/api'
 
 const service = axios.create({
@@ -28,24 +28,56 @@ service.interceptors.response.use(
       return response
     }
     const res = response.data
+    // code === 1 表示成功
     if (res.code === 1) {
       return res.data
     }
-    ElMessage.error(res.msg || '请求失败')
-    return Promise.reject(new Error(res.msg || '请求失败'))
+    // 业务错误：展示后端返回的具体原因
+    const errMsg = res.msg || '请求失败'
+    ElMessage.error(errMsg)
+    return Promise.reject(new Error(errMsg))
   },
   (error) => {
-    // 401 → 跳转登录页
-    if (error.response?.status === 401) {
-      localStorage.removeItem('token')
-      localStorage.removeItem('userInfo')
-      if (window.location.pathname !== '/login') {
-        window.location.href = '/login'
-      }
+    // 无响应体 → 网络错误
+    if (!error.response) {
+      ElMessage.error('网络异常，请检查连接')
       return Promise.reject(error)
     }
-    const message = error.response?.data?.msg || error.message || '网络异常'
-    ElMessage.error(message)
+
+    const status = error.response.status
+    const resData = error.response.data
+    // 优先取后端返回的 message，其次取 msg
+    const serverMsg = resData?.message || resData?.msg || ''
+
+    switch (status) {
+      case 401:
+        // 登录失效：清除 token 并跳转登录页
+        localStorage.removeItem('token')
+        localStorage.removeItem('userInfo')
+        ElMessage.error(serverMsg || '登录已失效，请重新登录')
+        if (window.location.pathname !== '/login') {
+          window.location.href = '/login'
+        }
+        break
+      case 403:
+        // 无权限
+        ElMessage.error(serverMsg || '没有权限执行此操作')
+        break
+      case 400:
+        // 参数校验错误
+        ElMessage.warning(serverMsg || '请求参数有误')
+        break
+      case 404:
+        ElMessage.error(serverMsg || '请求的资源不存在')
+        break
+      case 500:
+        // 服务器内部错误
+        ElMessage.error(serverMsg || '服务器内部错误')
+        break
+      default:
+        // 其他 HTTP 错误
+        ElMessage.error(serverMsg || error.message || '请求失败')
+    }
     return Promise.reject(error)
   }
 )
