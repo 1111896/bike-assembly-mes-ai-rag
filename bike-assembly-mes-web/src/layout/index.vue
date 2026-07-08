@@ -68,6 +68,10 @@
               <el-icon><Files /></el-icon>
               <span>BOM 管理</span>
             </el-menu-item>
+            <el-menu-item index="/base/route">
+              <el-icon><Share /></el-icon>
+              <span>工艺路线</span>
+            </el-menu-item>
           </el-sub-menu>
 
           <el-sub-menu index="production">
@@ -82,6 +86,18 @@
             <el-menu-item index="/production/work-process">
               <el-icon><Connection /></el-icon>
               <span>生产工序</span>
+            </el-menu-item>
+            <el-menu-item index="/production/andon-alert">
+              <el-icon><Bell /></el-icon>
+              <span>安灯告警管理</span>
+            </el-menu-item>
+            <el-menu-item index="/production/maintenance">
+              <el-icon><Tool /></el-icon>
+              <span>设备保养</span>
+            </el-menu-item>
+            <el-menu-item index="/production/repair-order">
+              <el-icon><Wrench /></el-icon>
+              <span>设备维修工单</span>
             </el-menu-item>
           </el-sub-menu>
 
@@ -98,6 +114,10 @@
               <el-icon><Location /></el-icon>
               <span>库位管理</span>
             </el-menu-item>
+            <el-menu-item index="/warehouse/stock-doc">
+              <el-icon><Tickets /></el-icon>
+              <span>库存单据</span>
+            </el-menu-item>
           </el-sub-menu>
 
           <el-sub-menu index="quality">
@@ -112,6 +132,10 @@
             <el-menu-item index="/quality/defect">
               <el-icon><Warning /></el-icon>
               <span>缺陷管理</span>
+            </el-menu-item>
+            <el-menu-item index="/quality/inspection-item">
+              <el-icon><List /></el-icon>
+              <span>质检项管理</span>
             </el-menu-item>
           </el-sub-menu>
 

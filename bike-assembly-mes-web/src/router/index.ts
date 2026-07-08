@@ -88,6 +88,18 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/production/andonAlert.vue'),
         meta: { title: '安灯告警管理', icon: 'Bell' }
       },
+      {
+        path: 'production/maintenance',
+        name: 'EqmMaintenance',
+        component: () => import('@/views/production/maintenance.vue'),
+        meta: { title: '设备保养', icon: 'Tool' }
+      },
+      {
+        path: 'production/repair-order',
+        name: 'EqmRepairOrder',
+        component: () => import('@/views/production/repairOrder.vue'),
+        meta: { title: '设备维修工单', icon: 'Wrench' }
+      },
       // 仓储库存
       {
         path: 'warehouse/inventory',
@@ -101,6 +113,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/warehouse/location.vue'),
         meta: { title: '库位管理', icon: 'Location' }
       },
+      {
+        path: 'warehouse/stock-doc',
+        name: 'WmsStockDoc',
+        component: () => import('@/views/warehouse/stockDoc.vue'),
+        meta: { title: '库存单据', icon: 'Tickets' }
+      },
       // 质量管理
       {
         path: 'quality/inspection',
@@ -113,6 +131,12 @@ const routes: RouteRecordRaw[] = [
         name: 'QmsDefect',
         component: () => import('@/views/quality/defect.vue'),
         meta: { title: '缺陷管理', icon: 'Warning' }
+      },
+      {
+        path: 'quality/inspection-item',
+        name: 'QmsInspectionItem',
+        component: () => import('@/views/quality/inspectionItem.vue'),
+        meta: { title: '质检项管理', icon: 'List' }
       },
       // 报表中心
       {

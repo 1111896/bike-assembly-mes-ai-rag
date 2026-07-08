@@ -217,3 +217,52 @@ export interface QmsDefect {
   status: string
   createTime?: string
 }
+
+// ==================== 质检项 ====================
+export interface QmsInspectionItem {
+  inspectionItemId?: number
+  processId?: number
+  itemName: string
+  standard: string
+  checkMethod: string
+  status: string
+  createTime?: string
+}
+
+// ==================== 库存单据 ====================
+export interface WmsStockDoc {
+  docId?: number
+  docNo: string
+  docType: string
+  relatedOrderNo: string
+  status: string
+  detailsJson: string
+  createTime?: string
+}
+
+// ==================== 设备保养 ====================
+export interface EqmMaintenance {
+  maintenanceId?: number
+  equipmentId?: number
+  maintenanceType: string
+  planTime: string
+  finishTime: string
+  responsibleUser: string
+  status: string
+  remark: string
+  createTime?: string
+}
+
+// ==================== 设备维修工单 ====================
+export interface EqmRepairOrder {
+  repairId?: number
+  equipmentId?: number
+  faultDesc: string
+  reportUser: string
+  reportTime: string
+  repairUser: string
+  finishTime: string
+  status: string
+  resultDesc: string
+  createTime?: string
+}
