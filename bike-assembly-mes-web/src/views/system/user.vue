@@ -53,7 +53,7 @@
           <el-input v-model="form.username" placeholder="请输入用户名" />
         </el-form-item>
         <el-form-item label="密码" prop="password">
-          <el-input v-model="form.password" placeholder="请输入密码" show-password />
+          <el-input v-model="form.password" :placeholder="isEdit ? '留空则不修改密码' : '请输入密码'" show-password />
         </el-form-item>
         <el-form-item label="昵称" prop="nickname">
           <el-input v-model="form.nickname" placeholder="请输入昵称" />
@@ -80,7 +80,7 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, onMounted } from 'vue'
+import { reactive, ref, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
@@ -109,14 +109,16 @@ const form = reactive<SysUser>({
   status: '0'
 })
 
-const rules: FormRules = {
+const rules = computed<FormRules>(() => ({
   username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
-  password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
+  password: isEdit.value
+    ? []
+    : [{ required: true, message: '请输入密码', trigger: 'blur' }],
   nickname: [{ required: true, message: '请输入昵称', trigger: 'blur' }],
   phone: [{ required: true, message: '请输入手机号', trigger: 'blur' }],
   roleId: [{ required: true, message: '请选择角色', trigger: 'change' }],
   status: [{ required: true, message: '请选择状态', trigger: 'change' }]
-}
+}))
 
 onMounted(() => {
   fetchList()
@@ -172,7 +174,9 @@ async function handleSubmit() {
   submitting.value = true
   try {
     if (isEdit.value && editId.value) {
-      await updateSysUser(editId.value, { ...form })
+      const submitData = { ...form }
+      if (!submitData.password) delete submitData.password
+      await updateSysUser(editId.value, submitData)
       ElMessage.success('编辑成功')
     } else {
       await createSysUser({ ...form })

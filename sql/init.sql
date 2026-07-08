@@ -409,7 +409,7 @@ INSERT INTO `sys_role` (`role_id`, `role_code`, `role_name`, `status`, `create_t
 ON DUPLICATE KEY UPDATE `role_name` = VALUES(`role_name`);
 
 INSERT INTO `sys_user` (`user_id`, `username`, `password`, `nickname`, `phone`, `role_id`, `status`, `create_time`) VALUES
-  (1, 'admin', '123456', '系统管理员', '13800000000', 1, '0', NOW())
+  (1, 'admin', '$2a$10$egz8SQ/GFyZpXTKg2ML3oeLlxA8qT4gLRGKgY2QDhekgFPAPqnvQm', '系统管理员', '13800000000', 1, '0', NOW())
 ON DUPLICATE KEY UPDATE `nickname` = VALUES(`nickname`);
 
 INSERT INTO `sys_config` (`config_id`, `config_key`, `config_value`, `config_name`, `config_type`, `status`, `update_time`) VALUES

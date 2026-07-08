@@ -1,7 +1,6 @@
 package com.bikeassembly.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.SysUserDTO;
@@ -16,6 +15,7 @@ import com.bikeassembly.vo.UserLoginVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -29,7 +29,9 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     @Autowired
     private JwtUtil jwtUtil;
 
-    // ========== 登录逻辑（保持不变）==========
+    // ========== 登录逻辑 ==========
+
+    private static final BCryptPasswordEncoder ENCODER = new BCryptPasswordEncoder();
 
     @Override
     public UserLoginVO login(UserLoginDTO dto) {
@@ -39,8 +41,8 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             throw new BaseException(MessageConstant.ACCOUNT_NOT_FOUND);
         }
 
-        // 2. 密码校验（当前明文比较）
-        if (!dto.getPassword().equals(user.getPassword())) {
+        // 2. 密码校验（BCrypt 密文比较）
+        if (!ENCODER.matches(dto.getPassword(), user.getPassword())) {
             throw new BaseException(MessageConstant.PASSWORD_ERROR);
         }
 
@@ -69,6 +71,8 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         checkUsernameUnique(dto.getUsername(), null);
 
         SysUser entity = toEntity(dto);
+        // 密码 BCrypt 加密后入库
+        entity.setPassword(ENCODER.encode(entity.getPassword()));
         sysUserMapper.insert(entity);
         log.info("新增用户成功：userId={}, username={}", entity.getUserId(), entity.getUsername());
 
@@ -86,6 +90,12 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
 
         SysUser entity = toEntity(dto);
         entity.setUserId(id);
+        // 密码处理：前端可能不传密码（只改昵称/角色），此时保留原密码
+        if (dto.getPassword() != null && !dto.getPassword().isBlank()) {
+            entity.setPassword(ENCODER.encode(dto.getPassword()));
+        } else {
+            entity.setPassword(existing.getPassword());
+        }
         sysUserMapper.updateById(entity);
         log.info("修改用户成功：userId={}", id);
 
