@@ -13,4 +13,11 @@ public interface WmsInventoryMapper extends BaseMapper<WmsInventory> {
     List<WmsInventory> selectListByCondition(@Param("itemCode") String itemCode,
                                               @Param("itemName") String itemName,
                                               @Param("warehouseName") String warehouseName);
+
+    /**
+     * 跨表检查库存被外键引用的次数。
+     * 当前暂无表直接以外键引用 wms_inventory.inventory_id，
+     * 保留此方法便于未来扩展。
+     */
+    int countReferences(@Param("inventoryId") Long inventoryId);
 }

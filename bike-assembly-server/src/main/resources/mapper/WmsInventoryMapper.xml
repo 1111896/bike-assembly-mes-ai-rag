@@ -25,4 +25,11 @@
         ORDER BY wi.update_time DESC
     </select>
 
+    <!-- 跨表检查库存被外键引用的次数，当前暂无直接 FK 引用 -->
+    <select id="countReferences" resultType="int">
+        SELECT COUNT(*) FROM (
+            SELECT 1 FROM (SELECT 1) t WHERE 1 = 0
+        ) t
+    </select>
+
 </mapper>
