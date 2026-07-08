@@ -1,13 +1,11 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.SysRoleDTO;
-import com.bikeassembly.entity.SysRole;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.SysRoleService;
 import com.bikeassembly.vo.SysRoleVO;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,52 +20,38 @@ import java.util.List;
 @RestController
 @RequestMapping("/admin/sys-role")
 @Slf4j
-@RequiredArgsConstructor
 public class SysRoleController {
 
-    private final SysRoleService sysRoleService;
+    @Autowired
+    private SysRoleService sysRoleService;
 
     @GetMapping("/list")
     public Result<List<SysRoleVO>> list() {
-        List<SysRoleVO> voList = sysRoleService.list().stream().map(this::toVO).toList();
+        List<SysRoleVO> voList = sysRoleService.listRoles();
         return Result.success(voList);
     }
 
     @GetMapping("/{id}")
     public Result<SysRoleVO> getById(@PathVariable Long id) {
-        SysRole entity = sysRoleService.getById(id);
-        if (entity == null) {
-            return Result.error("数据不存在");
-        }
-        return Result.success(toVO(entity));
+        SysRoleVO vo = sysRoleService.getRoleById(id);
+        return Result.success(vo);
     }
 
     @PostMapping
-    public Result<Void> save(@RequestBody SysRoleDTO dto) {
-        SysRole entity = new SysRole();
-        BeanUtils.copyProperties(dto, entity);
-        sysRoleService.save(entity);
-        return Result.success();
+    public Result<SysRoleVO> save(@RequestBody SysRoleDTO dto) {
+        SysRoleVO vo = sysRoleService.saveRole(dto);
+        return Result.success(vo);
     }
 
     @PutMapping("/{id}")
-    public Result<Void> update(@PathVariable Long id, @RequestBody SysRoleDTO dto) {
-        SysRole entity = new SysRole();
-        BeanUtils.copyProperties(dto, entity);
-        entity.setRoleId(id);
-        sysRoleService.updateById(entity);
-        return Result.success();
+    public Result<SysRoleVO> update(@PathVariable Long id, @RequestBody SysRoleDTO dto) {
+        SysRoleVO vo = sysRoleService.updateRole(id, dto);
+        return Result.success(vo);
     }
 
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable Long id) {
-        sysRoleService.removeById(id);
+        sysRoleService.deleteRole(id);
         return Result.success();
-    }
-
-    private SysRoleVO toVO(SysRole entity) {
-        SysRoleVO vo = new SysRoleVO();
-        BeanUtils.copyProperties(entity, vo);
-        return vo;
     }
 }

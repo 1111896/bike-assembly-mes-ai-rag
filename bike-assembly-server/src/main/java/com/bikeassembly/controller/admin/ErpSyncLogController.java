@@ -1,13 +1,11 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.ErpSyncLogDTO;
-import com.bikeassembly.entity.ErpSyncLog;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.ErpSyncLogService;
 import com.bikeassembly.vo.ErpSyncLogVO;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,52 +20,38 @@ import java.util.List;
 @RestController
 @RequestMapping("/admin/erp-sync-log")
 @Slf4j
-@RequiredArgsConstructor
 public class ErpSyncLogController {
 
-    private final ErpSyncLogService erpSyncLogService;
+    @Autowired
+    private ErpSyncLogService erpSyncLogService;
 
     @GetMapping("/list")
     public Result<List<ErpSyncLogVO>> list() {
-        List<ErpSyncLogVO> voList = erpSyncLogService.list().stream().map(this::toVO).toList();
+        List<ErpSyncLogVO> voList = erpSyncLogService.listSyncLogs();
         return Result.success(voList);
     }
 
     @GetMapping("/{id}")
     public Result<ErpSyncLogVO> getById(@PathVariable Long id) {
-        ErpSyncLog entity = erpSyncLogService.getById(id);
-        if (entity == null) {
-            return Result.error("数据不存在");
-        }
-        return Result.success(toVO(entity));
+        ErpSyncLogVO vo = erpSyncLogService.getSyncLogById(id);
+        return Result.success(vo);
     }
 
     @PostMapping
-    public Result<Void> save(@RequestBody ErpSyncLogDTO dto) {
-        ErpSyncLog entity = new ErpSyncLog();
-        BeanUtils.copyProperties(dto, entity);
-        erpSyncLogService.save(entity);
-        return Result.success();
+    public Result<ErpSyncLogVO> save(@RequestBody ErpSyncLogDTO dto) {
+        ErpSyncLogVO vo = erpSyncLogService.saveSyncLog(dto);
+        return Result.success(vo);
     }
 
     @PutMapping("/{id}")
-    public Result<Void> update(@PathVariable Long id, @RequestBody ErpSyncLogDTO dto) {
-        ErpSyncLog entity = new ErpSyncLog();
-        BeanUtils.copyProperties(dto, entity);
-        entity.setSyncId(id);
-        erpSyncLogService.updateById(entity);
-        return Result.success();
+    public Result<ErpSyncLogVO> update(@PathVariable Long id, @RequestBody ErpSyncLogDTO dto) {
+        ErpSyncLogVO vo = erpSyncLogService.updateSyncLog(id, dto);
+        return Result.success(vo);
     }
 
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable Long id) {
-        erpSyncLogService.removeById(id);
+        erpSyncLogService.deleteSyncLog(id);
         return Result.success();
-    }
-
-    private ErpSyncLogVO toVO(ErpSyncLog entity) {
-        ErpSyncLogVO vo = new ErpSyncLogVO();
-        BeanUtils.copyProperties(entity, vo);
-        return vo;
     }
 }

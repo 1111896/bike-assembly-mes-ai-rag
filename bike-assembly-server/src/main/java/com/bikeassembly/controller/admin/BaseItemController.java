@@ -1,14 +1,14 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.BaseItemDTO;
-import com.bikeassembly.entity.BaseItem;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.BaseItemService;
 import com.bikeassembly.vo.BaseItemVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -19,55 +19,47 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
+/**
+ * 物料管理 Controller。
+ * 只负责接收参数、调用 Service、返回 Result。
+ */
 @RestController
 @RequestMapping("/admin/base-item")
 @Slf4j
 @RequiredArgsConstructor
 public class BaseItemController {
 
-    private final BaseItemService baseItemService;
+    @Autowired
+    private BaseItemService baseItemService;
 
     @GetMapping("/list")
-    public Result<List<BaseItemVO>> list() {
-        List<BaseItemVO> voList = baseItemService.list().stream().map(this::toVO).toList();
+    public Result<List<BaseItemVO>> list(@RequestParam(required = false) String itemCode,
+                                          @RequestParam(required = false) String itemName) {
+        List<BaseItemVO> voList = baseItemService.listItems(itemCode, itemName);
         return Result.success(voList);
     }
 
     @GetMapping("/{id}")
     public Result<BaseItemVO> getById(@PathVariable Long id) {
-        BaseItem entity = baseItemService.getById(id);
-        if (entity == null) {
-            return Result.error("数据不存在");
-        }
-        return Result.success(toVO(entity));
+        BaseItemVO vo = baseItemService.getItemById(id);
+        return Result.success(vo);
     }
 
     @PostMapping
-    public Result<Void> save(@RequestBody BaseItemDTO dto) {
-        BaseItem entity = new BaseItem();
-        BeanUtils.copyProperties(dto, entity);
-        baseItemService.save(entity);
-        return Result.success();
+    public Result<BaseItemVO> save(@RequestBody BaseItemDTO dto) {
+        BaseItemVO vo = baseItemService.saveItem(dto);
+        return Result.success(vo);
     }
 
     @PutMapping("/{id}")
-    public Result<Void> update(@PathVariable Long id, @RequestBody BaseItemDTO dto) {
-        BaseItem entity = new BaseItem();
-        BeanUtils.copyProperties(dto, entity);
-        entity.setItemId(id);
-        baseItemService.updateById(entity);
-        return Result.success();
+    public Result<BaseItemVO> update(@PathVariable Long id, @RequestBody BaseItemDTO dto) {
+        BaseItemVO vo = baseItemService.updateItem(id, dto);
+        return Result.success(vo);
     }
 
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable Long id) {
-        baseItemService.removeById(id);
+        baseItemService.deleteItem(id);
         return Result.success();
-    }
-
-    private BaseItemVO toVO(BaseItem entity) {
-        BaseItemVO vo = new BaseItemVO();
-        BeanUtils.copyProperties(entity, vo);
-        return vo;
     }
 }

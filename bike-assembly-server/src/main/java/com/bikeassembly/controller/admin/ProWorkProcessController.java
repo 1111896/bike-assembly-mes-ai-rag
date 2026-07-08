@@ -1,13 +1,11 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.ProWorkProcessDTO;
-import com.bikeassembly.entity.ProWorkProcess;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.ProWorkProcessService;
 import com.bikeassembly.vo.ProWorkProcessVO;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,52 +20,38 @@ import java.util.List;
 @RestController
 @RequestMapping("/admin/pro-work-process")
 @Slf4j
-@RequiredArgsConstructor
 public class ProWorkProcessController {
 
-    private final ProWorkProcessService proWorkProcessService;
+    @Autowired
+    private ProWorkProcessService proWorkProcessService;
 
     @GetMapping("/list")
     public Result<List<ProWorkProcessVO>> list() {
-        List<ProWorkProcessVO> voList = proWorkProcessService.list().stream().map(this::toVO).toList();
+        List<ProWorkProcessVO> voList = proWorkProcessService.listProWorkProcesses();
         return Result.success(voList);
     }
 
     @GetMapping("/{id}")
     public Result<ProWorkProcessVO> getById(@PathVariable Long id) {
-        ProWorkProcess entity = proWorkProcessService.getById(id);
-        if (entity == null) {
-            return Result.error("数据不存在");
-        }
-        return Result.success(toVO(entity));
+        ProWorkProcessVO vo = proWorkProcessService.getProWorkProcessById(id);
+        return Result.success(vo);
     }
 
     @PostMapping
-    public Result<Void> save(@RequestBody ProWorkProcessDTO dto) {
-        ProWorkProcess entity = new ProWorkProcess();
-        BeanUtils.copyProperties(dto, entity);
-        proWorkProcessService.save(entity);
-        return Result.success();
+    public Result<ProWorkProcessVO> save(@RequestBody ProWorkProcessDTO dto) {
+        ProWorkProcessVO vo = proWorkProcessService.saveProWorkProcess(dto);
+        return Result.success(vo);
     }
 
     @PutMapping("/{id}")
-    public Result<Void> update(@PathVariable Long id, @RequestBody ProWorkProcessDTO dto) {
-        ProWorkProcess entity = new ProWorkProcess();
-        BeanUtils.copyProperties(dto, entity);
-        entity.setProcessRecordId(id);
-        proWorkProcessService.updateById(entity);
-        return Result.success();
+    public Result<ProWorkProcessVO> update(@PathVariable Long id, @RequestBody ProWorkProcessDTO dto) {
+        ProWorkProcessVO vo = proWorkProcessService.updateProWorkProcess(id, dto);
+        return Result.success(vo);
     }
 
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable Long id) {
-        proWorkProcessService.removeById(id);
+        proWorkProcessService.deleteProWorkProcess(id);
         return Result.success();
-    }
-
-    private ProWorkProcessVO toVO(ProWorkProcess entity) {
-        ProWorkProcessVO vo = new ProWorkProcessVO();
-        BeanUtils.copyProperties(entity, vo);
-        return vo;
     }
 }

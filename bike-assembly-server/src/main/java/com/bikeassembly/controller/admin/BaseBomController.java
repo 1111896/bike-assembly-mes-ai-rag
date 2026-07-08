@@ -1,13 +1,11 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.BaseBomDTO;
-import com.bikeassembly.entity.BaseBom;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.BaseBomService;
 import com.bikeassembly.vo.BaseBomVO;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,52 +20,38 @@ import java.util.List;
 @RestController
 @RequestMapping("/admin/base-bom")
 @Slf4j
-@RequiredArgsConstructor
 public class BaseBomController {
 
-    private final BaseBomService baseBomService;
+    @Autowired
+    private BaseBomService baseBomService;
 
     @GetMapping("/list")
     public Result<List<BaseBomVO>> list() {
-        List<BaseBomVO> voList = baseBomService.list().stream().map(this::toVO).toList();
+        List<BaseBomVO> voList = baseBomService.listBoms();
         return Result.success(voList);
     }
 
     @GetMapping("/{id}")
     public Result<BaseBomVO> getById(@PathVariable Long id) {
-        BaseBom entity = baseBomService.getById(id);
-        if (entity == null) {
-            return Result.error("数据不存在");
-        }
-        return Result.success(toVO(entity));
+        BaseBomVO vo = baseBomService.getBomById(id);
+        return Result.success(vo);
     }
 
     @PostMapping
-    public Result<Void> save(@RequestBody BaseBomDTO dto) {
-        BaseBom entity = new BaseBom();
-        BeanUtils.copyProperties(dto, entity);
-        baseBomService.save(entity);
-        return Result.success();
+    public Result<BaseBomVO> save(@RequestBody BaseBomDTO dto) {
+        BaseBomVO vo = baseBomService.saveBom(dto);
+        return Result.success(vo);
     }
 
     @PutMapping("/{id}")
-    public Result<Void> update(@PathVariable Long id, @RequestBody BaseBomDTO dto) {
-        BaseBom entity = new BaseBom();
-        BeanUtils.copyProperties(dto, entity);
-        entity.setBomId(id);
-        baseBomService.updateById(entity);
-        return Result.success();
+    public Result<BaseBomVO> update(@PathVariable Long id, @RequestBody BaseBomDTO dto) {
+        BaseBomVO vo = baseBomService.updateBom(id, dto);
+        return Result.success(vo);
     }
 
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable Long id) {
-        baseBomService.removeById(id);
+        baseBomService.deleteBom(id);
         return Result.success();
-    }
-
-    private BaseBomVO toVO(BaseBom entity) {
-        BaseBomVO vo = new BaseBomVO();
-        BeanUtils.copyProperties(entity, vo);
-        return vo;
     }
 }

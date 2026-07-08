@@ -1,13 +1,11 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.EqmMaintenanceDTO;
-import com.bikeassembly.entity.EqmMaintenance;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.EqmMaintenanceService;
 import com.bikeassembly.vo.EqmMaintenanceVO;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,52 +20,38 @@ import java.util.List;
 @RestController
 @RequestMapping("/admin/eqm-maintenance")
 @Slf4j
-@RequiredArgsConstructor
 public class EqmMaintenanceController {
 
-    private final EqmMaintenanceService eqmMaintenanceService;
+    @Autowired
+    private EqmMaintenanceService eqmMaintenanceService;
 
     @GetMapping("/list")
     public Result<List<EqmMaintenanceVO>> list() {
-        List<EqmMaintenanceVO> voList = eqmMaintenanceService.list().stream().map(this::toVO).toList();
+        List<EqmMaintenanceVO> voList = eqmMaintenanceService.listEqmMaintenances();
         return Result.success(voList);
     }
 
     @GetMapping("/{id}")
     public Result<EqmMaintenanceVO> getById(@PathVariable Long id) {
-        EqmMaintenance entity = eqmMaintenanceService.getById(id);
-        if (entity == null) {
-            return Result.error("数据不存在");
-        }
-        return Result.success(toVO(entity));
+        EqmMaintenanceVO vo = eqmMaintenanceService.getEqmMaintenanceById(id);
+        return Result.success(vo);
     }
 
     @PostMapping
-    public Result<Void> save(@RequestBody EqmMaintenanceDTO dto) {
-        EqmMaintenance entity = new EqmMaintenance();
-        BeanUtils.copyProperties(dto, entity);
-        eqmMaintenanceService.save(entity);
-        return Result.success();
+    public Result<EqmMaintenanceVO> save(@RequestBody EqmMaintenanceDTO dto) {
+        EqmMaintenanceVO vo = eqmMaintenanceService.saveEqmMaintenance(dto);
+        return Result.success(vo);
     }
 
     @PutMapping("/{id}")
-    public Result<Void> update(@PathVariable Long id, @RequestBody EqmMaintenanceDTO dto) {
-        EqmMaintenance entity = new EqmMaintenance();
-        BeanUtils.copyProperties(dto, entity);
-        entity.setMaintenanceId(id);
-        eqmMaintenanceService.updateById(entity);
-        return Result.success();
+    public Result<EqmMaintenanceVO> update(@PathVariable Long id, @RequestBody EqmMaintenanceDTO dto) {
+        EqmMaintenanceVO vo = eqmMaintenanceService.updateEqmMaintenance(id, dto);
+        return Result.success(vo);
     }
 
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable Long id) {
-        eqmMaintenanceService.removeById(id);
+        eqmMaintenanceService.deleteEqmMaintenance(id);
         return Result.success();
-    }
-
-    private EqmMaintenanceVO toVO(EqmMaintenance entity) {
-        EqmMaintenanceVO vo = new EqmMaintenanceVO();
-        BeanUtils.copyProperties(entity, vo);
-        return vo;
     }
 }

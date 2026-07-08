@@ -1,13 +1,11 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.SafTrainingDTO;
-import com.bikeassembly.entity.SafTraining;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.SafTrainingService;
 import com.bikeassembly.vo.SafTrainingVO;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,52 +20,38 @@ import java.util.List;
 @RestController
 @RequestMapping("/admin/saf-training")
 @Slf4j
-@RequiredArgsConstructor
 public class SafTrainingController {
 
-    private final SafTrainingService safTrainingService;
+    @Autowired
+    private SafTrainingService safTrainingService;
 
     @GetMapping("/list")
     public Result<List<SafTrainingVO>> list() {
-        List<SafTrainingVO> voList = safTrainingService.list().stream().map(this::toVO).toList();
+        List<SafTrainingVO> voList = safTrainingService.listSafTrainings();
         return Result.success(voList);
     }
 
     @GetMapping("/{id}")
     public Result<SafTrainingVO> getById(@PathVariable Long id) {
-        SafTraining entity = safTrainingService.getById(id);
-        if (entity == null) {
-            return Result.error("数据不存在");
-        }
-        return Result.success(toVO(entity));
+        SafTrainingVO vo = safTrainingService.getSafTrainingById(id);
+        return Result.success(vo);
     }
 
     @PostMapping
-    public Result<Void> save(@RequestBody SafTrainingDTO dto) {
-        SafTraining entity = new SafTraining();
-        BeanUtils.copyProperties(dto, entity);
-        safTrainingService.save(entity);
-        return Result.success();
+    public Result<SafTrainingVO> save(@RequestBody SafTrainingDTO dto) {
+        SafTrainingVO vo = safTrainingService.saveSafTraining(dto);
+        return Result.success(vo);
     }
 
     @PutMapping("/{id}")
-    public Result<Void> update(@PathVariable Long id, @RequestBody SafTrainingDTO dto) {
-        SafTraining entity = new SafTraining();
-        BeanUtils.copyProperties(dto, entity);
-        entity.setTrainingId(id);
-        safTrainingService.updateById(entity);
-        return Result.success();
+    public Result<SafTrainingVO> update(@PathVariable Long id, @RequestBody SafTrainingDTO dto) {
+        SafTrainingVO vo = safTrainingService.updateSafTraining(id, dto);
+        return Result.success(vo);
     }
 
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable Long id) {
-        safTrainingService.removeById(id);
+        safTrainingService.deleteSafTraining(id);
         return Result.success();
-    }
-
-    private SafTrainingVO toVO(SafTraining entity) {
-        SafTrainingVO vo = new SafTrainingVO();
-        BeanUtils.copyProperties(entity, vo);
-        return vo;
     }
 }

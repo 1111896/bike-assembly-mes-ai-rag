@@ -1,11 +1,86 @@
 package com.bikeassembly.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.bikeassembly.constant.MessageConstant;
+import com.bikeassembly.dto.ErpSyncLogDTO;
 import com.bikeassembly.entity.ErpSyncLog;
+import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.ErpSyncLogMapper;
 import com.bikeassembly.service.ErpSyncLogService;
+import com.bikeassembly.vo.ErpSyncLogVO;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 @Service
+@Slf4j
 public class ErpSyncLogServiceImpl extends ServiceImpl<ErpSyncLogMapper, ErpSyncLog> implements ErpSyncLogService {
+
+    @Autowired
+    private ErpSyncLogMapper erpSyncLogMapper;
+
+    @Override
+    public ErpSyncLogVO saveSyncLog(ErpSyncLogDTO dto) {
+        ErpSyncLog entity = toEntity(dto);
+        erpSyncLogMapper.insert(entity);
+        log.info("新增ERP同步日志成功：syncId={}", entity.getSyncId());
+
+        return toVO(entity);
+    }
+
+    @Override
+    public ErpSyncLogVO updateSyncLog(Long id, ErpSyncLogDTO dto) {
+        ErpSyncLog existing = erpSyncLogMapper.selectById(id);
+        if (existing == null) {
+            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+
+        ErpSyncLog entity = toEntity(dto);
+        entity.setSyncId(id);
+        erpSyncLogMapper.updateById(entity);
+        log.info("修改ERP同步日志成功：syncId={}", id);
+
+        ErpSyncLog updated = erpSyncLogMapper.selectById(id);
+        return toVO(updated);
+    }
+
+    @Override
+    public ErpSyncLogVO getSyncLogById(Long id) {
+        ErpSyncLog entity = erpSyncLogMapper.selectById(id);
+        if (entity == null) {
+            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+        return toVO(entity);
+    }
+
+    @Override
+    public List<ErpSyncLogVO> listSyncLogs() {
+        List<ErpSyncLog> entities = erpSyncLogMapper.selectList(null);
+        return entities.stream().map(this::toVO).toList();
+    }
+
+    @Override
+    public void deleteSyncLog(Long id) {
+        ErpSyncLog existing = erpSyncLogMapper.selectById(id);
+        if (existing == null) {
+            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+        erpSyncLogMapper.deleteById(id);
+        log.info("删除ERP同步日志成功：syncId={}", id);
+    }
+
+    private ErpSyncLog toEntity(ErpSyncLogDTO dto) {
+        ErpSyncLog entity = new ErpSyncLog();
+        BeanUtils.copyProperties(dto, entity);
+        return entity;
+    }
+
+    private ErpSyncLogVO toVO(ErpSyncLog entity) {
+        ErpSyncLogVO vo = new ErpSyncLogVO();
+        BeanUtils.copyProperties(entity, vo);
+        return vo;
+    }
 }

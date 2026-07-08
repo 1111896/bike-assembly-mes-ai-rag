@@ -1,11 +1,86 @@
 package com.bikeassembly.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.bikeassembly.constant.MessageConstant;
+import com.bikeassembly.dto.EqmRepairOrderDTO;
 import com.bikeassembly.entity.EqmRepairOrder;
+import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.EqmRepairOrderMapper;
 import com.bikeassembly.service.EqmRepairOrderService;
+import com.bikeassembly.vo.EqmRepairOrderVO;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 @Service
+@Slf4j
 public class EqmRepairOrderServiceImpl extends ServiceImpl<EqmRepairOrderMapper, EqmRepairOrder> implements EqmRepairOrderService {
+
+    @Autowired
+    private EqmRepairOrderMapper eqmRepairOrderMapper;
+
+    @Override
+    public EqmRepairOrderVO saveEqmRepairOrder(EqmRepairOrderDTO dto) {
+        EqmRepairOrder entity = toEntity(dto);
+        eqmRepairOrderMapper.insert(entity);
+        log.info("新增设备维修工单成功：repairId={}", entity.getRepairId());
+
+        return toVO(entity);
+    }
+
+    @Override
+    public EqmRepairOrderVO updateEqmRepairOrder(Long id, EqmRepairOrderDTO dto) {
+        EqmRepairOrder existing = eqmRepairOrderMapper.selectById(id);
+        if (existing == null) {
+            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+
+        EqmRepairOrder entity = toEntity(dto);
+        entity.setRepairId(id);
+        eqmRepairOrderMapper.updateById(entity);
+        log.info("修改设备维修工单成功：repairId={}", id);
+
+        EqmRepairOrder updated = eqmRepairOrderMapper.selectById(id);
+        return toVO(updated);
+    }
+
+    @Override
+    public EqmRepairOrderVO getEqmRepairOrderById(Long id) {
+        EqmRepairOrder entity = eqmRepairOrderMapper.selectById(id);
+        if (entity == null) {
+            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+        return toVO(entity);
+    }
+
+    @Override
+    public List<EqmRepairOrderVO> listEqmRepairOrders() {
+        List<EqmRepairOrder> entities = eqmRepairOrderMapper.selectList(null);
+        return entities.stream().map(this::toVO).toList();
+    }
+
+    @Override
+    public void deleteEqmRepairOrder(Long id) {
+        EqmRepairOrder existing = eqmRepairOrderMapper.selectById(id);
+        if (existing == null) {
+            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+        eqmRepairOrderMapper.deleteById(id);
+        log.info("删除设备维修工单成功：repairId={}", id);
+    }
+
+    private EqmRepairOrder toEntity(EqmRepairOrderDTO dto) {
+        EqmRepairOrder entity = new EqmRepairOrder();
+        BeanUtils.copyProperties(dto, entity);
+        return entity;
+    }
+
+    private EqmRepairOrderVO toVO(EqmRepairOrder entity) {
+        EqmRepairOrderVO vo = new EqmRepairOrderVO();
+        BeanUtils.copyProperties(entity, vo);
+        return vo;
+    }
 }

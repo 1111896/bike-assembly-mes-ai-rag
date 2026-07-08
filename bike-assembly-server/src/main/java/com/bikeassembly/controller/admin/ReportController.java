@@ -1,8 +1,6 @@
 package com.bikeassembly.controller.admin;
 
 import com.alibaba.excel.EasyExcel;
-import com.alibaba.excel.ExcelWriter;
-import com.alibaba.excel.write.metadata.WriteSheet;
 import com.bikeassembly.dto.report.AndonReportDTO;
 import com.bikeassembly.dto.report.EquipmentRepairReportDTO;
 import com.bikeassembly.dto.report.InventoryReportDTO;
@@ -21,8 +19,8 @@ import com.bikeassembly.vo.report.QualityReportVO;
 import com.bikeassembly.vo.report.WorkOrderReportExcelVO;
 import com.bikeassembly.vo.report.WorkOrderReportVO;
 import jakarta.servlet.http.HttpServletResponse;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -30,17 +28,16 @@ import org.springframework.web.bind.annotation.RestController;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 @RestController
 @RequestMapping("/admin/report")
 @Slf4j
-@RequiredArgsConstructor
 public class ReportController {
 
-    private final ReportService reportService;
+    @Autowired
+    private ReportService reportService;
 
     // ==================== 工单报表 ====================
 
@@ -53,22 +50,7 @@ public class ReportController {
     @GetMapping("/work-order/export")
     public void exportWorkOrder(WorkOrderReportDTO dto, HttpServletResponse response) {
         try {
-            List<WorkOrderReportVO> list = reportService.queryWorkOrderReport(dto);
-            List<WorkOrderReportExcelVO> excelList = list.stream().map(vo -> {
-                WorkOrderReportExcelVO evo = new WorkOrderReportExcelVO();
-                evo.setWorkOrderId(vo.getWorkOrderId());
-                evo.setWorkOrderNo(vo.getWorkOrderNo());
-                evo.setOrderNo(vo.getOrderNo());
-                evo.setItemCode(vo.getItemCode());
-                evo.setItemName(vo.getItemName());
-                evo.setPlanQty(vo.getPlanQty() != null ? vo.getPlanQty().toString() : "");
-                evo.setUnit(vo.getUnit());
-                evo.setStatus(vo.getStatus());
-                evo.setPlanStartTime(vo.getPlanStartTime() != null ? vo.getPlanStartTime().toString() : "");
-                evo.setPlanEndTime(vo.getPlanEndTime() != null ? vo.getPlanEndTime().toString() : "");
-                evo.setCreateTime(vo.getCreateTime() != null ? vo.getCreateTime().toString() : "");
-                return evo;
-            }).toList();
+            List<WorkOrderReportExcelVO> excelList = reportService.exportWorkOrderReport(dto);
             setExcelResponse(response, "生产工单报表_" + today());
             EasyExcel.write(response.getOutputStream(), WorkOrderReportExcelVO.class).sheet("工单报表").doWrite(excelList);
         } catch (Exception e) {
@@ -87,21 +69,7 @@ public class ReportController {
     @GetMapping("/inventory/export")
     public void exportInventory(InventoryReportDTO dto, HttpServletResponse response) {
         try {
-            List<InventoryReportVO> list = reportService.queryInventoryReport(dto);
-            List<InventoryReportExcelVO> excelList = list.stream().map(vo -> {
-                InventoryReportExcelVO evo = new InventoryReportExcelVO();
-                evo.setInventoryId(vo.getInventoryId());
-                evo.setItemCode(vo.getItemCode());
-                evo.setItemName(vo.getItemName());
-                evo.setLocationCode(vo.getLocationCode());
-                evo.setLocationName(vo.getLocationName());
-                evo.setQuantity(vo.getQuantity() != null ? vo.getQuantity().toString() : "");
-                evo.setLockedQuantity(vo.getLockedQuantity() != null ? vo.getLockedQuantity().toString() : "");
-                evo.setUnit(vo.getUnit());
-                evo.setBatchNo(vo.getBatchNo());
-                evo.setUpdateTime(vo.getUpdateTime() != null ? vo.getUpdateTime().toString() : "");
-                return evo;
-            }).toList();
+            List<InventoryReportExcelVO> excelList = reportService.exportInventoryReport(dto);
             setExcelResponse(response, "库存报表_" + today());
             EasyExcel.write(response.getOutputStream(), InventoryReportExcelVO.class).sheet("库存报表").doWrite(excelList);
         } catch (Exception e) {
@@ -120,20 +88,7 @@ public class ReportController {
     @GetMapping("/quality/export")
     public void exportQuality(QualityReportDTO dto, HttpServletResponse response) {
         try {
-            List<QualityReportVO> list = reportService.queryQualityReport(dto);
-            List<QualityReportExcelVO> excelList = list.stream().map(vo -> {
-                QualityReportExcelVO evo = new QualityReportExcelVO();
-                evo.setInspectionId(vo.getInspectionId());
-                evo.setInspectionNo(vo.getInspectionNo());
-                evo.setWorkOrderNo(vo.getWorkOrderNo());
-                evo.setItemCode(vo.getItemCode());
-                evo.setItemName(vo.getItemName());
-                evo.setResult(vo.getResult());
-                evo.setInspector(vo.getInspector());
-                evo.setInspectionTime(vo.getInspectionTime() != null ? vo.getInspectionTime().toString() : "");
-                evo.setStatus(vo.getStatus());
-                return evo;
-            }).toList();
+            List<QualityReportExcelVO> excelList = reportService.exportQualityReport(dto);
             setExcelResponse(response, "质检报表_" + today());
             EasyExcel.write(response.getOutputStream(), QualityReportExcelVO.class).sheet("质检报表").doWrite(excelList);
         } catch (Exception e) {
@@ -152,21 +107,7 @@ public class ReportController {
     @GetMapping("/equipment-repair/export")
     public void exportEquipmentRepair(EquipmentRepairReportDTO dto, HttpServletResponse response) {
         try {
-            List<EquipmentRepairReportVO> list = reportService.queryEquipmentRepairReport(dto);
-            List<EquipmentRepairReportExcelVO> excelList = list.stream().map(vo -> {
-                EquipmentRepairReportExcelVO evo = new EquipmentRepairReportExcelVO();
-                evo.setRepairId(vo.getRepairId());
-                evo.setEquipmentCode(vo.getEquipmentCode());
-                evo.setEquipmentName(vo.getEquipmentName());
-                evo.setFaultDesc(vo.getFaultDesc());
-                evo.setReportUser(vo.getReportUser());
-                evo.setRepairUser(vo.getRepairUser());
-                evo.setStatus(vo.getStatus());
-                evo.setReportTime(vo.getReportTime() != null ? vo.getReportTime().toString() : "");
-                evo.setFinishTime(vo.getFinishTime() != null ? vo.getFinishTime().toString() : "");
-                evo.setResultDesc(vo.getResultDesc());
-                return evo;
-            }).toList();
+            List<EquipmentRepairReportExcelVO> excelList = reportService.exportEquipmentRepairReport(dto);
             setExcelResponse(response, "设备维修报表_" + today());
             EasyExcel.write(response.getOutputStream(), EquipmentRepairReportExcelVO.class).sheet("维修报表").doWrite(excelList);
         } catch (Exception e) {
@@ -185,20 +126,7 @@ public class ReportController {
     @GetMapping("/andon/export")
     public void exportAndon(AndonReportDTO dto, HttpServletResponse response) {
         try {
-            List<AndonReportVO> list = reportService.queryAndonReport(dto);
-            List<AndonReportExcelVO> excelList = list.stream().map(vo -> {
-                AndonReportExcelVO evo = new AndonReportExcelVO();
-                evo.setAlertId(vo.getAlertId());
-                evo.setAlertNo(vo.getAlertNo());
-                evo.setAlertType(vo.getAlertType());
-                evo.setAlertLevel(vo.getAlertLevel());
-                evo.setUnitName(vo.getUnitName());
-                evo.setEquipmentId(vo.getEquipmentId());
-                evo.setStatus(vo.getStatus());
-                evo.setCreateTime(vo.getCreateTime() != null ? vo.getCreateTime().toString() : "");
-                evo.setHandleTime(vo.getHandleTime() != null ? vo.getHandleTime().toString() : "");
-                return evo;
-            }).toList();
+            List<AndonReportExcelVO> excelList = reportService.exportAndonReport(dto);
             setExcelResponse(response, "安灯告警报表_" + today());
             EasyExcel.write(response.getOutputStream(), AndonReportExcelVO.class).sheet("安灯告警报表").doWrite(excelList);
         } catch (Exception e) {

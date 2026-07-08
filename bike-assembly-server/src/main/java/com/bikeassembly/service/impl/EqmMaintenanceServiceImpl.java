@@ -1,11 +1,86 @@
 package com.bikeassembly.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.bikeassembly.constant.MessageConstant;
+import com.bikeassembly.dto.EqmMaintenanceDTO;
 import com.bikeassembly.entity.EqmMaintenance;
+import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.EqmMaintenanceMapper;
 import com.bikeassembly.service.EqmMaintenanceService;
+import com.bikeassembly.vo.EqmMaintenanceVO;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 @Service
+@Slf4j
 public class EqmMaintenanceServiceImpl extends ServiceImpl<EqmMaintenanceMapper, EqmMaintenance> implements EqmMaintenanceService {
+
+    @Autowired
+    private EqmMaintenanceMapper eqmMaintenanceMapper;
+
+    @Override
+    public EqmMaintenanceVO saveEqmMaintenance(EqmMaintenanceDTO dto) {
+        EqmMaintenance entity = toEntity(dto);
+        eqmMaintenanceMapper.insert(entity);
+        log.info("新增设备维护成功：maintenanceId={}", entity.getMaintenanceId());
+
+        return toVO(entity);
+    }
+
+    @Override
+    public EqmMaintenanceVO updateEqmMaintenance(Long id, EqmMaintenanceDTO dto) {
+        EqmMaintenance existing = eqmMaintenanceMapper.selectById(id);
+        if (existing == null) {
+            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+
+        EqmMaintenance entity = toEntity(dto);
+        entity.setMaintenanceId(id);
+        eqmMaintenanceMapper.updateById(entity);
+        log.info("修改设备维护成功：maintenanceId={}", id);
+
+        EqmMaintenance updated = eqmMaintenanceMapper.selectById(id);
+        return toVO(updated);
+    }
+
+    @Override
+    public EqmMaintenanceVO getEqmMaintenanceById(Long id) {
+        EqmMaintenance entity = eqmMaintenanceMapper.selectById(id);
+        if (entity == null) {
+            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+        return toVO(entity);
+    }
+
+    @Override
+    public List<EqmMaintenanceVO> listEqmMaintenances() {
+        List<EqmMaintenance> entities = eqmMaintenanceMapper.selectList(null);
+        return entities.stream().map(this::toVO).toList();
+    }
+
+    @Override
+    public void deleteEqmMaintenance(Long id) {
+        EqmMaintenance existing = eqmMaintenanceMapper.selectById(id);
+        if (existing == null) {
+            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+        eqmMaintenanceMapper.deleteById(id);
+        log.info("删除设备维护成功：maintenanceId={}", id);
+    }
+
+    private EqmMaintenance toEntity(EqmMaintenanceDTO dto) {
+        EqmMaintenance entity = new EqmMaintenance();
+        BeanUtils.copyProperties(dto, entity);
+        return entity;
+    }
+
+    private EqmMaintenanceVO toVO(EqmMaintenance entity) {
+        EqmMaintenanceVO vo = new EqmMaintenanceVO();
+        BeanUtils.copyProperties(entity, vo);
+        return vo;
+    }
 }

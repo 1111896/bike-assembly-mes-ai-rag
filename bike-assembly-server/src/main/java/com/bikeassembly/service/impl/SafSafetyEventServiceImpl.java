@@ -1,11 +1,86 @@
 package com.bikeassembly.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.bikeassembly.constant.MessageConstant;
+import com.bikeassembly.dto.SafSafetyEventDTO;
 import com.bikeassembly.entity.SafSafetyEvent;
+import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.SafSafetyEventMapper;
 import com.bikeassembly.service.SafSafetyEventService;
+import com.bikeassembly.vo.SafSafetyEventVO;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 @Service
+@Slf4j
 public class SafSafetyEventServiceImpl extends ServiceImpl<SafSafetyEventMapper, SafSafetyEvent> implements SafSafetyEventService {
+
+    @Autowired
+    private SafSafetyEventMapper safSafetyEventMapper;
+
+    @Override
+    public SafSafetyEventVO saveSafSafetyEvent(SafSafetyEventDTO dto) {
+        SafSafetyEvent entity = toEntity(dto);
+        safSafetyEventMapper.insert(entity);
+        log.info("新增安全事件成功：eventId={}, title={}", entity.getEventId(), entity.getTitle());
+
+        return toVO(entity);
+    }
+
+    @Override
+    public SafSafetyEventVO updateSafSafetyEvent(Long id, SafSafetyEventDTO dto) {
+        SafSafetyEvent existing = safSafetyEventMapper.selectById(id);
+        if (existing == null) {
+            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+
+        SafSafetyEvent entity = toEntity(dto);
+        entity.setEventId(id);
+        safSafetyEventMapper.updateById(entity);
+        log.info("修改安全事件成功：eventId={}", id);
+
+        SafSafetyEvent updated = safSafetyEventMapper.selectById(id);
+        return toVO(updated);
+    }
+
+    @Override
+    public SafSafetyEventVO getSafSafetyEventById(Long id) {
+        SafSafetyEvent entity = safSafetyEventMapper.selectById(id);
+        if (entity == null) {
+            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+        return toVO(entity);
+    }
+
+    @Override
+    public List<SafSafetyEventVO> listSafSafetyEvents() {
+        List<SafSafetyEvent> entities = safSafetyEventMapper.selectList(null);
+        return entities.stream().map(this::toVO).toList();
+    }
+
+    @Override
+    public void deleteSafSafetyEvent(Long id) {
+        SafSafetyEvent existing = safSafetyEventMapper.selectById(id);
+        if (existing == null) {
+            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+        safSafetyEventMapper.deleteById(id);
+        log.info("删除安全事件成功：eventId={}", id);
+    }
+
+    private SafSafetyEvent toEntity(SafSafetyEventDTO dto) {
+        SafSafetyEvent entity = new SafSafetyEvent();
+        BeanUtils.copyProperties(dto, entity);
+        return entity;
+    }
+
+    private SafSafetyEventVO toVO(SafSafetyEvent entity) {
+        SafSafetyEventVO vo = new SafSafetyEventVO();
+        BeanUtils.copyProperties(entity, vo);
+        return vo;
+    }
 }

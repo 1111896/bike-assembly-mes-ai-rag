@@ -1,23 +1,35 @@
 package com.bikeassembly.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bikeassembly.constant.MessageConstant;
+import com.bikeassembly.dto.SysUserDTO;
 import com.bikeassembly.dto.UserLoginDTO;
 import com.bikeassembly.entity.SysUser;
 import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.SysUserMapper;
 import com.bikeassembly.service.SysUserService;
 import com.bikeassembly.utils.JwtUtil;
+import com.bikeassembly.vo.SysUserVO;
 import com.bikeassembly.vo.UserLoginVO;
-import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 @Service
-@RequiredArgsConstructor
+@Slf4j
 public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> implements SysUserService {
 
-    private final SysUserMapper sysUserMapper;
-    private final JwtUtil jwtUtil;
+    @Autowired
+    private SysUserMapper sysUserMapper;
+    @Autowired
+    private JwtUtil jwtUtil;
+
+    // ========== 登录逻辑（保持不变）==========
 
     @Override
     public UserLoginVO login(UserLoginDTO dto) {
@@ -48,5 +60,89 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                 .roleId(user.getRoleId())
                 .token(token)
                 .build();
+    }
+
+    // ========== CRUD 方法 ==========
+
+    @Override
+    public SysUserVO saveUser(SysUserDTO dto) {
+        checkUsernameUnique(dto.getUsername(), null);
+
+        SysUser entity = toEntity(dto);
+        sysUserMapper.insert(entity);
+        log.info("新增用户成功：userId={}, username={}", entity.getUserId(), entity.getUsername());
+
+        return toVO(entity);
+    }
+
+    @Override
+    public SysUserVO updateUser(Long id, SysUserDTO dto) {
+        SysUser existing = sysUserMapper.selectById(id);
+        if (existing == null) {
+            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+
+        checkUsernameUnique(dto.getUsername(), id);
+
+        SysUser entity = toEntity(dto);
+        entity.setUserId(id);
+        sysUserMapper.updateById(entity);
+        log.info("修改用户成功：userId={}", id);
+
+        SysUser updated = sysUserMapper.selectById(id);
+        return toVO(updated);
+    }
+
+    @Override
+    public SysUserVO getUserById(Long id) {
+        SysUser entity = sysUserMapper.selectById(id);
+        if (entity == null) {
+            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+        return toVO(entity);
+    }
+
+    @Override
+    public List<SysUserVO> listUsers(String username, String nickname) {
+        LambdaQueryWrapper<SysUser> wrapper = new LambdaQueryWrapper<>();
+        wrapper.like(username != null && !username.isBlank(), SysUser::getUsername, username)
+               .like(nickname != null && !nickname.isBlank(), SysUser::getNickname, nickname);
+        List<SysUser> entities = sysUserMapper.selectList(wrapper);
+        return entities.stream().map(this::toVO).toList();
+    }
+
+    @Override
+    public void deleteUser(Long id) {
+        SysUser existing = sysUserMapper.selectById(id);
+        if (existing == null) {
+            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+        sysUserMapper.deleteById(id);
+        log.info("删除用户成功：userId={}", id);
+    }
+
+    // ========== 私有方法 ==========
+
+    private void checkUsernameUnique(String username, Long excludeId) {
+        LambdaQueryWrapper<SysUser> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(SysUser::getUsername, username);
+        if (excludeId != null) {
+            wrapper.ne(SysUser::getUserId, excludeId);
+        }
+        if (sysUserMapper.selectCount(wrapper) > 0) {
+            throw new BaseException("用户名已存在：" + username);
+        }
+    }
+
+    private SysUser toEntity(SysUserDTO dto) {
+        SysUser entity = new SysUser();
+        BeanUtils.copyProperties(dto, entity);
+        return entity;
+    }
+
+    private SysUserVO toVO(SysUser entity) {
+        SysUserVO vo = new SysUserVO();
+        BeanUtils.copyProperties(entity, vo);
+        return vo;
     }
 }

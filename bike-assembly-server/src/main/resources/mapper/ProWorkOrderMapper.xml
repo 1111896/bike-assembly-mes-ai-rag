@@ -4,6 +4,33 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.bikeassembly.mapper.ProWorkOrderMapper">
 
-    <!-- 基础 CRUD 已由 MyBatis-Plus 提供，后续复杂 SQL 可以写在这里 -->
+    <!-- 基础 CRUD 已由 MyBatis-Plus BaseMapper 提供，此处只写自定义查询 -->
+
+    <select id="countReferences" resultType="int">
+        SELECT COUNT(*) FROM (
+            SELECT 1 FROM pro_work_process WHERE work_order_id = #{workOrderId}
+            UNION ALL
+            SELECT 1 FROM qms_inspection WHERE work_order_id = #{workOrderId}
+            UNION ALL
+            SELECT 1 FROM qms_defect WHERE work_order_id = #{workOrderId}
+            UNION ALL
+            SELECT 1 FROM andon_alert WHERE work_order_id = #{workOrderId}
+        ) t
+    </select>
+
+    <select id="selectListByCondition" resultType="com.bikeassembly.entity.ProWorkOrder">
+        SELECT wo.*
+        FROM pro_work_order wo
+        LEFT JOIN base_item bi ON bi.item_id = wo.item_id
+        <where>
+            <if test="orderNo != null and orderNo != ''">
+                AND wo.order_no LIKE concat('%', #{orderNo}, '%')
+            </if>
+            <if test="productName != null and productName != ''">
+                AND bi.item_name LIKE concat('%', #{productName}, '%')
+            </if>
+        </where>
+        ORDER BY wo.create_time DESC
+    </select>
 
 </mapper>

@@ -1,7 +1,21 @@
 package com.bikeassembly.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
+import com.bikeassembly.dto.QmsInspectionDTO;
 import com.bikeassembly.entity.QmsInspection;
+import com.bikeassembly.vo.QmsInspectionVO;
+
+import java.util.List;
 
 public interface QmsInspectionService extends IService<QmsInspection> {
+
+    QmsInspectionVO saveQmsInspection(QmsInspectionDTO dto);
+
+    QmsInspectionVO updateQmsInspection(Long id, QmsInspectionDTO dto);
+
+    QmsInspectionVO getQmsInspectionById(Long id);
+
+    List<QmsInspectionVO> listQmsInspections(String inspectionNo, String itemName, String inspector);
+
+    void deleteQmsInspection(Long id);
 }

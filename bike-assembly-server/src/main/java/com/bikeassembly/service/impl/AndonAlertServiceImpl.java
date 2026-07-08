@@ -1,11 +1,86 @@
 package com.bikeassembly.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.bikeassembly.constant.MessageConstant;
+import com.bikeassembly.dto.AndonAlertDTO;
 import com.bikeassembly.entity.AndonAlert;
+import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.AndonAlertMapper;
 import com.bikeassembly.service.AndonAlertService;
+import com.bikeassembly.vo.AndonAlertVO;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 @Service
+@Slf4j
 public class AndonAlertServiceImpl extends ServiceImpl<AndonAlertMapper, AndonAlert> implements AndonAlertService {
+
+    @Autowired
+    private AndonAlertMapper andonAlertMapper;
+
+    @Override
+    public AndonAlertVO saveAndonAlert(AndonAlertDTO dto) {
+        AndonAlert entity = toEntity(dto);
+        andonAlertMapper.insert(entity);
+        log.info("新增安灯告警成功：alertId={}", entity.getAlertId());
+
+        return toVO(entity);
+    }
+
+    @Override
+    public AndonAlertVO updateAndonAlert(Long id, AndonAlertDTO dto) {
+        AndonAlert existing = andonAlertMapper.selectById(id);
+        if (existing == null) {
+            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+
+        AndonAlert entity = toEntity(dto);
+        entity.setAlertId(id);
+        andonAlertMapper.updateById(entity);
+        log.info("修改安灯告警成功：alertId={}", id);
+
+        AndonAlert updated = andonAlertMapper.selectById(id);
+        return toVO(updated);
+    }
+
+    @Override
+    public AndonAlertVO getAndonAlertById(Long id) {
+        AndonAlert entity = andonAlertMapper.selectById(id);
+        if (entity == null) {
+            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+        return toVO(entity);
+    }
+
+    @Override
+    public List<AndonAlertVO> listAndonAlerts() {
+        List<AndonAlert> entities = andonAlertMapper.selectList(null);
+        return entities.stream().map(this::toVO).toList();
+    }
+
+    @Override
+    public void deleteAndonAlert(Long id) {
+        AndonAlert existing = andonAlertMapper.selectById(id);
+        if (existing == null) {
+            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+        andonAlertMapper.deleteById(id);
+        log.info("删除安灯告警成功：alertId={}", id);
+    }
+
+    private AndonAlert toEntity(AndonAlertDTO dto) {
+        AndonAlert entity = new AndonAlert();
+        BeanUtils.copyProperties(dto, entity);
+        return entity;
+    }
+
+    private AndonAlertVO toVO(AndonAlert entity) {
+        AndonAlertVO vo = new AndonAlertVO();
+        BeanUtils.copyProperties(entity, vo);
+        return vo;
+    }
 }
