@@ -86,6 +86,21 @@ export interface ProWorkOrder {
   updateTime?: string
 }
 
+// ==================== 生产工序 ====================
+export interface ProWorkProcess {
+  processRecordId?: number
+  workOrderId?: number
+  processId?: number
+  equipmentId?: number
+  operator: string
+  startTime: string
+  endTime: string
+  reportQty: number
+  qcResult: string
+  status: string
+  createTime?: string
+}
+
 // ==================== 库存 ====================
 export interface WmsInventory {
   inventoryId?: number
@@ -148,6 +163,31 @@ export interface WmsLocation {
   locationCode: string
   locationName: string
   locationType: string
+  status: string
+  createTime?: string
+}
+
+// ==================== BOM ====================
+export interface BaseBom {
+  bomId?: number
+  itemId?: number
+  bomCode: string
+  version: string
+  detailsJson: string
+  status: string
+  createTime?: string
+  updateTime?: string
+}
+
+// ==================== 缺陷 ====================
+export interface QmsDefect {
+  defectId?: number
+  inspectionId?: number
+  workOrderId?: number
+  processId?: number
+  defectType: string
+  qty: number
+  handleResult: string
   status: string
   createTime?: string
 }

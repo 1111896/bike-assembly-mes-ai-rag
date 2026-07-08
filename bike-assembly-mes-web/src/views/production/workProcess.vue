@@ -1,0 +1,294 @@
+<template>
+  <PageContainer title="生产工序">
+    <template #header>
+      <el-button type="primary" @click="handleAdd">
+        <el-icon><Plus /></el-icon> 新增工序记录
+      </el-button>
+    </template>
+
+    <!-- 搜索栏（在当前已加载数据中筛选） -->
+    <div class="search-bar">
+      <el-input v-model="searchForm.operator" placeholder="操作员（本地筛选）" clearable />
+      <el-input v-model="searchForm.qcResult" placeholder="质检结果（本地筛选）" clearable />
+      <el-button type="primary" @click="fetchList">查询</el-button>
+      <el-button @click="resetSearch">重置</el-button>
+    </div>
+
+    <!-- 表格 -->
+    <el-table :data="tableData" border stripe v-loading="loading" style="width: 100%">
+      <el-table-column prop="processRecordId" label="ID" width="80" />
+      <el-table-column prop="workOrderId" label="工单 ID" width="100" />
+      <el-table-column prop="processId" label="工序 ID" width="100" />
+      <el-table-column prop="equipmentId" label="设备 ID" width="100">
+        <template #default="{ row }">
+          <span :style="{ color: row.equipmentId ? '' : '#909399' }">
+            {{ row.equipmentId ?? '-' }}
+          </span>
+        </template>
+      </el-table-column>
+      <el-table-column prop="operator" label="操作员" width="120" />
+      <el-table-column prop="startTime" label="开始时间" width="180" />
+      <el-table-column prop="endTime" label="结束时间" width="180">
+        <template #default="{ row }">
+          <span :style="{ color: row.endTime ? '' : '#909399' }">
+            {{ row.endTime || '进行中' }}
+          </span>
+        </template>
+      </el-table-column>
+      <el-table-column prop="reportQty" label="报工数量" width="100" />
+      <el-table-column prop="qcResult" label="质检结果" width="120">
+        <template #default="{ row }">
+          <el-tag
+            v-if="row.qcResult"
+            :type="row.qcResult === '合格' ? 'success' : row.qcResult === '不合格' ? 'danger' : 'warning'"
+            size="small"
+          >
+            {{ row.qcResult }}
+          </el-tag>
+          <span v-else style="color: #909399">待检验</span>
+        </template>
+      </el-table-column>
+      <el-table-column prop="status" label="状态" width="100">
+        <template #default="{ row }">
+          <el-tag :type="row.status === '0' ? 'success' : 'danger'" size="small">
+            {{ row.status === '0' ? '启用' : '禁用' }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column prop="createTime" label="创建时间" width="180" />
+      <el-table-column label="操作" min-width="150" fixed="right">
+        <template #default="{ row }">
+          <el-button type="primary" link size="small" @click="handleEdit(row)">编辑</el-button>
+          <el-popconfirm title="确定删除该工序记录吗？" @confirm="handleDelete(row.processRecordId)">
+            <template #reference>
+              <el-button type="danger" link size="small">删除</el-button>
+            </template>
+          </el-popconfirm>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <!-- 新增/编辑对话框 -->
+    <el-dialog
+      v-model="dialogVisible"
+      :title="isEdit ? '编辑工序记录' : '新增工序记录'"
+      width="560px"
+      :close-on-click-modal="false"
+    >
+      <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">
+        <el-form-item label="工单 ID" prop="workOrderId">
+          <el-input-number
+            v-model="form.workOrderId"
+            :min="1"
+            placeholder="请输入工单 ID"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="工序 ID" prop="processId">
+          <el-input-number
+            v-model="form.processId"
+            :min="1"
+            placeholder="请输入工序 ID"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="设备 ID" prop="equipmentId">
+          <el-input-number
+            v-model="form.equipmentId"
+            :min="1"
+            placeholder="请输入设备 ID（选填）"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="操作员" prop="operator">
+          <el-input v-model="form.operator" placeholder="请输入操作员名称" />
+        </el-form-item>
+        <el-form-item label="开始时间" prop="startTime">
+          <el-date-picker
+            v-model="form.startTime"
+            type="datetime"
+            placeholder="请选择开始时间"
+            value-format="YYYY-MM-DD HH:mm:ss"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="结束时间" prop="endTime">
+          <el-date-picker
+            v-model="form.endTime"
+            type="datetime"
+            placeholder="请选择结束时间（选填）"
+            value-format="YYYY-MM-DD HH:mm:ss"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="报工数量" prop="reportQty">
+          <el-input-number
+            v-model="form.reportQty"
+            :min="0"
+            :precision="4"
+            placeholder="请输入报工数量"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="质检结果" prop="qcResult">
+          <el-select v-model="form.qcResult" placeholder="请选择质检结果（选填）" style="width: 100%" clearable>
+            <el-option label="合格" value="合格" />
+            <el-option label="不合格" value="不合格" />
+            <el-option label="待复检" value="待复检" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="状态" prop="status">
+          <el-radio-group v-model="form.status">
+            <el-radio value="0">启用</el-radio>
+            <el-radio value="1">禁用</el-radio>
+          </el-radio-group>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="handleSubmit" :loading="submitting">确定</el-button>
+      </template>
+    </el-dialog>
+  </PageContainer>
+</template>
+
+<script setup lang="ts">
+import { reactive, ref, onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
+import type { FormInstance, FormRules } from 'element-plus'
+import PageContainer from '@/components/PageContainer.vue'
+import { getProWorkProcessList, createProWorkProcess, updateProWorkProcess, deleteProWorkProcess } from '@/api/proWorkProcess'
+import type { ProWorkProcess } from '@/types/api'
+
+const tableData = ref<ProWorkProcess[]>([])
+const loading = ref(false)
+const dialogVisible = ref(false)
+const isEdit = ref(false)
+const submitting = ref(false)
+const formRef = ref<FormInstance>()
+const editId = ref<number>()
+
+const searchForm = reactive({
+  operator: '',
+  qcResult: ''
+})
+
+const form = reactive<ProWorkProcess>({
+  workOrderId: undefined,
+  processId: undefined,
+  equipmentId: undefined,
+  operator: '',
+  startTime: '',
+  endTime: '',
+  reportQty: 0,
+  qcResult: '',
+  status: '0'
+})
+
+/** 新增和编辑校验规则分开定义，支持后续差异化 */
+function getFormRules(_isEdit: boolean): FormRules {
+  return {
+    workOrderId: [{ required: true, message: '请输入工单 ID', trigger: 'change' }],
+    processId: [{ required: true, message: '请输入工序 ID', trigger: 'change' }],
+    // equipmentId: 新增和编辑都选填（DB BIGINT NULL）
+    operator: [{ required: true, message: '请输入操作员', trigger: 'blur' }],
+    startTime: [{ required: true, message: '请选择开始时间', trigger: 'change' }],
+    // endTime: 新增和编辑都选填（DB DATETIME NULL，工序可能尚未结束）
+    reportQty: [{ required: true, message: '请输入报工数量', trigger: 'change' }],
+    // qcResult: 新增和编辑都选填（DB VARCHAR(64) NULL，可能尚未检验）
+    status: [{ required: true, message: '请选择状态', trigger: 'change' }]
+  }
+}
+
+const rules = ref<FormRules>(getFormRules(false))
+
+onMounted(() => {
+  fetchList()
+})
+
+async function fetchList() {
+  loading.value = true
+  try {
+    const res = await getProWorkProcessList()
+    const allData: ProWorkProcess[] = Array.isArray(res) ? res : (res?.records || [])
+    // 前端本地筛选（后端 list() 暂无筛选参数）
+    const op = searchForm.operator.trim().toLowerCase()
+    const qc = searchForm.qcResult.trim().toLowerCase()
+    tableData.value = allData.filter(item => {
+      const matchOp = !op || (item.operator || '').toLowerCase().includes(op)
+      const matchQc = !qc || (item.qcResult || '').toLowerCase().includes(qc)
+      return matchOp && matchQc
+    })
+  } catch { /* 已在 request 拦截器中处理 */ }
+  finally { loading.value = false }
+}
+
+function resetSearch() {
+  searchForm.operator = ''
+  searchForm.qcResult = ''
+  fetchList()
+}
+
+function resetForm() {
+  form.workOrderId = undefined
+  form.processId = undefined
+  form.equipmentId = undefined
+  form.operator = ''
+  form.startTime = ''
+  form.endTime = ''
+  form.reportQty = 0
+  form.qcResult = ''
+  form.status = '0'
+}
+
+function handleAdd() {
+  isEdit.value = false
+  editId.value = undefined
+  resetForm()
+  rules.value = getFormRules(false)
+  dialogVisible.value = true
+}
+
+function handleEdit(row: ProWorkProcess) {
+  isEdit.value = true
+  editId.value = row.processRecordId
+  form.workOrderId = row.workOrderId
+  form.processId = row.processId
+  form.equipmentId = row.equipmentId
+  form.operator = row.operator
+  form.startTime = row.startTime || ''
+  form.endTime = row.endTime || ''
+  form.reportQty = row.reportQty
+  form.qcResult = row.qcResult || ''
+  form.status = row.status
+  rules.value = getFormRules(true)
+  dialogVisible.value = true
+}
+
+async function handleSubmit() {
+  const valid = await formRef.value?.validate().catch(() => false)
+  if (!valid) return
+
+  submitting.value = true
+  try {
+    if (isEdit.value && editId.value) {
+      await updateProWorkProcess(editId.value, { ...form })
+      ElMessage.success('编辑成功')
+    } else {
+      await createProWorkProcess({ ...form })
+      ElMessage.success('新增成功')
+    }
+    dialogVisible.value = false
+    fetchList()
+  } catch { /* 已在 request 拦截器中处理 */ }
+  finally { submitting.value = false }
+}
+
+async function handleDelete(id: number) {
+  try {
+    await deleteProWorkProcess(id)
+    ElMessage.success('删除成功')
+    fetchList()
+  } catch { /* 已在 request 拦截器中处理 */ }
+}
+</script>

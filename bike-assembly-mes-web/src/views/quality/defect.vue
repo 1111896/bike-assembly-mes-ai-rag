@@ -1,0 +1,252 @@
+<template>
+  <PageContainer title="缺陷管理">
+    <template #header>
+      <el-button type="primary" @click="handleAdd">
+        <el-icon><Plus /></el-icon> 新增缺陷记录
+      </el-button>
+    </template>
+
+    <!-- 搜索栏（在当前已加载数据中筛选） -->
+    <div class="search-bar">
+      <el-input v-model="searchForm.defectType" placeholder="缺陷类型（本地筛选）" clearable />
+      <el-input v-model="searchForm.handleResult" placeholder="处理结果（本地筛选）" clearable />
+      <el-button type="primary" @click="fetchList">查询</el-button>
+      <el-button @click="resetSearch">重置</el-button>
+    </div>
+
+    <!-- 表格 -->
+    <el-table :data="tableData" border stripe v-loading="loading" style="width: 100%">
+      <el-table-column prop="defectId" label="ID" width="80" />
+      <el-table-column prop="inspectionId" label="质检单 ID" width="110" />
+      <el-table-column prop="workOrderId" label="工单 ID" width="100" />
+      <el-table-column prop="processId" label="工序 ID" width="100" />
+      <el-table-column prop="defectType" label="缺陷类型" width="140" />
+      <el-table-column prop="qty" label="数量" width="100" />
+      <el-table-column prop="handleResult" label="处理结果" min-width="160">
+        <template #default="{ row }">
+          <span :style="{ color: row.handleResult ? '' : '#909399' }">
+            {{ row.handleResult || '待处理' }}
+          </span>
+        </template>
+      </el-table-column>
+      <el-table-column prop="status" label="状态" width="100">
+        <template #default="{ row }">
+          <el-tag :type="row.status === '0' ? 'success' : 'danger'" size="small">
+            {{ row.status === '0' ? '启用' : '禁用' }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column prop="createTime" label="创建时间" width="180" />
+      <el-table-column label="操作" min-width="150" fixed="right">
+        <template #default="{ row }">
+          <el-button type="primary" link size="small" @click="handleEdit(row)">编辑</el-button>
+          <el-popconfirm title="确定删除该缺陷记录吗？" @confirm="handleDelete(row.defectId)">
+            <template #reference>
+              <el-button type="danger" link size="small">删除</el-button>
+            </template>
+          </el-popconfirm>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <!-- 新增/编辑对话框 -->
+    <el-dialog
+      v-model="dialogVisible"
+      :title="isEdit ? '编辑缺陷记录' : '新增缺陷记录'"
+      width="540px"
+      :close-on-click-modal="false"
+    >
+      <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">
+        <el-form-item label="质检单 ID" prop="inspectionId">
+          <el-input-number
+            v-model="form.inspectionId"
+            :min="1"
+            placeholder="请输入质检单 ID（选填）"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="工单 ID" prop="workOrderId">
+          <el-input-number
+            v-model="form.workOrderId"
+            :min="1"
+            placeholder="请输入工单 ID"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="工序 ID" prop="processId">
+          <el-input-number
+            v-model="form.processId"
+            :min="1"
+            placeholder="请输入工序 ID（选填）"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="缺陷类型" prop="defectType">
+          <el-select v-model="form.defectType" placeholder="请选择缺陷类型" style="width: 100%">
+            <el-option label="外观缺陷" value="外观缺陷" />
+            <el-option label="尺寸不良" value="尺寸不良" />
+            <el-option label="装配不良" value="装配不良" />
+            <el-option label="功能不良" value="功能不良" />
+            <el-option label="材料不良" value="材料不良" />
+            <el-option label="其他" value="其他" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="数量" prop="qty">
+          <el-input-number
+            v-model="form.qty"
+            :min="0"
+            :precision="4"
+            placeholder="请输入不合格品数量"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="处理结果" prop="handleResult">
+          <el-input v-model="form.handleResult" placeholder="请输入处理结果（选填）" />
+        </el-form-item>
+        <el-form-item label="状态" prop="status">
+          <el-radio-group v-model="form.status">
+            <el-radio value="0">启用</el-radio>
+            <el-radio value="1">禁用</el-radio>
+          </el-radio-group>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="handleSubmit" :loading="submitting">确定</el-button>
+      </template>
+    </el-dialog>
+  </PageContainer>
+</template>
+
+<script setup lang="ts">
+import { reactive, ref, onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
+import type { FormInstance, FormRules } from 'element-plus'
+import PageContainer from '@/components/PageContainer.vue'
+import { getQmsDefectList, createQmsDefect, updateQmsDefect, deleteQmsDefect } from '@/api/qmsDefect'
+import type { QmsDefect } from '@/types/api'
+
+const tableData = ref<QmsDefect[]>([])
+const loading = ref(false)
+const dialogVisible = ref(false)
+const isEdit = ref(false)
+const submitting = ref(false)
+const formRef = ref<FormInstance>()
+const editId = ref<number>()
+
+const searchForm = reactive({
+  defectType: '',
+  handleResult: ''
+})
+
+const form = reactive<QmsDefect>({
+  inspectionId: undefined,
+  workOrderId: undefined,
+  processId: undefined,
+  defectType: '',
+  qty: 0,
+  handleResult: '',
+  status: '0'
+})
+
+/** 新增和编辑校验规则分开定义，支持后续差异化 */
+function getFormRules(_isEdit: boolean): FormRules {
+  return {
+    // inspectionId: 新增和编辑都选填（DB BIGINT NULL）
+    workOrderId: [{ required: true, message: '请输入工单 ID', trigger: 'change' }],
+    // processId: 新增和编辑都选填（DB BIGINT NULL）
+    defectType: [{ required: true, message: '请选择缺陷类型', trigger: 'change' }],
+    qty: [{ required: true, message: '请输入数量', trigger: 'change' }],
+    // handleResult: 新增和编辑都选填（DB VARCHAR(255) NULL）
+    status: [{ required: true, message: '请选择状态', trigger: 'change' }]
+  }
+}
+
+const rules = ref<FormRules>(getFormRules(false))
+
+onMounted(() => {
+  fetchList()
+})
+
+async function fetchList() {
+  loading.value = true
+  try {
+    const res = await getQmsDefectList()
+    const allData: QmsDefect[] = Array.isArray(res) ? res : (res?.records || [])
+    // 前端本地筛选（后端 list() 暂无筛选参数）
+    const type = searchForm.defectType.trim().toLowerCase()
+    const result = searchForm.handleResult.trim().toLowerCase()
+    tableData.value = allData.filter(item => {
+      const matchType = !type || (item.defectType || '').toLowerCase().includes(type)
+      const matchResult = !result || (item.handleResult || '').toLowerCase().includes(result)
+      return matchType && matchResult
+    })
+  } catch { /* 已在 request 拦截器中处理 */ }
+  finally { loading.value = false }
+}
+
+function resetSearch() {
+  searchForm.defectType = ''
+  searchForm.handleResult = ''
+  fetchList()
+}
+
+function resetForm() {
+  form.inspectionId = undefined
+  form.workOrderId = undefined
+  form.processId = undefined
+  form.defectType = ''
+  form.qty = 0
+  form.handleResult = ''
+  form.status = '0'
+}
+
+function handleAdd() {
+  isEdit.value = false
+  editId.value = undefined
+  resetForm()
+  rules.value = getFormRules(false)
+  dialogVisible.value = true
+}
+
+function handleEdit(row: QmsDefect) {
+  isEdit.value = true
+  editId.value = row.defectId
+  form.inspectionId = row.inspectionId
+  form.workOrderId = row.workOrderId
+  form.processId = row.processId
+  form.defectType = row.defectType
+  form.qty = row.qty
+  form.handleResult = row.handleResult || ''
+  form.status = row.status
+  rules.value = getFormRules(true)
+  dialogVisible.value = true
+}
+
+async function handleSubmit() {
+  const valid = await formRef.value?.validate().catch(() => false)
+  if (!valid) return
+
+  submitting.value = true
+  try {
+    if (isEdit.value && editId.value) {
+      await updateQmsDefect(editId.value, { ...form })
+      ElMessage.success('编辑成功')
+    } else {
+      await createQmsDefect({ ...form })
+      ElMessage.success('新增成功')
+    }
+    dialogVisible.value = false
+    fetchList()
+  } catch { /* 已在 request 拦截器中处理 */ }
+  finally { submitting.value = false }
+}
+
+async function handleDelete(id: number) {
+  try {
+    await deleteQmsDefect(id)
+    ElMessage.success('删除成功')
+    fetchList()
+  } catch { /* 已在 request 拦截器中处理 */ }
+}
+</script>

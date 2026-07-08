@@ -64,6 +64,10 @@
               <el-icon><Grid /></el-icon>
               <span>工作单元</span>
             </el-menu-item>
+            <el-menu-item index="/base/bom">
+              <el-icon><Files /></el-icon>
+              <span>BOM 管理</span>
+            </el-menu-item>
           </el-sub-menu>
 
           <el-sub-menu index="production">
@@ -74,6 +78,10 @@
             <el-menu-item index="/production/work-order">
               <el-icon><Document /></el-icon>
               <span>工单管理</span>
+            </el-menu-item>
+            <el-menu-item index="/production/work-process">
+              <el-icon><Connection /></el-icon>
+              <span>生产工序</span>
             </el-menu-item>
           </el-sub-menu>
 
@@ -100,6 +108,10 @@
             <el-menu-item index="/quality/inspection">
               <el-icon><Search /></el-icon>
               <span>质检单</span>
+            </el-menu-item>
+            <el-menu-item index="/quality/defect">
+              <el-icon><Warning /></el-icon>
+              <span>缺陷管理</span>
             </el-menu-item>
           </el-sub-menu>
 

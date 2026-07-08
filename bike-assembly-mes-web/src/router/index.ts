@@ -57,12 +57,24 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/base/workUnit.vue'),
         meta: { title: '工作单元', icon: 'Grid' }
       },
+      {
+        path: 'base/bom',
+        name: 'BaseBom',
+        component: () => import('@/views/base/bom.vue'),
+        meta: { title: 'BOM 管理', icon: 'Files' }
+      },
       // 生产执行
       {
         path: 'production/work-order',
         name: 'ProWorkOrder',
         component: () => import('@/views/production/workOrder.vue'),
         meta: { title: '工单管理', icon: 'Document' }
+      },
+      {
+        path: 'production/work-process',
+        name: 'ProWorkProcess',
+        component: () => import('@/views/production/workProcess.vue'),
+        meta: { title: '生产工序', icon: 'Connection' }
       },
       // 仓储库存
       {
@@ -83,6 +95,12 @@ const routes: RouteRecordRaw[] = [
         name: 'QmsInspection',
         component: () => import('@/views/quality/inspection.vue'),
         meta: { title: '质检单', icon: 'Checked' }
+      },
+      {
+        path: 'quality/defect',
+        name: 'QmsDefect',
+        component: () => import('@/views/quality/defect.vue'),
+        meta: { title: '缺陷管理', icon: 'Warning' }
       },
       // 报表中心
       {
