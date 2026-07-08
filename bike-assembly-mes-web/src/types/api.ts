@@ -27,7 +27,7 @@ export interface SysUser {
   nickname: string
   phone: string
   roleId: number
-  status: number
+  status: string
   createTime?: string
 }
 
@@ -38,7 +38,7 @@ export interface SysConfig {
   configValue: string
   configName: string
   configType: string
-  status: number
+  status: string
   updateTime?: string
 }
 
@@ -50,7 +50,7 @@ export interface BaseItem {
   itemSpec: string
   itemUnit: string
   itemType: string
-  status: number
+  status: string
   createTime?: string
   updateTime?: string
 }
@@ -64,7 +64,7 @@ export interface BaseEquipment {
   equipmentType: string
   department: string
   location: string
-  status: number
+  status: string
   purchaseDate: string
   createTime?: string
   updateTime?: string
@@ -77,7 +77,7 @@ export interface ProWorkOrder {
   productCode: string
   productName: string
   quantity: number
-  status: number
+  status: string
   planStartTime: string
   planEndTime: string
   actualStartTime: string
@@ -97,7 +97,7 @@ export interface WmsInventory {
   lockedQuantity: number
   availableQuantity: number
   unit: string
-  status: number
+  status: string
   createTime?: string
   updateTime?: string
 }
@@ -113,7 +113,7 @@ export interface QmsInspection {
   inspectionResult: string
   inspector: string
   inspectionTime: string
-  status: number
+  status: string
   remark: string
   createTime?: string
   updateTime?: string

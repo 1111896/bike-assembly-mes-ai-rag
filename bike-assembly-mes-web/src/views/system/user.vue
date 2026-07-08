@@ -23,8 +23,8 @@
       <el-table-column prop="roleId" label="角色ID" width="100" />
       <el-table-column prop="status" label="状态" width="100">
         <template #default="{ row }">
-          <el-tag :type="row.status === 1 ? 'success' : 'danger'" size="small">
-            {{ row.status === 1 ? '启用' : '禁用' }}
+          <el-tag :type="row.status === '0' ? 'success' : 'danger'" size="small">
+            {{ row.status === '0' ? '启用' : '禁用' }}
           </el-tag>
         </template>
       </el-table-column>
@@ -66,8 +66,8 @@
         </el-form-item>
         <el-form-item label="状态" prop="status">
           <el-radio-group v-model="form.status">
-            <el-radio :value="1">启用</el-radio>
-            <el-radio :value="0">禁用</el-radio>
+            <el-radio value="0">启用</el-radio>
+            <el-radio value="1">禁用</el-radio>
           </el-radio-group>
         </el-form-item>
       </el-form>
@@ -106,7 +106,7 @@ const form = reactive<SysUser>({
   nickname: '',
   phone: '',
   roleId: 1,
-  status: 1
+  status: '0'
 })
 
 const rules: FormRules = {
@@ -143,7 +143,7 @@ function resetForm() {
   form.nickname = ''
   form.phone = ''
   form.roleId = 1
-  form.status = 1
+  form.status = '0'
 }
 
 function handleAdd() {

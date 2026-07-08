@@ -67,10 +67,10 @@
         </el-form-item>
         <el-form-item label="状态" prop="status">
           <el-select v-model="form.status" placeholder="请选择状态" style="width: 100%">
-            <el-option label="待生产" :value="0" />
-            <el-option label="生产中" :value="1" />
-            <el-option label="已完成" :value="2" />
-            <el-option label="已关闭" :value="3" />
+            <el-option label="待生产" value="0" />
+            <el-option label="生产中" value="1" />
+            <el-option label="已完成" value="2" />
+            <el-option label="已关闭" value="3" />
           </el-select>
         </el-form-item>
         <el-form-item label="计划开始" prop="planStartTime">
@@ -144,7 +144,7 @@ const form = reactive<ProWorkOrder>({
   productCode: '',
   productName: '',
   quantity: 1,
-  status: 0,
+  status: '0',
   planStartTime: '',
   planEndTime: '',
   actualStartTime: '',
@@ -159,22 +159,22 @@ const rules: FormRules = {
   status: [{ required: true, message: '请选择状态', trigger: 'change' }]
 }
 
-function statusTagType(status: number): 'info' | 'warning' | 'success' | 'danger' | '' {
-  const map: Record<number, 'info' | 'warning' | 'success' | 'danger' | ''> = {
-    0: 'info',
-    1: 'warning',
-    2: 'success',
-    3: 'danger'
+function statusTagType(status: string): 'info' | 'warning' | 'success' | 'danger' | '' {
+  const map: Record<string, 'info' | 'warning' | 'success' | 'danger' | ''> = {
+    '0': 'info',
+    '1': 'warning',
+    '2': 'success',
+    '3': 'danger'
   }
   return map[status] || 'info'
 }
 
-function statusLabel(status: number): string {
-  const map: Record<number, string> = {
-    0: '待生产',
-    1: '生产中',
-    2: '已完成',
-    3: '已关闭'
+function statusLabel(status: string): string {
+  const map: Record<string, string> = {
+    '0': '待生产',
+    '1': '生产中',
+    '2': '已完成',
+    '3': '已关闭'
   }
   return map[status] || '未知'
 }
@@ -203,7 +203,7 @@ function resetForm() {
   form.productCode = ''
   form.productName = ''
   form.quantity = 1
-  form.status = 0
+  form.status = '0'
   form.planStartTime = ''
   form.planEndTime = ''
   form.actualStartTime = ''

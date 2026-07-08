@@ -34,8 +34,8 @@
       <el-table-column prop="inspectionTime" label="检验时间" width="180" />
       <el-table-column prop="status" label="状态" width="100">
         <template #default="{ row }">
-          <el-tag :type="row.status === 1 ? 'success' : 'danger'" size="small">
-            {{ row.status === 1 ? '启用' : '禁用' }}
+          <el-tag :type="row.status === '0' ? 'success' : 'danger'" size="small">
+            {{ row.status === '0' ? '启用' : '禁用' }}
           </el-tag>
         </template>
       </el-table-column>
@@ -103,8 +103,8 @@
         </el-form-item>
         <el-form-item label="状态" prop="status">
           <el-radio-group v-model="form.status">
-            <el-radio :value="1">启用</el-radio>
-            <el-radio :value="0">禁用</el-radio>
+            <el-radio value="0">启用</el-radio>
+            <el-radio value="1">禁用</el-radio>
           </el-radio-group>
         </el-form-item>
       </el-form>
@@ -148,7 +148,7 @@ const form = reactive<QmsInspection>({
   inspector: '',
   inspectionTime: '',
   remark: '',
-  status: 1
+  status: '0'
 })
 
 const rules: FormRules = {
@@ -196,7 +196,7 @@ function resetForm() {
   form.inspector = ''
   form.inspectionTime = ''
   form.remark = ''
-  form.status = 1
+  form.status = '0'
 }
 
 function handleAdd() {

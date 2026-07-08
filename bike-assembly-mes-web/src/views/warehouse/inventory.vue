@@ -34,8 +34,8 @@
       <el-table-column prop="unit" label="单位" width="80" />
       <el-table-column prop="status" label="状态" width="100">
         <template #default="{ row }">
-          <el-tag :type="row.status === 1 ? 'success' : 'danger'" size="small">
-            {{ row.status === 1 ? '启用' : '禁用' }}
+          <el-tag :type="row.status === '0' ? 'success' : 'danger'" size="small">
+            {{ row.status === '0' ? '启用' : '禁用' }}
           </el-tag>
         </template>
       </el-table-column>
@@ -83,8 +83,8 @@
         </el-form-item>
         <el-form-item label="状态" prop="status">
           <el-radio-group v-model="form.status">
-            <el-radio :value="1">启用</el-radio>
-            <el-radio :value="0">禁用</el-radio>
+            <el-radio value="0">启用</el-radio>
+            <el-radio value="1">禁用</el-radio>
           </el-radio-group>
         </el-form-item>
       </el-form>
@@ -127,7 +127,7 @@ const form = reactive<WmsInventory>({
   lockedQuantity: 0,
   availableQuantity: 0,
   unit: '',
-  status: 1
+  status: '0'
 })
 
 // 自动计算可用数量
@@ -172,7 +172,7 @@ function resetForm() {
   form.lockedQuantity = 0
   form.availableQuantity = 0
   form.unit = ''
-  form.status = 1
+  form.status = '0'
 }
 
 function handleAdd() {
