@@ -1,0 +1,5498 @@
+openapi: 3.0.3
+info:
+  title: Bike Assembly MES API
+  description: 自行车装配 MES 系统后端接口文档
+  version: 1.0.0
+  contact:
+    name: Bike Assembly Team
+
+servers:
+  - url: http://localhost:8080
+    description: 本地开发环境
+
+# ============================================================
+# Security
+# ============================================================
+security:
+  - AdminToken: []
+
+components:
+  securitySchemes:
+    AdminToken:
+      type: apiKey
+      in: header
+      name: token
+      description: JWT 管理端令牌，登录接口返回
+
+  # ==========================================================
+  # Common Schemas
+  # ==========================================================
+  schemas:
+    # --- 通用响应包装 ---
+    Result:
+      type: object
+      description: 统一响应包装
+      properties:
+        code:
+          type: integer
+          description: |
+            状态码：
+            - 1：成功
+            - 0：业务错误
+            - 400：参数校验错误
+            - 401：未登录/登录失效
+            - 403：无权限
+            - 500：服务器未知异常
+          example: 1
+        msg:
+          type: string
+          description: 提示信息
+          example: success
+        data:
+          type: object
+          description: 响应数据（泛型，具体类型见各接口）
+        path:
+          type: string
+          description: 请求路径（仅异常时返回）
+        timestamp:
+          type: string
+          format: date-time
+          description: 时间戳（仅异常时返回）
+        requestId:
+          type: string
+          description: 请求追踪 ID（仅异常时返回）
+
+    # --- 通用空响应 ---
+    ResultVoid:
+      description: 无数据的成功响应
+      allOf:
+        - $ref: '#/components/schemas/Result'
+        - type: object
+          properties:
+            data:
+              type: object
+              nullable: true
+              example: null
+
+    # --- 分页结果 ---
+    PageResult:
+      type: object
+      description: 分页结果
+      properties:
+        total:
+          type: integer
+          format: int64
+          description: 总记录数
+        records:
+          type: array
+          description: 当前页数据
+
+    # ==========================================================
+    # Auth 模块 DTO / VO
+    # ==========================================================
+    UserLoginDTO:
+      type: object
+      description: 登录请求
+      required:
+        - username
+        - password
+      properties:
+        username:
+          type: string
+          description: 登录账号
+          example: admin
+        password:
+          type: string
+          description: 密码
+          example: "123456"
+
+    UserLoginVO:
+      type: object
+      description: 登录响应
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: 用户ID
+        username:
+          type: string
+          description: 登录账号
+        nickname:
+          type: string
+          description: 用户姓名
+        roleId:
+          type: integer
+          format: int64
+          description: 角色ID
+        token:
+          type: string
+          description: JWT 令牌
+
+    # ==========================================================
+    # System 模块 DTO / VO
+    # ==========================================================
+    SysUserDTO:
+      type: object
+      description: 系统用户 - 新增/编辑请求
+      properties:
+        userId:
+          type: integer
+          format: int64
+          description: 用户ID（编辑时传入）
+        username:
+          type: string
+          description: 登录账号
+        password:
+          type: string
+          description: 密码密文
+        nickname:
+          type: string
+          description: 用户姓名
+        phone:
+          type: string
+          description: 手机号
+        roleId:
+          type: integer
+          format: int64
+          description: 角色ID
+        status:
+          type: string
+          description: 状态（0-停用 1-启用）
+
+    SysUserVO:
+      type: object
+      description: 系统用户响应
+      properties:
+        userId:
+          type: integer
+          format: int64
+        username:
+          type: string
+        password:
+          type: string
+        nickname:
+          type: string
+        phone:
+          type: string
+        roleId:
+          type: integer
+          format: int64
+        status:
+          type: string
+        createTime:
+          type: string
+          format: date-time
+
+    SysRoleDTO:
+      type: object
+      description: 角色 - 新增/编辑请求
+      properties:
+        roleId:
+          type: integer
+          format: int64
+        roleName:
+          type: string
+          description: 角色名称
+        roleKey:
+          type: string
+          description: 角色编码
+        status:
+          type: string
+          description: 状态
+
+    SysRoleVO:
+      type: object
+      description: 角色响应
+      properties:
+        roleId:
+          type: integer
+          format: int64
+        roleName:
+          type: string
+        roleKey:
+          type: string
+        status:
+          type: string
+        createTime:
+          type: string
+          format: date-time
+
+    SysMenuDTO:
+      type: object
+      description: 菜单 - 新增/编辑请求
+      properties:
+        menuId:
+          type: integer
+          format: int64
+        parentId:
+          type: integer
+          format: int64
+          description: 父菜单ID
+        menuName:
+          type: string
+          description: 菜单名称
+        path:
+          type: string
+          description: 路由路径
+        perms:
+          type: string
+          description: 权限标识
+        menuType:
+          type: string
+          description: 菜单类型（M-目录 C-菜单 F-按钮）
+        orderNum:
+          type: integer
+          description: 排序
+        status:
+          type: string
+
+    SysMenuVO:
+      type: object
+      description: 菜单响应
+      properties:
+        menuId:
+          type: integer
+          format: int64
+        parentId:
+          type: integer
+          format: int64
+        menuName:
+          type: string
+        path:
+          type: string
+        perms:
+          type: string
+        menuType:
+          type: string
+        orderNum:
+          type: integer
+        status:
+          type: string
+
+    SysConfigDTO:
+      type: object
+      description: 系统配置 - 新增/编辑请求
+      properties:
+        configId:
+          type: integer
+          format: int64
+        configKey:
+          type: string
+          description: 配置键
+        configValue:
+          type: string
+          description: 配置值
+        configName:
+          type: string
+          description: 配置名称
+        configType:
+          type: string
+          description: 配置类型
+        status:
+          type: string
+
+    SysConfigVO:
+      type: object
+      description: 系统配置响应
+      properties:
+        configId:
+          type: integer
+          format: int64
+        configKey:
+          type: string
+        configValue:
+          type: string
+        configName:
+          type: string
+        configType:
+          type: string
+        status:
+          type: string
+        updateTime:
+          type: string
+          format: date-time
+
+    SysOperLogDTO:
+      type: object
+      description: 操作日志 - 新增/编辑请求
+      properties:
+        logId:
+          type: integer
+          format: int64
+        module:
+          type: string
+          description: 模块
+        operType:
+          type: string
+          description: 操作类型
+        operUser:
+          type: string
+          description: 操作人
+        operIp:
+          type: string
+          description: IP地址
+        requestMethod:
+          type: string
+          description: 请求方式
+        status:
+          type: string
+        errorMsg:
+          type: string
+          description: 错误信息
+
+    SysOperLogVO:
+      type: object
+      description: 操作日志响应
+      properties:
+        logId:
+          type: integer
+          format: int64
+        module:
+          type: string
+        operType:
+          type: string
+        operUser:
+          type: string
+        operIp:
+          type: string
+        requestMethod:
+          type: string
+        status:
+          type: string
+        operTime:
+          type: string
+          format: date-time
+        errorMsg:
+          type: string
+
+    # ==========================================================
+    # Base-Data 模块 DTO / VO
+    # ==========================================================
+    BaseItemDTO:
+      type: object
+      description: 物料 - 新增/编辑请求
+      properties:
+        itemId:
+          type: integer
+          format: int64
+        itemCode:
+          type: string
+          description: 物料编码
+        itemName:
+          type: string
+          description: 物料名称
+        itemType:
+          type: string
+          description: 物料类型
+        specModel:
+          type: string
+          description: 规格型号
+        unit:
+          type: string
+          description: 单位
+        status:
+          type: string
+          description: 状态
+
+    BaseItemVO:
+      type: object
+      description: 物料响应
+      properties:
+        itemId:
+          type: integer
+          format: int64
+        itemCode:
+          type: string
+        itemName:
+          type: string
+        itemType:
+          type: string
+        specModel:
+          type: string
+        unit:
+          type: string
+        status:
+          type: string
+        createTime:
+          type: string
+          format: date-time
+
+    BaseEquipmentDTO:
+      type: object
+      description: 设备 - 新增/编辑请求
+      properties:
+        equipmentId:
+          type: integer
+          format: int64
+        equipmentCode:
+          type: string
+          description: 设备编码
+        equipmentName:
+          type: string
+          description: 设备名称
+        unitId:
+          type: integer
+          format: int64
+          description: 所属生产单元
+        model:
+          type: string
+          description: 规格型号
+        status:
+          type: string
+          description: 设备状态
+
+    BaseEquipmentVO:
+      type: object
+      description: 设备响应
+      properties:
+        equipmentId:
+          type: integer
+          format: int64
+        equipmentCode:
+          type: string
+        equipmentName:
+          type: string
+        unitId:
+          type: integer
+          format: int64
+        model:
+          type: string
+        status:
+          type: string
+        createTime:
+          type: string
+          format: date-time
+
+    BaseBomDTO:
+      type: object
+      description: BOM - 新增/编辑请求
+      properties:
+        bomId:
+          type: integer
+          format: int64
+        itemId:
+          type: integer
+          format: int64
+          description: 成品物料ID
+        bomCode:
+          type: string
+          description: BOM编码
+        version:
+          type: string
+          description: 版本
+        detailsJson:
+          type: string
+          description: 子件明细JSON
+        status:
+          type: string
+
+    BaseBomVO:
+      type: object
+      description: BOM 响应
+      properties:
+        bomId:
+          type: integer
+          format: int64
+        itemId:
+          type: integer
+          format: int64
+        bomCode:
+          type: string
+        version:
+          type: string
+        detailsJson:
+          type: string
+        status:
+          type: string
+        createTime:
+          type: string
+          format: date-time
+        updateTime:
+          type: string
+          format: date-time
+
+    BaseProcessDTO:
+      type: object
+      description: 工序 - 新增/编辑请求
+      properties:
+        processId:
+          type: integer
+          format: int64
+        processCode:
+          type: string
+          description: 工序编码
+        processName:
+          type: string
+          description: 工序名称
+        standardMinutes:
+          type: integer
+          description: 标准工时（分钟）
+        status:
+          type: string
+
+    BaseProcessVO:
+      type: object
+      description: 工序响应
+      properties:
+        processId:
+          type: integer
+          format: int64
+        processCode:
+          type: string
+        processName:
+          type: string
+        standardMinutes:
+          type: integer
+        status:
+          type: string
+        createTime:
+          type: string
+          format: date-time
+
+    BaseRouteDTO:
+      type: object
+      description: 工艺路线 - 新增/编辑请求
+      properties:
+        routeId:
+          type: integer
+          format: int64
+        itemId:
+          type: integer
+          format: int64
+          description: 产品物料ID
+        routeCode:
+          type: string
+          description: 路线编码
+        version:
+          type: string
+          description: 版本
+        stepsJson:
+          type: string
+          description: 工序步骤JSON
+        status:
+          type: string
+
+    BaseRouteVO:
+      type: object
+      description: 工艺路线响应
+      properties:
+        routeId:
+          type: integer
+          format: int64
+        itemId:
+          type: integer
+          format: int64
+        routeCode:
+          type: string
+        version:
+          type: string
+        stepsJson:
+          type: string
+        status:
+          type: string
+        createTime:
+          type: string
+          format: date-time
+        updateTime:
+          type: string
+          format: date-time
+
+    BaseWorkUnitDTO:
+      type: object
+      description: 工作单元 - 新增/编辑请求
+      properties:
+        unitId:
+          type: integer
+          format: int64
+        parentId:
+          type: integer
+          format: int64
+          description: 父级ID
+        unitCode:
+          type: string
+          description: 单元编码
+        unitName:
+          type: string
+          description: 单元名称
+        unitType:
+          type: string
+          description: 单元类型
+        leader:
+          type: string
+          description: 负责人
+        status:
+          type: string
+
+    BaseWorkUnitVO:
+      type: object
+      description: 工作单元响应
+      properties:
+        unitId:
+          type: integer
+          format: int64
+        parentId:
+          type: integer
+          format: int64
+        unitCode:
+          type: string
+        unitName:
+          type: string
+        unitType:
+          type: string
+        leader:
+          type: string
+        status:
+          type: string
+        createTime:
+          type: string
+          format: date-time
+
+    # ==========================================================
+    # ERP / Production / Quality / Warehouse / Equipment /
+    # Andon / Safety 模块 DTO / VO
+    # ==========================================================
+    ErpSyncLogDTO:
+      type: object
+      description: ERP同步日志 - 新增/编辑请求
+      properties:
+        syncId:
+          type: integer
+          format: int64
+        bizType:
+          type: string
+          description: 业务类型
+        bizId:
+          type: string
+          description: 业务ID
+        syncDirection:
+          type: string
+          description: 同步方向
+        syncStatus:
+          type: string
+          description: 同步状态
+        requestData:
+          type: string
+          description: 请求数据
+        responseData:
+          type: string
+          description: 响应数据
+
+    ErpSyncLogVO:
+      type: object
+      description: ERP同步日志响应
+      properties:
+        syncId:
+          type: integer
+          format: int64
+        bizType:
+          type: string
+        bizId:
+          type: string
+        syncDirection:
+          type: string
+        syncStatus:
+          type: string
+        requestData:
+          type: string
+        responseData:
+          type: string
+        syncTime:
+          type: string
+          format: date-time
+
+    ProWorkOrderDTO:
+      type: object
+      description: 生产工单 - 新增/编辑请求
+      properties:
+        workOrderId:
+          type: integer
+          format: int64
+        workOrderNo:
+          type: string
+          description: 工单编号
+        orderNo:
+          type: string
+          description: 订单号
+        itemId:
+          type: integer
+          format: int64
+          description: 产品ID
+        planQty:
+          type: number
+          description: 计划数量
+        unit:
+          type: string
+          description: 单位
+        planStartTime:
+          type: string
+          format: date-time
+          description: 计划开始时间
+        planEndTime:
+          type: string
+          format: date-time
+          description: 计划结束时间
+        workUnitId:
+          type: integer
+          format: int64
+          description: 派工单元
+        routeId:
+          type: integer
+          format: int64
+          description: 工艺路线ID
+        status:
+          type: string
+          description: 工单状态
+
+    ProWorkOrderVO:
+      type: object
+      description: 生产工单响应
+      properties:
+        workOrderId:
+          type: integer
+          format: int64
+        workOrderNo:
+          type: string
+        orderNo:
+          type: string
+        itemId:
+          type: integer
+          format: int64
+        planQty:
+          type: number
+        unit:
+          type: string
+        planStartTime:
+          type: string
+          format: date-time
+        planEndTime:
+          type: string
+          format: date-time
+        workUnitId:
+          type: integer
+          format: int64
+        routeId:
+          type: integer
+          format: int64
+        status:
+          type: string
+        createTime:
+          type: string
+          format: date-time
+
+    ProWorkProcessDTO:
+      type: object
+      description: 生产工序流转 - 新增/编辑请求
+      properties:
+        processRecordId:
+          type: integer
+          format: int64
+        workOrderId:
+          type: integer
+          format: int64
+          description: 工单ID
+        processId:
+          type: integer
+          format: int64
+          description: 工序ID
+        equipmentId:
+          type: integer
+          format: int64
+          description: 设备ID
+        operator:
+          type: string
+          description: 操作人
+        startTime:
+          type: string
+          format: date-time
+          description: 开始时间
+        endTime:
+          type: string
+          format: date-time
+          description: 结束时间
+        reportQty:
+          type: number
+          description: 报工数量
+        qcResult:
+          type: string
+          description: 质检结果
+        status:
+          type: string
+
+    ProWorkProcessVO:
+      type: object
+      description: 生产工序流转响应
+      properties:
+        processRecordId:
+          type: integer
+          format: int64
+        workOrderId:
+          type: integer
+          format: int64
+        processId:
+          type: integer
+          format: int64
+        equipmentId:
+          type: integer
+          format: int64
+        operator:
+          type: string
+        startTime:
+          type: string
+          format: date-time
+        endTime:
+          type: string
+          format: date-time
+        reportQty:
+          type: number
+        qcResult:
+          type: string
+        status:
+          type: string
+        createTime:
+          type: string
+          format: date-time
+
+    QmsInspectionDTO:
+      type: object
+      description: 质检单 - 新增/编辑请求
+      properties:
+        inspectionId:
+          type: integer
+          format: int64
+        inspectionNo:
+          type: string
+          description: 质检单号
+        workOrderId:
+          type: integer
+          format: int64
+          description: 工单ID
+        processId:
+          type: integer
+          format: int64
+          description: 工序ID
+        result:
+          type: string
+          description: 检验结果（PASS/FAIL）
+        detailsJson:
+          type: string
+          description: 质检明细JSON
+        inspector:
+          type: string
+          description: 检验人
+        inspectionTime:
+          type: string
+          format: date-time
+          description: 检验时间
+        status:
+          type: string
+
+    QmsInspectionVO:
+      type: object
+      description: 质检单响应
+      properties:
+        inspectionId:
+          type: integer
+          format: int64
+        inspectionNo:
+          type: string
+        workOrderId:
+          type: integer
+          format: int64
+        processId:
+          type: integer
+          format: int64
+        result:
+          type: string
+        detailsJson:
+          type: string
+        inspector:
+          type: string
+        inspectionTime:
+          type: string
+          format: date-time
+        status:
+          type: string
+
+    QmsInspectionItemDTO:
+      type: object
+      description: 质检项 - 新增/编辑请求
+      properties:
+        inspectionItemId:
+          type: integer
+          format: int64
+        processId:
+          type: integer
+          format: int64
+          description: 工序ID
+        itemName:
+          type: string
+          description: 质检项名称
+        standard:
+          type: string
+          description: 检验标准
+        checkMethod:
+          type: string
+          description: 检验方式
+        status:
+          type: string
+
+    QmsInspectionItemVO:
+      type: object
+      description: 质检项响应
+      properties:
+        inspectionItemId:
+          type: integer
+          format: int64
+        processId:
+          type: integer
+          format: int64
+        itemName:
+          type: string
+        standard:
+          type: string
+        checkMethod:
+          type: string
+        status:
+          type: string
+        createTime:
+          type: string
+          format: date-time
+
+    QmsDefectDTO:
+      type: object
+      description: 缺陷 - 新增/编辑请求
+      properties:
+        defectId:
+          type: integer
+          format: int64
+        inspectionId:
+          type: integer
+          format: int64
+          description: 质检单ID
+        workOrderId:
+          type: integer
+          format: int64
+          description: 工单ID
+        processId:
+          type: integer
+          format: int64
+          description: 工序ID
+        defectType:
+          type: string
+          description: 缺陷类型
+        qty:
+          type: number
+          description: 数量
+        handleResult:
+          type: string
+          description: 处理结果
+        status:
+          type: string
+
+    QmsDefectVO:
+      type: object
+      description: 缺陷响应
+      properties:
+        defectId:
+          type: integer
+          format: int64
+        inspectionId:
+          type: integer
+          format: int64
+        workOrderId:
+          type: integer
+          format: int64
+        processId:
+          type: integer
+          format: int64
+        defectType:
+          type: string
+        qty:
+          type: number
+        handleResult:
+          type: string
+        status:
+          type: string
+        createTime:
+          type: string
+          format: date-time
+
+    WmsInventoryDTO:
+      type: object
+      description: 库存 - 新增/编辑请求
+      properties:
+        inventoryId:
+          type: integer
+          format: int64
+        itemId:
+          type: integer
+          format: int64
+          description: 物料ID
+        locationId:
+          type: integer
+          format: int64
+          description: 库位ID
+        qty:
+          type: number
+          description: 库存数量
+        lockedQty:
+          type: number
+          description: 锁定数量
+        batchNo:
+          type: string
+          description: 批次号
+
+    WmsInventoryVO:
+      type: object
+      description: 库存响应
+      properties:
+        inventoryId:
+          type: integer
+          format: int64
+        itemId:
+          type: integer
+          format: int64
+        locationId:
+          type: integer
+          format: int64
+        qty:
+          type: number
+        lockedQty:
+          type: number
+        batchNo:
+          type: string
+        updateTime:
+          type: string
+          format: date-time
+
+    WmsLocationDTO:
+      type: object
+      description: 库位 - 新增/编辑请求
+      properties:
+        locationId:
+          type: integer
+          format: int64
+        parentId:
+          type: integer
+          format: int64
+          description: 父级ID
+        locationCode:
+          type: string
+          description: 位置编码
+        locationName:
+          type: string
+          description: 位置名称
+        locationType:
+          type: string
+          description: 位置类型
+        status:
+          type: string
+
+    WmsLocationVO:
+      type: object
+      description: 库位响应
+      properties:
+        locationId:
+          type: integer
+          format: int64
+        parentId:
+          type: integer
+          format: int64
+        locationCode:
+          type: string
+        locationName:
+          type: string
+        locationType:
+          type: string
+        status:
+          type: string
+        createTime:
+          type: string
+          format: date-time
+
+    WmsStockDocDTO:
+      type: object
+      description: 库存单据 - 新增/编辑请求
+      properties:
+        docId:
+          type: integer
+          format: int64
+        docNo:
+          type: string
+          description: 单据编号
+        docType:
+          type: string
+          description: 单据类型
+        relatedOrderNo:
+          type: string
+          description: 关联单号
+        status:
+          type: string
+          description: 单据状态
+        detailsJson:
+          type: string
+          description: 明细JSON
+
+    WmsStockDocVO:
+      type: object
+      description: 库存单据响应
+      properties:
+        docId:
+          type: integer
+          format: int64
+        docNo:
+          type: string
+        docType:
+          type: string
+        relatedOrderNo:
+          type: string
+        status:
+          type: string
+        detailsJson:
+          type: string
+        createTime:
+          type: string
+          format: date-time
+
+    EqmMaintenanceDTO:
+      type: object
+      description: 设备保养 - 新增/编辑请求
+      properties:
+        maintenanceId:
+          type: integer
+          format: int64
+        equipmentId:
+          type: integer
+          format: int64
+          description: 设备ID
+        maintenanceType:
+          type: string
+          description: 维护类型
+        planTime:
+          type: string
+          format: date-time
+          description: 计划时间
+        finishTime:
+          type: string
+          format: date-time
+          description: 完成时间
+        responsibleUser:
+          type: string
+          description: 责任人
+        status:
+          type: string
+        remark:
+          type: string
+          description: 备注
+
+    EqmMaintenanceVO:
+      type: object
+      description: 设备保养响应
+      properties:
+        maintenanceId:
+          type: integer
+          format: int64
+        equipmentId:
+          type: integer
+          format: int64
+        maintenanceType:
+          type: string
+        planTime:
+          type: string
+          format: date-time
+        finishTime:
+          type: string
+          format: date-time
+        responsibleUser:
+          type: string
+        status:
+          type: string
+        remark:
+          type: string
+
+    EqmRepairOrderDTO:
+      type: object
+      description: 设备维修工单 - 新增/编辑请求
+      properties:
+        repairId:
+          type: integer
+          format: int64
+        equipmentId:
+          type: integer
+          format: int64
+          description: 设备ID
+        faultDesc:
+          type: string
+          description: 故障描述
+        reportUser:
+          type: string
+          description: 报修人
+        reportTime:
+          type: string
+          format: date-time
+          description: 报修时间
+        repairUser:
+          type: string
+          description: 维修人
+        finishTime:
+          type: string
+          format: date-time
+          description: 完成时间
+        status:
+          type: string
+        resultDesc:
+          type: string
+          description: 维修结果
+
+    EqmRepairOrderVO:
+      type: object
+      description: 设备维修工单响应
+      properties:
+        repairId:
+          type: integer
+          format: int64
+        equipmentId:
+          type: integer
+          format: int64
+        faultDesc:
+          type: string
+        reportUser:
+          type: string
+        reportTime:
+          type: string
+          format: date-time
+        repairUser:
+          type: string
+        finishTime:
+          type: string
+          format: date-time
+        status:
+          type: string
+        resultDesc:
+          type: string
+
+    AndonAlertDTO:
+      type: object
+      description: 安灯告警 - 新增/编辑请求
+      properties:
+        alertId:
+          type: integer
+          format: int64
+        alertNo:
+          type: string
+          description: 告警编号
+        workOrderId:
+          type: integer
+          format: int64
+          description: 工单ID
+        unitId:
+          type: integer
+          format: int64
+          description: 生产单元ID
+        equipmentId:
+          type: integer
+          format: int64
+          description: 设备ID
+        alertType:
+          type: string
+          description: 告警类型
+        alertLevel:
+          type: string
+          description: 告警等级
+        status:
+          type: string
+        handleTime:
+          type: string
+          format: date-time
+          description: 处理时间
+
+    AndonAlertVO:
+      type: object
+      description: 安灯告警响应
+      properties:
+        alertId:
+          type: integer
+          format: int64
+        alertNo:
+          type: string
+        workOrderId:
+          type: integer
+          format: int64
+        unitId:
+          type: integer
+          format: int64
+        equipmentId:
+          type: integer
+          format: int64
+        alertType:
+          type: string
+        alertLevel:
+          type: string
+        status:
+          type: string
+        createTime:
+          type: string
+          format: date-time
+        handleTime:
+          type: string
+          format: date-time
+
+    SafSafetyEventDTO:
+      type: object
+      description: 安全事件 - 新增/编辑请求
+      properties:
+        eventId:
+          type: integer
+          format: int64
+        parentId:
+          type: integer
+          format: int64
+          description: 父级ID
+        eventType:
+          type: string
+          description: 事件类型
+        title:
+          type: string
+          description: 事件标题
+        level:
+          type: string
+          description: 风险等级
+        responsibleUser:
+          type: string
+          description: 责任人
+        status:
+          type: string
+        eventTime:
+          type: string
+          format: date-time
+          description: 发生时间
+        closeTime:
+          type: string
+          format: date-time
+          description: 关闭时间
+
+    SafSafetyEventVO:
+      type: object
+      description: 安全事件响应
+      properties:
+        eventId:
+          type: integer
+          format: int64
+        parentId:
+          type: integer
+          format: int64
+        eventType:
+          type: string
+        title:
+          type: string
+        level:
+          type: string
+        responsibleUser:
+          type: string
+        status:
+          type: string
+        eventTime:
+          type: string
+          format: date-time
+        closeTime:
+          type: string
+          format: date-time
+
+    SafTrainingDTO:
+      type: object
+      description: 安全培训 - 新增/编辑请求
+      properties:
+        trainingId:
+          type: integer
+          format: int64
+        trainingTitle:
+          type: string
+          description: 培训主题
+        trainingType:
+          type: string
+          description: 培训类型
+        trainer:
+          type: string
+          description: 讲师
+        startTime:
+          type: string
+          format: date-time
+          description: 开始时间
+        endTime:
+          type: string
+          format: date-time
+          description: 结束时间
+        usersJson:
+          type: string
+          description: 参训人员JSON
+        status:
+          type: string
+
+    SafTrainingVO:
+      type: object
+      description: 安全培训响应
+      properties:
+        trainingId:
+          type: integer
+          format: int64
+        trainingTitle:
+          type: string
+        trainingType:
+          type: string
+        trainer:
+          type: string
+        startTime:
+          type: string
+          format: date-time
+        endTime:
+          type: string
+          format: date-time
+        usersJson:
+          type: string
+        status:
+          type: string
+
+    # ==========================================================
+    # Report 模块 DTO / VO
+    # ==========================================================
+    WorkOrderReportDTO:
+      type: object
+      description: 工单报表查询参数（全部通过 query string 传递）
+      properties:
+        startTime:
+          type: string
+          description: 开始时间
+        endTime:
+          type: string
+          description: 结束时间
+        status:
+          type: string
+          description: 工单状态
+        itemId:
+          type: integer
+          format: int64
+          description: 产品物料ID
+
+    WorkOrderReportVO:
+      type: object
+      description: 工单报表明细
+      properties:
+        workOrderId:
+          type: integer
+          format: int64
+        workOrderNo:
+          type: string
+        orderNo:
+          type: string
+        itemId:
+          type: integer
+          format: int64
+        itemCode:
+          type: string
+        itemName:
+          type: string
+        planQty:
+          type: number
+        unit:
+          type: string
+        status:
+          type: string
+        planStartTime:
+          type: string
+          format: date-time
+        planEndTime:
+          type: string
+          format: date-time
+        createTime:
+          type: string
+          format: date-time
+
+    InventoryReportDTO:
+      type: object
+      description: 库存报表查询参数
+      properties:
+        itemId:
+          type: integer
+          format: int64
+          description: 物料ID
+        locationId:
+          type: integer
+          format: int64
+          description: 库位ID
+        itemType:
+          type: string
+          description: 物料类型
+
+    InventoryReportVO:
+      type: object
+      description: 库存报表明细
+      properties:
+        inventoryId:
+          type: integer
+          format: int64
+        itemId:
+          type: integer
+          format: int64
+        itemCode:
+          type: string
+        itemName:
+          type: string
+        locationId:
+          type: integer
+          format: int64
+        locationCode:
+          type: string
+        locationName:
+          type: string
+        quantity:
+          type: number
+        lockedQuantity:
+          type: number
+        unit:
+          type: string
+        batchNo:
+          type: string
+        updateTime:
+          type: string
+          format: date-time
+
+    QualityReportDTO:
+      type: object
+      description: 质量报表查询参数
+      properties:
+        startTime:
+          type: string
+          description: 开始时间
+        endTime:
+          type: string
+          description: 结束时间
+        result:
+          type: string
+          description: 检验结果（PASS/FAIL）
+        workOrderId:
+          type: integer
+          format: int64
+          description: 工单ID
+
+    QualityReportVO:
+      type: object
+      description: 质量报表明细
+      properties:
+        inspectionId:
+          type: integer
+          format: int64
+        inspectionNo:
+          type: string
+        workOrderId:
+          type: integer
+          format: int64
+        workOrderNo:
+          type: string
+        itemName:
+          type: string
+        itemCode:
+          type: string
+        result:
+          type: string
+        inspector:
+          type: string
+        inspectionTime:
+          type: string
+          format: date-time
+        status:
+          type: string
+
+    EquipmentRepairReportDTO:
+      type: object
+      description: 设备维修报表查询参数
+      properties:
+        startTime:
+          type: string
+          description: 开始时间
+        endTime:
+          type: string
+          description: 结束时间
+        equipmentId:
+          type: integer
+          format: int64
+          description: 设备ID
+        status:
+          type: string
+          description: 状态
+
+    EquipmentRepairReportVO:
+      type: object
+      description: 设备维修报表明细
+      properties:
+        repairId:
+          type: integer
+          format: int64
+        equipmentId:
+          type: integer
+          format: int64
+        equipmentCode:
+          type: string
+        equipmentName:
+          type: string
+        faultDesc:
+          type: string
+        reportUser:
+          type: string
+        repairUser:
+          type: string
+        status:
+          type: string
+        reportTime:
+          type: string
+          format: date-time
+        finishTime:
+          type: string
+          format: date-time
+        resultDesc:
+          type: string
+
+    AndonReportDTO:
+      type: object
+      description: 安灯报表查询参数
+      properties:
+        startTime:
+          type: string
+          description: 开始时间
+        endTime:
+          type: string
+          description: 结束时间
+        alertType:
+          type: string
+          description: 告警类型
+        level:
+          type: string
+          description: 告警等级
+        status:
+          type: string
+          description: 状态
+
+    AndonReportVO:
+      type: object
+      description: 安灯报表明细
+      properties:
+        alertId:
+          type: integer
+          format: int64
+        alertNo:
+          type: string
+        alertType:
+          type: string
+        alertLevel:
+          type: string
+        unitId:
+          type: integer
+          format: int64
+        unitName:
+          type: string
+        equipmentId:
+          type: integer
+          format: int64
+        status:
+          type: string
+        createTime:
+          type: string
+          format: date-time
+        handleTime:
+          type: string
+          format: date-time
+
+    # --- 健康检查 ---
+    HealthData:
+      type: object
+      properties:
+        status:
+          type: string
+          example: UP
+        timestamp:
+          type: string
+          format: date-time
+
+# ============================================================
+# Tags
+# ============================================================
+tags:
+  # 认证
+  - name: auth
+    description: 登录认证、登出、健康检查（无需 Token）
+
+  # 系统管理
+  - name: system-user
+    description: 系统用户管理
+  - name: system-role
+    description: 角色管理
+  - name: system-menu
+    description: 菜单管理
+  - name: system-config
+    description: 系统配置
+  - name: system-oper-log
+    description: 操作日志
+
+  # ERP
+  - name: erp-sync-log
+    description: ERP 同步日志
+
+  # 基础数据
+  - name: base-item
+    description: 物料管理
+  - name: base-equipment
+    description: 设备台账
+  - name: base-bom
+    description: BOM 管理
+  - name: base-process
+    description: 工序管理
+  - name: base-route
+    description: 工艺路线
+  - name: base-work-unit
+    description: 工作单元
+
+  # 生产执行
+  - name: pro-work-order
+    description: 生产工单
+  - name: pro-work-process
+    description: 生产工序流转
+
+  # 质量管理
+  - name: qms-inspection
+    description: 质检单
+  - name: qms-inspection-item
+    description: 质检项
+  - name: qms-defect
+    description: 缺陷管理
+
+  # 仓库管理
+  - name: wms-inventory
+    description: 库存管理
+  - name: wms-location
+    description: 库位管理
+  - name: wms-stock-doc
+    description: 库存单据
+
+  # 设备管理
+  - name: eqm-maintenance
+    description: 设备保养
+  - name: eqm-repair-order
+    description: 设备维修工单
+
+  # 安灯
+  - name: andon-alert
+    description: 安灯告警
+
+  # 安全
+  - name: saf-safety-event
+    description: 安全事件
+  - name: saf-training
+    description: 安全培训
+
+  # 报表
+  - name: report
+    description: 报表查询与导出
+  - name: jimu-report
+    description: JimuReport 集成
+
+  # 消息测试
+  - name: message-test
+    description: RabbitMQ 消息测试
+
+# ============================================================
+# Paths
+# ============================================================
+paths:
+  # ==========================================================
+  # Auth（无需 Token）
+  # ==========================================================
+  /admin/health:
+    get:
+      tags:
+        - auth
+      summary: 健康检查
+      description: 检查服务是否正常运行
+      security: []
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/HealthData"
+
+  /admin/user/login:
+    post:
+      tags:
+        - auth
+      summary: 用户登录
+      description: 使用用户名和密码登录，返回 JWT 令牌
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserLoginDTO"
+      responses:
+        "200":
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/UserLoginVO"
+        "401":
+          description: 用户名或密码错误
+
+  /admin/user/logout:
+    post:
+      tags:
+        - auth
+      summary: 用户登出
+      description: 退出登录
+      security: []
+      responses:
+        "200":
+          description: 登出成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  # ==========================================================
+  # System - 系统用户管理
+  # ==========================================================
+  /admin/sys-user/list:
+    get:
+      tags:
+        - system-user
+      summary: 查询用户列表
+      parameters:
+        - name: username
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 登录账号（模糊匹配）
+        - name: nickname
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 用户姓名（模糊匹配）
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/SysUserVO"
+
+  /admin/sys-user/{id}:
+    get:
+      tags:
+        - system-user
+      summary: 查询用户详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SysUserVO"
+    put:
+      tags:
+        - system-user
+      summary: 编辑用户
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SysUserDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SysUserVO"
+    delete:
+      tags:
+        - system-user
+      summary: 删除用户
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/sys-user:
+    post:
+      tags:
+        - system-user
+      summary: 新增用户
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SysUserDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SysUserVO"
+
+  # ==========================================================
+  # System - 角色管理
+  # ==========================================================
+  /admin/sys-role/list:
+    get:
+      tags:
+        - system-role
+      summary: 查询角色列表
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/SysRoleVO"
+
+  /admin/sys-role/{id}:
+    get:
+      tags:
+        - system-role
+      summary: 查询角色详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SysRoleVO"
+    put:
+      tags:
+        - system-role
+      summary: 编辑角色
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SysRoleDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SysRoleVO"
+    delete:
+      tags:
+        - system-role
+      summary: 删除角色
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/sys-role:
+    post:
+      tags:
+        - system-role
+      summary: 新增角色
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SysRoleDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SysRoleVO"
+
+  # ==========================================================
+  # System - 菜单管理
+  # ==========================================================
+  /admin/sys-menu/list:
+    get:
+      tags:
+        - system-menu
+      summary: 查询菜单列表
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/SysMenuVO"
+
+  /admin/sys-menu/{id}:
+    get:
+      tags:
+        - system-menu
+      summary: 查询菜单详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SysMenuVO"
+    put:
+      tags:
+        - system-menu
+      summary: 编辑菜单
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SysMenuDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SysMenuVO"
+    delete:
+      tags:
+        - system-menu
+      summary: 删除菜单
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/sys-menu:
+    post:
+      tags:
+        - system-menu
+      summary: 新增菜单
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SysMenuDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SysMenuVO"
+
+  # ==========================================================
+  # System - 系统配置
+  # ==========================================================
+  /admin/sys-config/list:
+    get:
+      tags:
+        - system-config
+      summary: 查询配置列表
+      parameters:
+        - name: configKey
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 配置键（模糊匹配）
+        - name: configName
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 配置名称（模糊匹配）
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/SysConfigVO"
+
+  /admin/sys-config/{id}:
+    get:
+      tags:
+        - system-config
+      summary: 查询配置详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SysConfigVO"
+    put:
+      tags:
+        - system-config
+      summary: 编辑配置
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SysConfigDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SysConfigVO"
+    delete:
+      tags:
+        - system-config
+      summary: 删除配置
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/sys-config:
+    post:
+      tags:
+        - system-config
+      summary: 新增配置
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SysConfigDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SysConfigVO"
+
+  # ==========================================================
+  # System - 操作日志
+  # ==========================================================
+  /admin/sys-oper-log/list:
+    get:
+      tags:
+        - system-oper-log
+      summary: 查询操作日志列表
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/SysOperLogVO"
+
+  /admin/sys-oper-log/{id}:
+    get:
+      tags:
+        - system-oper-log
+      summary: 查询操作日志详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SysOperLogVO"
+    put:
+      tags:
+        - system-oper-log
+      summary: 编辑操作日志
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SysOperLogDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SysOperLogVO"
+    delete:
+      tags:
+        - system-oper-log
+      summary: 删除操作日志
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/sys-oper-log:
+    post:
+      tags:
+        - system-oper-log
+      summary: 新增操作日志
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SysOperLogDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SysOperLogVO"
+
+  # ==========================================================
+  # Base-Data - 物料管理
+  # ==========================================================
+  /admin/base-item/list:
+    get:
+      tags:
+        - base-item
+      summary: 查询物料列表
+      parameters:
+        - name: itemCode
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 物料编码（模糊匹配）
+        - name: itemName
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 物料名称（模糊匹配）
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/BaseItemVO"
+
+  /admin/base-item/{id}:
+    get:
+      tags:
+        - base-item
+      summary: 查询物料详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/BaseItemVO"
+    put:
+      tags:
+        - base-item
+      summary: 编辑物料
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BaseItemDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/BaseItemVO"
+    delete:
+      tags:
+        - base-item
+      summary: 删除物料
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/base-item:
+    post:
+      tags:
+        - base-item
+      summary: 新增物料
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BaseItemDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/BaseItemVO"
+
+  # ==========================================================
+  # Base-Data - 设备台账
+  # ==========================================================
+  /admin/base-equipment/list:
+    get:
+      tags:
+        - base-equipment
+      summary: 查询设备列表
+      parameters:
+        - name: equipmentCode
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 设备编码（模糊匹配）
+        - name: equipmentName
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 设备名称（模糊匹配）
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/BaseEquipmentVO"
+
+  /admin/base-equipment/{id}:
+    get:
+      tags:
+        - base-equipment
+      summary: 查询设备详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/BaseEquipmentVO"
+    put:
+      tags:
+        - base-equipment
+      summary: 编辑设备
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BaseEquipmentDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/BaseEquipmentVO"
+    delete:
+      tags:
+        - base-equipment
+      summary: 删除设备
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/base-equipment:
+    post:
+      tags:
+        - base-equipment
+      summary: 新增设备
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BaseEquipmentDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/BaseEquipmentVO"
+
+  # ==========================================================
+  # Base-Data - BOM 管理
+  # ==========================================================
+  /admin/base-bom/list:
+    get:
+      tags:
+        - base-bom
+      summary: 查询 BOM 列表
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/BaseBomVO"
+
+  /admin/base-bom/{id}:
+    get:
+      tags:
+        - base-bom
+      summary: 查询 BOM 详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/BaseBomVO"
+    put:
+      tags:
+        - base-bom
+      summary: 编辑 BOM
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BaseBomDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/BaseBomVO"
+    delete:
+      tags:
+        - base-bom
+      summary: 删除 BOM
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/base-bom:
+    post:
+      tags:
+        - base-bom
+      summary: 新增 BOM
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BaseBomDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/BaseBomVO"
+
+  # ==========================================================
+  # Base-Data - 工序管理
+  # ==========================================================
+  /admin/base-process/list:
+    get:
+      tags:
+        - base-process
+      summary: 查询工序列表
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/BaseProcessVO"
+
+  /admin/base-process/{id}:
+    get:
+      tags:
+        - base-process
+      summary: 查询工序详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/BaseProcessVO"
+    put:
+      tags:
+        - base-process
+      summary: 编辑工序
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BaseProcessDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/BaseProcessVO"
+    delete:
+      tags:
+        - base-process
+      summary: 删除工序
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/base-process:
+    post:
+      tags:
+        - base-process
+      summary: 新增工序
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BaseProcessDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/BaseProcessVO"
+
+  # ==========================================================
+  # Base-Data - 工艺路线
+  # ==========================================================
+  /admin/base-route/list:
+    get:
+      tags:
+        - base-route
+      summary: 查询工艺路线列表
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/BaseRouteVO"
+
+  /admin/base-route/{id}:
+    get:
+      tags:
+        - base-route
+      summary: 查询工艺路线详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/BaseRouteVO"
+    put:
+      tags:
+        - base-route
+      summary: 编辑工艺路线
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BaseRouteDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/BaseRouteVO"
+    delete:
+      tags:
+        - base-route
+      summary: 删除工艺路线
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/base-route:
+    post:
+      tags:
+        - base-route
+      summary: 新增工艺路线
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BaseRouteDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/BaseRouteVO"
+
+  # ==========================================================
+  # Base-Data - 工作单元
+  # ==========================================================
+  /admin/base-work-unit/list:
+    get:
+      tags:
+        - base-work-unit
+      summary: 查询工作单元列表
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/BaseWorkUnitVO"
+
+  /admin/base-work-unit/{id}:
+    get:
+      tags:
+        - base-work-unit
+      summary: 查询工作单元详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/BaseWorkUnitVO"
+    put:
+      tags:
+        - base-work-unit
+      summary: 编辑工作单元
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BaseWorkUnitDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/BaseWorkUnitVO"
+    delete:
+      tags:
+        - base-work-unit
+      summary: 删除工作单元
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/base-work-unit:
+    post:
+      tags:
+        - base-work-unit
+      summary: 新增工作单元
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BaseWorkUnitDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/BaseWorkUnitVO"
+
+  # ==========================================================
+  # ERP - ERP 同步日志
+  # ==========================================================
+  /admin/erp-sync-log/list:
+    get:
+      tags:
+        - erp-sync-log
+      summary: 查询 ERP 同步日志列表
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/ErpSyncLogVO"
+
+  /admin/erp-sync-log/{id}:
+    get:
+      tags:
+        - erp-sync-log
+      summary: 查询 ERP 同步日志详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ErpSyncLogVO"
+    put:
+      tags:
+        - erp-sync-log
+      summary: 编辑 ERP 同步日志
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ErpSyncLogDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ErpSyncLogVO"
+    delete:
+      tags:
+        - erp-sync-log
+      summary: 删除 ERP 同步日志
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/erp-sync-log:
+    post:
+      tags:
+        - erp-sync-log
+      summary: 新增 ERP 同步日志
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ErpSyncLogDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ErpSyncLogVO"
+
+  # ==========================================================
+  # Production - 生产工单
+  # ==========================================================
+  /admin/pro-work-order/list:
+    get:
+      tags:
+        - pro-work-order
+      summary: 查询生产工单列表
+      parameters:
+        - name: orderNo
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 订单号（模糊匹配）
+        - name: productName
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 产品名称（模糊匹配）
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/ProWorkOrderVO"
+
+  /admin/pro-work-order/{id}:
+    get:
+      tags:
+        - pro-work-order
+      summary: 查询生产工单详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ProWorkOrderVO"
+    put:
+      tags:
+        - pro-work-order
+      summary: 编辑生产工单
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProWorkOrderDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ProWorkOrderVO"
+    delete:
+      tags:
+        - pro-work-order
+      summary: 删除生产工单
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/pro-work-order:
+    post:
+      tags:
+        - pro-work-order
+      summary: 新增生产工单
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProWorkOrderDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ProWorkOrderVO"
+
+  # ==========================================================
+  # Production - 生产工序流转
+  # ==========================================================
+  /admin/pro-work-process/list:
+    get:
+      tags:
+        - pro-work-process
+      summary: 查询生产工序流转列表
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/ProWorkProcessVO"
+
+  /admin/pro-work-process/{id}:
+    get:
+      tags:
+        - pro-work-process
+      summary: 查询生产工序流转详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ProWorkProcessVO"
+    put:
+      tags:
+        - pro-work-process
+      summary: 编辑生产工序流转
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProWorkProcessDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ProWorkProcessVO"
+    delete:
+      tags:
+        - pro-work-process
+      summary: 删除生产工序流转
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/pro-work-process:
+    post:
+      tags:
+        - pro-work-process
+      summary: 新增生产工序流转
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProWorkProcessDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ProWorkProcessVO"
+
+  # ==========================================================
+  # Quality - 质检单
+  # ==========================================================
+  /admin/qms-inspection/list:
+    get:
+      tags:
+        - qms-inspection
+      summary: 查询质检单列表
+      parameters:
+        - name: inspectionNo
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 质检单号（模糊匹配）
+        - name: itemName
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 物料名称（模糊匹配）
+        - name: inspector
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 检验人（模糊匹配）
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/QmsInspectionVO"
+
+  /admin/qms-inspection/{id}:
+    get:
+      tags:
+        - qms-inspection
+      summary: 查询质检单详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/QmsInspectionVO"
+    put:
+      tags:
+        - qms-inspection
+      summary: 编辑质检单
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QmsInspectionDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/QmsInspectionVO"
+    delete:
+      tags:
+        - qms-inspection
+      summary: 删除质检单
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/qms-inspection:
+    post:
+      tags:
+        - qms-inspection
+      summary: 新增质检单
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QmsInspectionDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/QmsInspectionVO"
+
+  # ==========================================================
+  # Quality - 质检项
+  # ==========================================================
+  /admin/qms-inspection-item/list:
+    get:
+      tags:
+        - qms-inspection-item
+      summary: 查询质检项列表
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/QmsInspectionItemVO"
+
+  /admin/qms-inspection-item/{id}:
+    get:
+      tags:
+        - qms-inspection-item
+      summary: 查询质检项详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/QmsInspectionItemVO"
+    put:
+      tags:
+        - qms-inspection-item
+      summary: 编辑质检项
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QmsInspectionItemDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/QmsInspectionItemVO"
+    delete:
+      tags:
+        - qms-inspection-item
+      summary: 删除质检项
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/qms-inspection-item:
+    post:
+      tags:
+        - qms-inspection-item
+      summary: 新增质检项
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QmsInspectionItemDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/QmsInspectionItemVO"
+
+  # ==========================================================
+  # Quality - 缺陷管理
+  # ==========================================================
+  /admin/qms-defect/list:
+    get:
+      tags:
+        - qms-defect
+      summary: 查询缺陷列表
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/QmsDefectVO"
+
+  /admin/qms-defect/{id}:
+    get:
+      tags:
+        - qms-defect
+      summary: 查询缺陷详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/QmsDefectVO"
+    put:
+      tags:
+        - qms-defect
+      summary: 编辑缺陷
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QmsDefectDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/QmsDefectVO"
+    delete:
+      tags:
+        - qms-defect
+      summary: 删除缺陷
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/qms-defect:
+    post:
+      tags:
+        - qms-defect
+      summary: 新增缺陷
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QmsDefectDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/QmsDefectVO"
+
+  # ==========================================================
+  # Warehouse - 库存管理
+  # ==========================================================
+  /admin/wms-inventory/list:
+    get:
+      tags:
+        - wms-inventory
+      summary: 查询库存列表
+      parameters:
+        - name: itemCode
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 物料编码（模糊匹配）
+        - name: itemName
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 物料名称（模糊匹配）
+        - name: warehouseName
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 仓库名称（模糊匹配）
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/WmsInventoryVO"
+
+  /admin/wms-inventory/{id}:
+    get:
+      tags:
+        - wms-inventory
+      summary: 查询库存详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/WmsInventoryVO"
+    put:
+      tags:
+        - wms-inventory
+      summary: 编辑库存
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WmsInventoryDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/WmsInventoryVO"
+    delete:
+      tags:
+        - wms-inventory
+      summary: 删除库存
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/wms-inventory:
+    post:
+      tags:
+        - wms-inventory
+      summary: 新增库存
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WmsInventoryDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/WmsInventoryVO"
+
+  # ==========================================================
+  # Warehouse - 库位管理
+  # ==========================================================
+  /admin/wms-location/list:
+    get:
+      tags:
+        - wms-location
+      summary: 查询库位列表
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/WmsLocationVO"
+
+  /admin/wms-location/{id}:
+    get:
+      tags:
+        - wms-location
+      summary: 查询库位详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/WmsLocationVO"
+    put:
+      tags:
+        - wms-location
+      summary: 编辑库位
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WmsLocationDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/WmsLocationVO"
+    delete:
+      tags:
+        - wms-location
+      summary: 删除库位
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/wms-location:
+    post:
+      tags:
+        - wms-location
+      summary: 新增库位
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WmsLocationDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/WmsLocationVO"
+
+  # ==========================================================
+  # Warehouse - 库存单据
+  # ==========================================================
+  /admin/wms-stock-doc/list:
+    get:
+      tags:
+        - wms-stock-doc
+      summary: 查询库存单据列表
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/WmsStockDocVO"
+
+  /admin/wms-stock-doc/{id}:
+    get:
+      tags:
+        - wms-stock-doc
+      summary: 查询库存单据详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/WmsStockDocVO"
+    put:
+      tags:
+        - wms-stock-doc
+      summary: 编辑库存单据
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WmsStockDocDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/WmsStockDocVO"
+    delete:
+      tags:
+        - wms-stock-doc
+      summary: 删除库存单据
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/wms-stock-doc:
+    post:
+      tags:
+        - wms-stock-doc
+      summary: 新增库存单据
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WmsStockDocDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/WmsStockDocVO"
+
+  # ==========================================================
+  # Equipment - 设备保养
+  # ==========================================================
+  /admin/eqm-maintenance/list:
+    get:
+      tags:
+        - eqm-maintenance
+      summary: 查询设备保养列表
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/EqmMaintenanceVO"
+
+  /admin/eqm-maintenance/{id}:
+    get:
+      tags:
+        - eqm-maintenance
+      summary: 查询设备保养详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/EqmMaintenanceVO"
+    put:
+      tags:
+        - eqm-maintenance
+      summary: 编辑设备保养
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EqmMaintenanceDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/EqmMaintenanceVO"
+    delete:
+      tags:
+        - eqm-maintenance
+      summary: 删除设备保养
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/eqm-maintenance:
+    post:
+      tags:
+        - eqm-maintenance
+      summary: 新增设备保养
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EqmMaintenanceDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/EqmMaintenanceVO"
+
+  # ==========================================================
+  # Equipment - 设备维修工单
+  # ==========================================================
+  /admin/eqm-repair-order/list:
+    get:
+      tags:
+        - eqm-repair-order
+      summary: 查询设备维修工单列表
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/EqmRepairOrderVO"
+
+  /admin/eqm-repair-order/{id}:
+    get:
+      tags:
+        - eqm-repair-order
+      summary: 查询设备维修工单详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/EqmRepairOrderVO"
+    put:
+      tags:
+        - eqm-repair-order
+      summary: 编辑设备维修工单
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EqmRepairOrderDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/EqmRepairOrderVO"
+    delete:
+      tags:
+        - eqm-repair-order
+      summary: 删除设备维修工单
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/eqm-repair-order:
+    post:
+      tags:
+        - eqm-repair-order
+      summary: 新增设备维修工单
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EqmRepairOrderDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/EqmRepairOrderVO"
+
+  # ==========================================================
+  # Andon - 安灯告警
+  # ==========================================================
+  /admin/andon-alert/list:
+    get:
+      tags:
+        - andon-alert
+      summary: 查询安灯告警列表
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/AndonAlertVO"
+
+  /admin/andon-alert/{id}:
+    get:
+      tags:
+        - andon-alert
+      summary: 查询安灯告警详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AndonAlertVO"
+    put:
+      tags:
+        - andon-alert
+      summary: 编辑安灯告警
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AndonAlertDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AndonAlertVO"
+    delete:
+      tags:
+        - andon-alert
+      summary: 删除安灯告警
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/andon-alert:
+    post:
+      tags:
+        - andon-alert
+      summary: 新增安灯告警
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AndonAlertDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AndonAlertVO"
+
+  # ==========================================================
+  # Safety - 安全事件
+  # ==========================================================
+  /admin/saf-safety-event/list:
+    get:
+      tags:
+        - saf-safety-event
+      summary: 查询安全事件列表
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/SafSafetyEventVO"
+
+  /admin/saf-safety-event/{id}:
+    get:
+      tags:
+        - saf-safety-event
+      summary: 查询安全事件详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SafSafetyEventVO"
+    put:
+      tags:
+        - saf-safety-event
+      summary: 编辑安全事件
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SafSafetyEventDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SafSafetyEventVO"
+    delete:
+      tags:
+        - saf-safety-event
+      summary: 删除安全事件
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/saf-safety-event:
+    post:
+      tags:
+        - saf-safety-event
+      summary: 新增安全事件
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SafSafetyEventDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SafSafetyEventVO"
+
+  # ==========================================================
+  # Safety - 安全培训
+  # ==========================================================
+  /admin/saf-training/list:
+    get:
+      tags:
+        - saf-training
+      summary: 查询安全培训列表
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/SafTrainingVO"
+
+  /admin/saf-training/{id}:
+    get:
+      tags:
+        - saf-training
+      summary: 查询安全培训详情
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SafTrainingVO"
+    put:
+      tags:
+        - saf-training
+      summary: 编辑安全培训
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SafTrainingDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SafTrainingVO"
+    delete:
+      tags:
+        - saf-training
+      summary: 删除安全培训
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/saf-training:
+    post:
+      tags:
+        - saf-training
+      summary: 新增安全培训
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SafTrainingDTO"
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SafTrainingVO"
+
+  # ==========================================================
+  # Report - 工单报表
+  # ==========================================================
+  /admin/report/work-order:
+    get:
+      tags:
+        - report
+      summary: 查询工单报表
+      description: 按条件查询工单报表明细
+      parameters:
+        - name: startTime
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 开始时间
+        - name: endTime
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 结束时间
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 工单状态
+        - name: itemId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+          description: 产品物料ID
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/WorkOrderReportVO"
+
+  /admin/report/work-order/export:
+    get:
+      tags:
+        - report
+      summary: 导出工单报表（Excel）
+      description: 按条件导出工单报表为 Excel 文件
+      parameters:
+        - name: startTime
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 开始时间
+        - name: endTime
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 结束时间
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 工单状态
+        - name: itemId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+          description: 产品物料ID
+      responses:
+        "200":
+          description: Excel 文件下载
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+
+  # ==========================================================
+  # Report - 库存报表
+  # ==========================================================
+  /admin/report/inventory:
+    get:
+      tags:
+        - report
+      summary: 查询库存报表
+      description: 按条件查询库存报表明细
+      parameters:
+        - name: itemId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+          description: 物料ID
+        - name: locationId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+          description: 库位ID
+        - name: itemType
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 物料类型
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/InventoryReportVO"
+
+  /admin/report/inventory/export:
+    get:
+      tags:
+        - report
+      summary: 导出库存报表（Excel）
+      description: 按条件导出库存报表为 Excel 文件
+      parameters:
+        - name: itemId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+          description: 物料ID
+        - name: locationId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+          description: 库位ID
+        - name: itemType
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 物料类型
+      responses:
+        "200":
+          description: Excel 文件下载
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+
+  # ==========================================================
+  # Report - 质量报表
+  # ==========================================================
+  /admin/report/quality:
+    get:
+      tags:
+        - report
+      summary: 查询质量报表
+      description: 按条件查询质量报表明细
+      parameters:
+        - name: startTime
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 开始时间
+        - name: endTime
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 结束时间
+        - name: result
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 检验结果（PASS/FAIL）
+        - name: workOrderId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+          description: 工单ID
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/QualityReportVO"
+
+  /admin/report/quality/export:
+    get:
+      tags:
+        - report
+      summary: 导出质量报表（Excel）
+      description: 按条件导出质量报表为 Excel 文件
+      parameters:
+        - name: startTime
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 开始时间
+        - name: endTime
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 结束时间
+        - name: result
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 检验结果（PASS/FAIL）
+        - name: workOrderId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+          description: 工单ID
+      responses:
+        "200":
+          description: Excel 文件下载
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+
+  # ==========================================================
+  # Report - 设备维修报表
+  # ==========================================================
+  /admin/report/equipment-repair:
+    get:
+      tags:
+        - report
+      summary: 查询设备维修报表
+      description: 按条件查询设备维修报表明细
+      parameters:
+        - name: startTime
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 开始时间
+        - name: endTime
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 结束时间
+        - name: equipmentId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+          description: 设备ID
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 状态
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/EquipmentRepairReportVO"
+
+  /admin/report/equipment-repair/export:
+    get:
+      tags:
+        - report
+      summary: 导出设备维修报表（Excel）
+      description: 按条件导出设备维修报表为 Excel 文件
+      parameters:
+        - name: startTime
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 开始时间
+        - name: endTime
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 结束时间
+        - name: equipmentId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+          description: 设备ID
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 状态
+      responses:
+        "200":
+          description: Excel 文件下载
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+
+  # ==========================================================
+  # Report - 安灯报表
+  # ==========================================================
+  /admin/report/andon:
+    get:
+      tags:
+        - report
+      summary: 查询安灯报表
+      description: 按条件查询安灯报表明细
+      parameters:
+        - name: startTime
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 开始时间
+        - name: endTime
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 结束时间
+        - name: alertType
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 告警类型
+        - name: level
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 告警等级
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 状态
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/AndonReportVO"
+
+  /admin/report/andon/export:
+    get:
+      tags:
+        - report
+      summary: 导出安灯报表（Excel）
+      description: 按条件导出安灯报表为 Excel 文件
+      parameters:
+        - name: startTime
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 开始时间
+        - name: endTime
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 结束时间
+        - name: alertType
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 告警类型
+        - name: level
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 告警等级
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 状态
+      responses:
+        "200":
+          description: Excel 文件下载
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+
+  # ==========================================================
+  # JimuReport 集成
+  # ==========================================================
+  /admin/report/jimu/url:
+    get:
+      tags:
+        - jimu-report
+      summary: 获取 JimuReport 集成 URL
+      description: 获取积木报表集成页面地址
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Result"
+                  - type: object
+                    properties:
+                      data:
+                        type: string
+                        description: JimuReport URL
+
+  # ==========================================================
+  # Message Test - RabbitMQ 消息测试
+  # ==========================================================
+  /admin/message-test/work-order:
+    post:
+      tags:
+        - message-test
+      summary: 测试发送工单消息
+      description: 向 RabbitMQ 发送一条测试工单消息
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/message-test/inventory:
+    post:
+      tags:
+        - message-test
+      summary: 测试发送库存消息
+      description: 向 RabbitMQ 发送一条测试库存消息
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/message-test/quality:
+    post:
+      tags:
+        - message-test
+      summary: 测试发送质量消息
+      description: 向 RabbitMQ 发送一条测试质量消息
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/message-test/equipment:
+    post:
+      tags:
+        - message-test
+      summary: 测试发送设备消息
+      description: 向 RabbitMQ 发送一条测试设备消息
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
+
+  /admin/message-test/andon:
+    post:
+      tags:
+        - message-test
+      summary: 测试发送安灯消息
+      description: 向 RabbitMQ 发送一条测试安灯消息
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultVoid"
