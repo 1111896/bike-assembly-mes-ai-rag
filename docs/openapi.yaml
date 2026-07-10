@@ -763,6 +763,9 @@ components:
     ProWorkProcessDTO:
       type: object
       description: 生产工序流转 - 新增/编辑请求
+      required:
+        - workOrderId
+        - processId
       properties:
         processRecordId:
           type: integer
@@ -770,15 +773,15 @@ components:
         workOrderId:
           type: integer
           format: int64
-          description: 工单ID
+          description: 工单ID（FK → pro_work_order.order_id）
         processId:
           type: integer
           format: int64
-          description: 工序ID
+          description: 工序ID（FK → base_process.process_id）
         equipmentId:
           type: integer
           format: int64
-          description: 设备ID
+          description: 设备ID（选填，FK → base_equipment.equipment_id）
         operator:
           type: string
           description: 操作人
@@ -795,9 +798,12 @@ components:
           description: 报工数量
         qcResult:
           type: string
-          description: 质检结果
+          maxLength: 1
+          description: 质检结果 CHAR(1)。枚举：0=待检 1=合格 2=不合格 3=待复检
         status:
           type: string
+          maxLength: 1
+          description: 状态 CHAR(1)
     ProWorkProcessVO:
       type: object
       description: 生产工序流转响应

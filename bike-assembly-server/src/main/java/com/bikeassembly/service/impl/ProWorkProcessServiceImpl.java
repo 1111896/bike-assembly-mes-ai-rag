@@ -5,6 +5,9 @@ import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.ProWorkProcessDTO;
 import com.bikeassembly.entity.ProWorkProcess;
 import com.bikeassembly.exception.BaseException;
+import com.bikeassembly.mapper.BaseEquipmentMapper;
+import com.bikeassembly.mapper.BaseProcessMapper;
+import com.bikeassembly.mapper.ProWorkOrderMapper;
 import com.bikeassembly.mapper.ProWorkProcessMapper;
 import com.bikeassembly.service.ProWorkProcessService;
 import com.bikeassembly.vo.ProWorkProcessVO;
@@ -22,8 +25,30 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
     @Autowired
     private ProWorkProcessMapper proWorkProcessMapper;
 
+    @Autowired
+    private ProWorkOrderMapper proWorkOrderMapper;
+
+    @Autowired
+    private BaseProcessMapper baseProcessMapper;
+
+    @Autowired
+    private BaseEquipmentMapper baseEquipmentMapper;
+
     @Override
     public ProWorkProcessVO saveProWorkProcess(ProWorkProcessDTO dto) {
+        // FK 校验：工单是否存在
+        if (dto.getWorkOrderId() == null || proWorkOrderMapper.selectById(dto.getWorkOrderId()) == null) {
+            throw new BaseException("工单不存在");
+        }
+        // FK 校验：工序是否存在
+        if (dto.getProcessId() == null || baseProcessMapper.selectById(dto.getProcessId()) == null) {
+            throw new BaseException("工序不存在");
+        }
+        // FK 校验：设备（非空时）是否存在
+        if (dto.getEquipmentId() != null && baseEquipmentMapper.selectById(dto.getEquipmentId()) == null) {
+            throw new BaseException("设备不存在");
+        }
+
         ProWorkProcess entity = toEntity(dto);
         proWorkProcessMapper.insert(entity);
         log.info("新增生产工序记录成功：processRecordId={}", entity.getProcessRecordId());
@@ -36,6 +61,19 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
         ProWorkProcess existing = proWorkProcessMapper.selectById(id);
         if (existing == null) {
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+
+        // FK 校验：工单（非空时）是否存在
+        if (dto.getWorkOrderId() != null && proWorkOrderMapper.selectById(dto.getWorkOrderId()) == null) {
+            throw new BaseException("工单不存在");
+        }
+        // FK 校验：工序（非空时）是否存在
+        if (dto.getProcessId() != null && baseProcessMapper.selectById(dto.getProcessId()) == null) {
+            throw new BaseException("工序不存在");
+        }
+        // FK 校验：设备（非空时）是否存在
+        if (dto.getEquipmentId() != null && baseEquipmentMapper.selectById(dto.getEquipmentId()) == null) {
+            throw new BaseException("设备不存在");
         }
 
         ProWorkProcess entity = toEntity(dto);

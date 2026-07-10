@@ -40,12 +40,12 @@
         <template #default="{ row }">
           <el-tag
             v-if="row.qcResult"
-            :type="row.qcResult === '合格' ? 'success' : row.qcResult === '不合格' ? 'danger' : 'warning'"
+            :type="row.qcResult === '1' ? 'success' : row.qcResult === '2' ? 'danger' : 'warning'"
             size="small"
           >
-            {{ row.qcResult }}
+            {{ qcResultLabel(row.qcResult) }}
           </el-tag>
-          <span v-else style="color: #909399">待检验</span>
+          <span v-else style="color: #909399">待检</span>
         </template>
       </el-table-column>
       <el-table-column prop="status" label="状态" width="100">
@@ -132,9 +132,10 @@
         </el-form-item>
         <el-form-item label="质检结果" prop="qcResult">
           <el-select v-model="form.qcResult" placeholder="请选择质检结果（选填）" style="width: 100%" clearable>
-            <el-option label="合格" value="合格" />
-            <el-option label="不合格" value="不合格" />
-            <el-option label="待复检" value="待复检" />
+            <el-option label="待检" value="0" />
+            <el-option label="合格" value="1" />
+            <el-option label="不合格" value="2" />
+            <el-option label="待复检" value="3" />
           </el-select>
         </el-form-item>
         <el-form-item label="状态" prop="status">
@@ -227,6 +228,17 @@ function resetSearch() {
   searchForm.operator = ''
   searchForm.qcResult = ''
   fetchList()
+}
+
+/** qcResult 编码 → 中文展示 */
+function qcResultLabel(code: string): string {
+  const map: Record<string, string> = {
+    '0': '待检',
+    '1': '合格',
+    '2': '不合格',
+    '3': '待复检'
+  }
+  return map[code] || code
 }
 
 function resetForm() {
