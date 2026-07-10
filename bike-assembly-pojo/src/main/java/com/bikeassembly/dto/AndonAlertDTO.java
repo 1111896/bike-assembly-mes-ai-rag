@@ -1,5 +1,8 @@
 package com.bikeassembly.dto;
 
+import com.bikeassembly.validation.OnCreate;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 import java.time.LocalDateTime;
 
@@ -13,6 +16,7 @@ public class AndonAlertDTO implements Serializable {
     /** 告警ID */
     private Long alertId;
     /** 告警编号 */
+    @NotBlank(message = "告警编号不能为空", groups = OnCreate.class)
     private String alertNo;
     /** 工单ID */
     private Long workOrderId;
@@ -23,8 +27,10 @@ public class AndonAlertDTO implements Serializable {
     /** 告警类型 */
     private String alertType;
     /** 告警等级 */
+    @Size(max = 1, message = "告警等级长度不能超过1")
     private String alertLevel;
     /** 状态 */
+    @Size(max = 1, message = "状态长度不能超过1")
     private String status;
     /** 告警时间 */
     private LocalDateTime createTime;

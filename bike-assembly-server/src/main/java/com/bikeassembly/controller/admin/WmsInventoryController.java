@@ -3,9 +3,12 @@ package com.bikeassembly.controller.admin;
 import com.bikeassembly.dto.WmsInventoryDTO;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.WmsInventoryService;
+import com.bikeassembly.validation.OnCreate;
 import com.bikeassembly.vo.WmsInventoryVO;
+import jakarta.validation.groups.Default;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -41,13 +44,13 @@ public class WmsInventoryController {
     }
 
     @PostMapping
-    public Result<WmsInventoryVO> save(@RequestBody WmsInventoryDTO dto) {
+    public Result<WmsInventoryVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody WmsInventoryDTO dto) {
         WmsInventoryVO vo = wmsInventoryService.saveWmsInventory(dto);
         return Result.success(vo);
     }
 
     @PutMapping("/{id}")
-    public Result<WmsInventoryVO> update(@PathVariable Long id, @RequestBody WmsInventoryDTO dto) {
+    public Result<WmsInventoryVO> update(@PathVariable Long id, @Validated @RequestBody WmsInventoryDTO dto) {
         WmsInventoryVO vo = wmsInventoryService.updateWmsInventory(id, dto);
         return Result.success(vo);
     }

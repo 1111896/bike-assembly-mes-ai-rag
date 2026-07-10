@@ -6,6 +6,8 @@ import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.ProWorkOrderDTO;
 import com.bikeassembly.entity.ProWorkOrder;
 import com.bikeassembly.exception.BaseException;
+import com.bikeassembly.mapper.BaseItemMapper;
+import com.bikeassembly.mapper.BaseWorkUnitMapper;
 import com.bikeassembly.mapper.ProWorkOrderMapper;
 import com.bikeassembly.service.ProWorkOrderService;
 import com.bikeassembly.vo.ProWorkOrderVO;
@@ -22,10 +24,25 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
 
     @Autowired
     private ProWorkOrderMapper proWorkOrderMapper;
+    @Autowired
+    private BaseItemMapper baseItemMapper;
+    @Autowired
+    private BaseWorkUnitMapper baseWorkUnitMapper;
 
     @Override
     public ProWorkOrderVO saveProWorkOrder(ProWorkOrderDTO dto) {
         checkWorkOrderNoUnique(dto.getWorkOrderNo(), null);
+
+        // FK 预校验：物料
+        if (dto.getItemId() != null
+                && baseItemMapper.selectById(dto.getItemId()) == null) {
+            throw new BaseException("物料不存在");
+        }
+        // FK 预校验：工作单元
+        if (dto.getWorkUnitId() != null
+                && baseWorkUnitMapper.selectById(dto.getWorkUnitId()) == null) {
+            throw new BaseException("工作单元不存在");
+        }
 
         ProWorkOrder entity = toEntity(dto);
         proWorkOrderMapper.insert(entity);
@@ -42,6 +59,17 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
         }
 
         checkWorkOrderNoUnique(dto.getWorkOrderNo(), id);
+
+        // FK 预校验：物料
+        if (dto.getItemId() != null
+                && baseItemMapper.selectById(dto.getItemId()) == null) {
+            throw new BaseException("物料不存在");
+        }
+        // FK 预校验：工作单元
+        if (dto.getWorkUnitId() != null
+                && baseWorkUnitMapper.selectById(dto.getWorkUnitId()) == null) {
+            throw new BaseException("工作单元不存在");
+        }
 
         ProWorkOrder entity = toEntity(dto);
         entity.setWorkOrderId(id);

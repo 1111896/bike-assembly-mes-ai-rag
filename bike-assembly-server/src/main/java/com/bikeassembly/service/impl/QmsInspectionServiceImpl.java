@@ -6,6 +6,7 @@ import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.QmsInspectionDTO;
 import com.bikeassembly.entity.QmsInspection;
 import com.bikeassembly.exception.BaseException;
+import com.bikeassembly.mapper.ProWorkOrderMapper;
 import com.bikeassembly.mapper.QmsInspectionMapper;
 import com.bikeassembly.service.QmsInspectionService;
 import com.bikeassembly.vo.QmsInspectionVO;
@@ -22,10 +23,18 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
 
     @Autowired
     private QmsInspectionMapper qmsInspectionMapper;
+    @Autowired
+    private ProWorkOrderMapper proWorkOrderMapper;
 
     @Override
     public QmsInspectionVO saveQmsInspection(QmsInspectionDTO dto) {
         checkInspectionNoUnique(dto.getInspectionNo(), null);
+
+        // FK 预校验：工单
+        if (dto.getWorkOrderId() != null
+                && proWorkOrderMapper.selectById(dto.getWorkOrderId()) == null) {
+            throw new BaseException("工单不存在");
+        }
 
         QmsInspection entity = toEntity(dto);
         qmsInspectionMapper.insert(entity);
@@ -42,6 +51,12 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
         }
 
         checkInspectionNoUnique(dto.getInspectionNo(), id);
+
+        // FK 预校验：工单
+        if (dto.getWorkOrderId() != null
+                && proWorkOrderMapper.selectById(dto.getWorkOrderId()) == null) {
+            throw new BaseException("工单不存在");
+        }
 
         QmsInspection entity = toEntity(dto);
         entity.setInspectionId(id);

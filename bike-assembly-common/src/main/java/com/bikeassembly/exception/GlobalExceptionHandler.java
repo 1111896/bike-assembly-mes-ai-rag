@@ -100,8 +100,28 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public Result<Void> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
+        String msg = "数据操作冲突，可能存在关联数据约束";
+
+        // 尝试从 cause 中解析更具体的 SQL 错误信息
+        try {
+            Throwable cause = ex.getMostSpecificCause();
+            if (cause != null && cause.getMessage() != null) {
+                String causeMsg = cause.getMessage();
+                if (causeMsg.contains("foreign key") || causeMsg.contains("FOREIGN KEY")
+                        || causeMsg.contains(" CONSTRAINT ") && causeMsg.contains("FK_")) {
+                    msg = "引用的关联数据不存在，请检查外键字段";
+                } else if (causeMsg.contains("cannot be null") || causeMsg.contains("NOT NULL")) {
+                    msg = "必填字段不能为空";
+                } else if (causeMsg.contains("Data too long") || causeMsg.contains("data too long")) {
+                    msg = "字段值过长，请检查输入长度";
+                }
+            }
+        } catch (Exception ignored) {
+            // 解析失败时使用默认消息，不吞异常也不抛新异常
+        }
+
         log.warn("数据完整性冲突：{}", ex.getMessage());
-        return Result.error("数据操作冲突，可能存在关联数据约束");
+        return Result.error(msg);
     }
 
     // ==================== 404 ====================

@@ -3,9 +3,12 @@ package com.bikeassembly.controller.admin;
 import com.bikeassembly.dto.SysUserDTO;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.SysUserService;
+import com.bikeassembly.validation.OnCreate;
 import com.bikeassembly.vo.SysUserVO;
+import jakarta.validation.groups.Default;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -40,13 +43,13 @@ public class SysUserController {
     }
 
     @PostMapping
-    public Result<SysUserVO> save(@RequestBody SysUserDTO dto) {
+    public Result<SysUserVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody SysUserDTO dto) {
         SysUserVO vo = sysUserService.saveUser(dto);
         return Result.success(vo);
     }
 
     @PutMapping("/{id}")
-    public Result<SysUserVO> update(@PathVariable Long id, @RequestBody SysUserDTO dto) {
+    public Result<SysUserVO> update(@PathVariable Long id, @Validated @RequestBody SysUserDTO dto) {
         SysUserVO vo = sysUserService.updateUser(id, dto);
         return Result.success(vo);
     }

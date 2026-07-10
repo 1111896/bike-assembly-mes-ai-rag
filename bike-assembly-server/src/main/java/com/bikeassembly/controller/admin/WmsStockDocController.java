@@ -3,9 +3,12 @@ package com.bikeassembly.controller.admin;
 import com.bikeassembly.dto.WmsStockDocDTO;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.WmsStockDocService;
+import com.bikeassembly.validation.OnCreate;
 import com.bikeassembly.vo.WmsStockDocVO;
+import jakarta.validation.groups.Default;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -38,13 +41,13 @@ public class WmsStockDocController {
     }
 
     @PostMapping
-    public Result<WmsStockDocVO> save(@RequestBody WmsStockDocDTO dto) {
+    public Result<WmsStockDocVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody WmsStockDocDTO dto) {
         WmsStockDocVO vo = wmsStockDocService.saveWmsStockDoc(dto);
         return Result.success(vo);
     }
 
     @PutMapping("/{id}")
-    public Result<WmsStockDocVO> update(@PathVariable Long id, @RequestBody WmsStockDocDTO dto) {
+    public Result<WmsStockDocVO> update(@PathVariable Long id, @Validated @RequestBody WmsStockDocDTO dto) {
         WmsStockDocVO vo = wmsStockDocService.updateWmsStockDoc(id, dto);
         return Result.success(vo);
     }

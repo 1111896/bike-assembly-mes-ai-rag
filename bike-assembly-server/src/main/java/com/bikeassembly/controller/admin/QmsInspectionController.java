@@ -3,9 +3,12 @@ package com.bikeassembly.controller.admin;
 import com.bikeassembly.dto.QmsInspectionDTO;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.QmsInspectionService;
+import com.bikeassembly.validation.OnCreate;
 import com.bikeassembly.vo.QmsInspectionVO;
+import jakarta.validation.groups.Default;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -41,13 +44,13 @@ public class QmsInspectionController {
     }
 
     @PostMapping
-    public Result<QmsInspectionVO> save(@RequestBody QmsInspectionDTO dto) {
+    public Result<QmsInspectionVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody QmsInspectionDTO dto) {
         QmsInspectionVO vo = qmsInspectionService.saveQmsInspection(dto);
         return Result.success(vo);
     }
 
     @PutMapping("/{id}")
-    public Result<QmsInspectionVO> update(@PathVariable Long id, @RequestBody QmsInspectionDTO dto) {
+    public Result<QmsInspectionVO> update(@PathVariable Long id, @Validated @RequestBody QmsInspectionDTO dto) {
         QmsInspectionVO vo = qmsInspectionService.updateQmsInspection(id, dto);
         return Result.success(vo);
     }

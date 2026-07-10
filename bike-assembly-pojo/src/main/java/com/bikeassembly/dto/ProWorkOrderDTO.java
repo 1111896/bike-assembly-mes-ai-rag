@@ -1,5 +1,9 @@
 package com.bikeassembly.dto;
 
+import com.bikeassembly.validation.OnCreate;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -14,10 +18,12 @@ public class ProWorkOrderDTO implements Serializable {
     /** 工单ID */
     private Long workOrderId;
     /** 工单编号 */
+    @NotBlank(message = "工单号不能为空", groups = OnCreate.class)
     private String workOrderNo;
     /** 订单号 */
     private String orderNo;
     /** 产品ID */
+    @NotNull(message = "物料不能为空", groups = OnCreate.class)
     private Long itemId;
     /** 计划数量 */
     private BigDecimal planQty;
@@ -32,6 +38,7 @@ public class ProWorkOrderDTO implements Serializable {
     /** 工艺路线ID */
     private Long routeId;
     /** 工单状态 */
+    @Size(max = 1, message = "状态长度不能超过1")
     private String status;
     /** 创建时间 */
     private LocalDateTime createTime;

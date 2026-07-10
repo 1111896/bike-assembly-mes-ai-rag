@@ -3,9 +3,12 @@ package com.bikeassembly.controller.admin;
 import com.bikeassembly.dto.ErpSyncLogDTO;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.ErpSyncLogService;
+import com.bikeassembly.validation.OnCreate;
 import com.bikeassembly.vo.ErpSyncLogVO;
+import jakarta.validation.groups.Default;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -38,13 +41,13 @@ public class ErpSyncLogController {
     }
 
     @PostMapping
-    public Result<ErpSyncLogVO> save(@RequestBody ErpSyncLogDTO dto) {
+    public Result<ErpSyncLogVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody ErpSyncLogDTO dto) {
         ErpSyncLogVO vo = erpSyncLogService.saveSyncLog(dto);
         return Result.success(vo);
     }
 
     @PutMapping("/{id}")
-    public Result<ErpSyncLogVO> update(@PathVariable Long id, @RequestBody ErpSyncLogDTO dto) {
+    public Result<ErpSyncLogVO> update(@PathVariable Long id, @Validated @RequestBody ErpSyncLogDTO dto) {
         ErpSyncLogVO vo = erpSyncLogService.updateSyncLog(id, dto);
         return Result.success(vo);
     }

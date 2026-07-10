@@ -71,7 +71,10 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         checkUsernameUnique(dto.getUsername(), null);
 
         SysUser entity = toEntity(dto);
-        // 密码 BCrypt 加密后入库
+        // 密码 BCrypt 加密后入库；此处加 null guard 防止 ENCODER.encode(null) 触发 NPE
+        if (entity.getPassword() == null || entity.getPassword().isBlank()) {
+            throw new BaseException("密码不能为空");
+        }
         entity.setPassword(ENCODER.encode(entity.getPassword()));
         sysUserMapper.insert(entity);
         log.info("新增用户成功：userId={}, username={}", entity.getUserId(), entity.getUsername());

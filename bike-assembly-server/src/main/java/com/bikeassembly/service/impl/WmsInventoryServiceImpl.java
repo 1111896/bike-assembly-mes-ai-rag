@@ -6,7 +6,9 @@ import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.WmsInventoryDTO;
 import com.bikeassembly.entity.WmsInventory;
 import com.bikeassembly.exception.BaseException;
+import com.bikeassembly.mapper.BaseItemMapper;
 import com.bikeassembly.mapper.WmsInventoryMapper;
+import com.bikeassembly.mapper.WmsLocationMapper;
 import com.bikeassembly.service.WmsInventoryService;
 import com.bikeassembly.vo.WmsInventoryVO;
 import lombok.extern.slf4j.Slf4j;
@@ -22,11 +24,26 @@ public class WmsInventoryServiceImpl extends ServiceImpl<WmsInventoryMapper, Wms
 
     @Autowired
     private WmsInventoryMapper wmsInventoryMapper;
+    @Autowired
+    private BaseItemMapper baseItemMapper;
+    @Autowired
+    private WmsLocationMapper wmsLocationMapper;
 
     @Override
     public WmsInventoryVO saveWmsInventory(WmsInventoryDTO dto) {
         // 1. 校验库存唯一性（同一物料 + 同一库位 + 同一批次 = 重复）
         checkInventoryUnique(dto.getItemId(), dto.getLocationId(), dto.getBatchNo(), null);
+
+        // 2. FK 预校验：物料
+        if (dto.getItemId() != null
+                && baseItemMapper.selectById(dto.getItemId()) == null) {
+            throw new BaseException("物料不存在");
+        }
+        // 3. FK 预校验：库位
+        if (dto.getLocationId() != null
+                && wmsLocationMapper.selectById(dto.getLocationId()) == null) {
+            throw new BaseException("库位不存在");
+        }
 
         WmsInventory entity = toEntity(dto);
         wmsInventoryMapper.insert(entity);
@@ -44,6 +61,17 @@ public class WmsInventoryServiceImpl extends ServiceImpl<WmsInventoryMapper, Wms
 
         // 校验库存唯一性（排除自身）
         checkInventoryUnique(dto.getItemId(), dto.getLocationId(), dto.getBatchNo(), id);
+
+        // FK 预校验：物料
+        if (dto.getItemId() != null
+                && baseItemMapper.selectById(dto.getItemId()) == null) {
+            throw new BaseException("物料不存在");
+        }
+        // FK 预校验：库位
+        if (dto.getLocationId() != null
+                && wmsLocationMapper.selectById(dto.getLocationId()) == null) {
+            throw new BaseException("库位不存在");
+        }
 
         WmsInventory entity = toEntity(dto);
         entity.setInventoryId(id);

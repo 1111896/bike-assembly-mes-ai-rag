@@ -1,5 +1,9 @@
 package com.bikeassembly.dto;
 
+import com.bikeassembly.validation.OnCreate;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 import java.time.LocalDateTime;
 
@@ -13,12 +17,15 @@ public class QmsInspectionDTO implements Serializable {
     /** 质检单ID */
     private Long inspectionId;
     /** 质检单号 */
+    @NotBlank(message = "质检单号不能为空", groups = OnCreate.class)
     private String inspectionNo;
     /** 工单ID */
+    @NotNull(message = "工单不能为空", groups = OnCreate.class)
     private Long workOrderId;
     /** 工序ID */
     private Long processId;
     /** 检验结果 */
+    @Size(max = 1, message = "检验结果长度不能超过1")
     private String result;
     /** 质检明细JSON */
     private String detailsJson;
@@ -27,5 +34,6 @@ public class QmsInspectionDTO implements Serializable {
     /** 检验时间 */
     private LocalDateTime inspectionTime;
     /** 状态 */
+    @Size(max = 1, message = "状态长度不能超过1")
     private String status;
 }

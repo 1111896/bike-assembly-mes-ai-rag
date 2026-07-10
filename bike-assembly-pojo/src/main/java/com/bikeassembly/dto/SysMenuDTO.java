@@ -1,5 +1,8 @@
 package com.bikeassembly.dto;
 
+import com.bikeassembly.validation.OnCreate;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.io.Serializable;
@@ -14,15 +17,18 @@ public class SysMenuDTO implements Serializable {
     /** 父菜单ID */
     private Long parentId;
     /** 菜单名称 */
+    @NotBlank(message = "菜单名称不能为空", groups = OnCreate.class)
     private String menuName;
     /** 路由路径 */
     private String path;
     /** 权限标识 */
     private String perms;
     /** 菜单类型 */
+    @Size(max = 1, message = "菜单类型长度不能超过1")
     private String menuType;
     /** 排序 */
     private Integer orderNum;
     /** 状态 */
+    @Size(max = 1, message = "状态长度不能超过1")
     private String status;
 }

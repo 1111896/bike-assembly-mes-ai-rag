@@ -1,5 +1,8 @@
 package com.bikeassembly.dto;
 
+import com.bikeassembly.validation.OnCreate;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 import java.time.LocalDateTime;
 
@@ -13,10 +16,13 @@ public class SysRoleDTO implements Serializable {
     /** 角色ID */
     private Long roleId;
     /** 角色名称 */
+    @NotBlank(message = "角色名称不能为空", groups = OnCreate.class)
     private String roleName;
     /** 角色编码 */
+    @NotBlank(message = "角色编码不能为空", groups = OnCreate.class)
     private String roleKey;
     /** 状态 */
+    @Size(max = 1, message = "状态长度不能超过1")
     private String status;
     /** 创建时间 */
     private LocalDateTime createTime;

@@ -110,6 +110,9 @@ components:
     SysUserDTO:
       type: object
       description: 系统用户 - 新增/编辑请求
+      required:
+        - username
+        - password
       properties:
         userId:
           type: integer
@@ -121,6 +124,7 @@ components:
         password:
           type: string
           description: 密码密文
+          maxLength: 128
         nickname:
           type: string
           description: 用户姓名
@@ -130,10 +134,11 @@ components:
         roleId:
           type: integer
           format: int64
-          description: 角色ID
+          description: 角色ID（FK → sys_role.role_id）
         status:
           type: string
           description: 状态（0-停用 1-启用）
+          maxLength: 1
     SysUserVO:
       type: object
       description: 系统用户响应
@@ -160,6 +165,9 @@ components:
     SysRoleDTO:
       type: object
       description: 角色 - 新增/编辑请求
+      required:
+        - roleName
+        - roleKey
       properties:
         roleId:
           type: integer
@@ -173,6 +181,7 @@ components:
         status:
           type: string
           description: 状态
+          maxLength: 1
     SysRoleVO:
       type: object
       description: 角色响应
@@ -192,6 +201,8 @@ components:
     SysMenuDTO:
       type: object
       description: 菜单 - 新增/编辑请求
+      required:
+        - menuName
       properties:
         menuId:
           type: integer
@@ -212,11 +223,13 @@ components:
         menuType:
           type: string
           description: 菜单类型（M-目录 C-菜单 F-按钮）
+          maxLength: 1
         orderNum:
           type: integer
           description: 排序
         status:
           type: string
+          maxLength: 1
     SysMenuVO:
       type: object
       description: 菜单响应
@@ -639,6 +652,8 @@ components:
     ErpSyncLogDTO:
       type: object
       description: ERP同步日志 - 新增/编辑请求
+      required:
+        - bizType
       properties:
         syncId:
           type: integer
@@ -651,10 +666,12 @@ components:
           description: 业务ID
         syncDirection:
           type: string
-          description: 同步方向
+          description: 同步方向（CHAR(1)）
+          maxLength: 1
         syncStatus:
           type: string
-          description: 同步状态
+          description: 同步状态（CHAR(1)）
+          maxLength: 1
         requestData:
           type: string
           description: 请求数据
@@ -686,6 +703,9 @@ components:
     ProWorkOrderDTO:
       type: object
       description: 生产工单 - 新增/编辑请求
+      required:
+        - workOrderNo
+        - itemId
       properties:
         workOrderId:
           type: integer
@@ -699,7 +719,7 @@ components:
         itemId:
           type: integer
           format: int64
-          description: 产品ID
+          description: 产品ID（FK → base_item.item_id）
         planQty:
           type: number
           description: 计划数量
@@ -717,7 +737,7 @@ components:
         workUnitId:
           type: integer
           format: int64
-          description: 派工单元
+          description: 派工单元（FK → base_work_unit.unit_id）
         routeId:
           type: integer
           format: int64
@@ -725,6 +745,7 @@ components:
         status:
           type: string
           description: 工单状态
+          maxLength: 1
     ProWorkOrderVO:
       type: object
       description: 生产工单响应
@@ -840,6 +861,9 @@ components:
     QmsInspectionDTO:
       type: object
       description: 质检单 - 新增/编辑请求
+      required:
+        - inspectionNo
+        - workOrderId
       properties:
         inspectionId:
           type: integer
@@ -850,14 +874,15 @@ components:
         workOrderId:
           type: integer
           format: int64
-          description: 工单ID
+          description: 工单ID（FK → pro_work_order.work_order_id）
         processId:
           type: integer
           format: int64
           description: 工序ID
         result:
           type: string
-          description: 检验结果（PASS/FAIL）
+          description: 检验结果（CHAR(1)：0=待检 1=合格 2=不合格）
+          maxLength: 1
         detailsJson:
           type: string
           description: 质检明细JSON
@@ -870,6 +895,7 @@ components:
           description: 检验时间
         status:
           type: string
+          maxLength: 1
     QmsInspectionVO:
       type: object
       description: 质检单响应
@@ -1002,6 +1028,9 @@ components:
     WmsInventoryDTO:
       type: object
       description: 库存 - 新增/编辑请求
+      required:
+        - itemId
+        - locationId
       properties:
         inventoryId:
           type: integer
@@ -1009,11 +1038,11 @@ components:
         itemId:
           type: integer
           format: int64
-          description: 物料ID
+          description: 物料ID（FK → base_item.item_id）
         locationId:
           type: integer
           format: int64
-          description: 库位ID
+          description: 库位ID（FK → wms_location.location_id）
         qty:
           type: number
           description: 库存数量
@@ -1097,6 +1126,9 @@ components:
     WmsStockDocDTO:
       type: object
       description: 库存单据 - 新增/编辑请求
+      required:
+        - docNo
+        - docType
       properties:
         docId:
           type: integer
@@ -1106,13 +1138,15 @@ components:
           description: 单据编号
         docType:
           type: string
-          description: 单据类型
+          description: 单据类型（CHAR(1)）
+          maxLength: 1
         relatedOrderNo:
           type: string
           description: 关联单号
         status:
           type: string
           description: 单据状态
+          maxLength: 1
         detailsJson:
           type: string
           description: 明细JSON
@@ -1263,6 +1297,8 @@ components:
     AndonAlertDTO:
       type: object
       description: 安灯告警 - 新增/编辑请求
+      required:
+        - alertNo
       properties:
         alertId:
           type: integer
@@ -1273,23 +1309,25 @@ components:
         workOrderId:
           type: integer
           format: int64
-          description: 工单ID
+          description: 工单ID（FK → pro_work_order.work_order_id）
         unitId:
           type: integer
           format: int64
-          description: 生产单元ID
+          description: 生产单元ID（FK → base_work_unit.unit_id）
         equipmentId:
           type: integer
           format: int64
-          description: 设备ID
+          description: 设备ID（FK → base_equipment.equipment_id）
         alertType:
           type: string
           description: 告警类型
         alertLevel:
           type: string
-          description: 告警等级
+          description: 告警等级（CHAR(1)）
+          maxLength: 1
         status:
           type: string
+          maxLength: 1
         handleTime:
           type: string
           format: date-time
@@ -1327,6 +1365,8 @@ components:
     SafSafetyEventDTO:
       type: object
       description: 安全事件 - 新增/编辑请求
+      required:
+        - title
       properties:
         eventId:
           type: integer
@@ -1337,18 +1377,21 @@ components:
           description: 父级ID
         eventType:
           type: string
-          description: 事件类型
+          description: 事件类型（CHAR(1)）
+          maxLength: 1
         title:
           type: string
           description: 事件标题
         level:
           type: string
-          description: 风险等级
+          description: 风险等级（CHAR(1)）
+          maxLength: 1
         responsibleUser:
           type: string
           description: 责任人
         status:
           type: string
+          maxLength: 1
         eventTime:
           type: string
           format: date-time

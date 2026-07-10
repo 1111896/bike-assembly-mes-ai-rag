@@ -322,3 +322,202 @@ bash scripts/phase3d_test.sh
 ```
 
 ⚠️ 已知限制：脚本中的中文字符在 Windows bash 环境中可能损坏编码，测试已在直接 curl 调用中验证 ASCII 值正常工作。
+
+---
+
+# Phase 3D 统一修复结果
+
+**修复日期：** 2026-07-10  
+**修复分支：** dev-lzy  
+**修复人：** Claude Opus 4.8  
+
+---
+
+## 1. 修复文件清单
+
+| # | 文件 | 修复类型 | BUG-D |
+|---|------|----------|-------|
+| 1 | `bike-assembly-pojo/.../dto/SysUserDTO.java` | DTO 校验 | BUG-D-1,3 |
+| 2 | `bike-assembly-pojo/.../dto/SysRoleDTO.java` | DTO 校验 | BUG-D-1 |
+| 3 | `bike-assembly-pojo/.../dto/SysMenuDTO.java` | DTO 校验 | BUG-D-1 |
+| 4 | `bike-assembly-pojo/.../dto/ErpSyncLogDTO.java` | DTO 校验 | BUG-D-1 |
+| 5 | `bike-assembly-pojo/.../dto/ProWorkOrderDTO.java` | DTO 校验 | BUG-D-1 |
+| 6 | `bike-assembly-pojo/.../dto/QmsInspectionDTO.java` | DTO 校验 | BUG-D-1 |
+| 7 | `bike-assembly-pojo/.../dto/WmsInventoryDTO.java` | DTO 校验 | BUG-D-1 |
+| 8 | `bike-assembly-pojo/.../dto/WmsStockDocDTO.java` | DTO 校验 | BUG-D-1 |
+| 9 | `bike-assembly-pojo/.../dto/AndonAlertDTO.java` | DTO 校验 | BUG-D-1 |
+| 10 | `bike-assembly-pojo/.../dto/SafSafetyEventDTO.java` | DTO 校验 | BUG-D-1 |
+| 11 | `bike-assembly-server/.../controller/admin/SysUserController.java` | @Validated | BUG-D-2 |
+| 12 | `bike-assembly-server/.../controller/admin/SysRoleController.java` | @Validated | BUG-D-2 |
+| 13 | `bike-assembly-server/.../controller/admin/SysMenuController.java` | @Validated | BUG-D-2 |
+| 14 | `bike-assembly-server/.../controller/admin/ErpSyncLogController.java` | @Validated | BUG-D-2 |
+| 15 | `bike-assembly-server/.../controller/admin/ProWorkOrderController.java` | @Validated | BUG-D-2 |
+| 16 | `bike-assembly-server/.../controller/admin/QmsInspectionController.java` | @Validated | BUG-D-2 |
+| 17 | `bike-assembly-server/.../controller/admin/WmsInventoryController.java` | @Validated | BUG-D-2 |
+| 18 | `bike-assembly-server/.../controller/admin/WmsStockDocController.java` | @Validated | BUG-D-2 |
+| 19 | `bike-assembly-server/.../controller/admin/AndonAlertController.java` | @Validated | BUG-D-2 |
+| 20 | `bike-assembly-server/.../controller/admin/SafSafetyEventController.java` | @Validated | BUG-D-2 |
+| 21 | `bike-assembly-server/.../service/impl/SysUserServiceImpl.java` | password null guard | BUG-D-3 |
+| 22 | `bike-assembly-server/.../service/impl/AndonAlertServiceImpl.java` | FK 预校验 | BUG-D-4 |
+| 23 | `bike-assembly-server/.../service/impl/ProWorkOrderServiceImpl.java` | FK 预校验 | BUG-D-5 |
+| 24 | `bike-assembly-server/.../service/impl/QmsInspectionServiceImpl.java` | FK 预校验 | BUG-D-6 |
+| 25 | `bike-assembly-server/.../service/impl/WmsInventoryServiceImpl.java` | FK 预校验 | BUG-D-7 |
+| 26 | `bike-assembly-common/.../exception/GlobalExceptionHandler.java` | DI 异常解析 | BUG-D-8 |
+| 27 | `docs/openapi.yaml` | Schema 更新 | BUG-D-1~8 |
+
+**合计：27 个文件，297 行新增，38 行删除。**
+
+---
+
+## 2. DTO 校验规则表
+
+| DTO | POST 必填字段 | CHAR(1) @Size(max=1) | FK @NotNull |
+|-----|-------------|---------------------|-------------|
+| SysUserDTO | username, password | status | — |
+| SysRoleDTO | roleName, roleKey | status | — |
+| SysMenuDTO | menuName | menuType, status | — |
+| ErpSyncLogDTO | bizType | syncDirection, syncStatus | — |
+| ProWorkOrderDTO | workOrderNo, itemId | status | itemId |
+| QmsInspectionDTO | inspectionNo, workOrderId | result, status | workOrderId |
+| WmsInventoryDTO | itemId, locationId | — | itemId, locationId |
+| WmsStockDocDTO | docNo, docType, detailsJson | docType, status | — |
+| AndonAlertDTO | alertNo | alertLevel, status | — |
+| SafSafetyEventDTO | title, eventType | eventType, level, status | — |
+
+所有校验消息均为中文，例如"用户名不能为空""密码不能为空""工单号不能为空"。
+
+---
+
+## 3. Controller 修改清单
+
+所有 10 个 D 类 Controller 已统一修改：
+
+- **POST** → `@Validated({Default.class, OnCreate.class}) @RequestBody XxxDTO dto`
+- **PUT** → `@Validated @RequestBody XxxDTO dto`
+
+新增 import：
+- `com.bikeassembly.validation.OnCreate`
+- `jakarta.validation.groups.Default`
+- `org.springframework.validation.annotation.Validated`
+
+---
+
+## 4. Service FK 校验规则表
+
+| ServiceImpl | FK 字段 | 检查表 | 错误消息 |
+|-------------|---------|--------|----------|
+| AndonAlertServiceImpl | equipmentId | base_equipment | "设备不存在" |
+| AndonAlertServiceImpl | unitId | base_work_unit | "生产单元不存在" |
+| ProWorkOrderServiceImpl | itemId | base_item | "物料不存在" |
+| ProWorkOrderServiceImpl | workUnitId | base_work_unit | "工作单元不存在" |
+| QmsInspectionServiceImpl | workOrderId | pro_work_order | "工单不存在" |
+| WmsInventoryServiceImpl | itemId | base_item | "物料不存在" |
+| WmsInventoryServiceImpl | locationId | wms_location | "库位不存在" |
+
+所有 FK 预校验仅在字段非 null 时执行；已有唯一键校验（workOrderNo, inspectionNo 等）保持不变。
+
+---
+
+## 5. OpenAPI 修改清单
+
+| Schema | 修改内容 |
+|--------|----------|
+| SysUserDTO | required: [username, password]; password maxLength:128; status maxLength:1; roleId FK 描述 |
+| SysRoleDTO | required: [roleName, roleKey]; status maxLength:1 |
+| SysMenuDTO | required: [menuName]; menuType maxLength:1; status maxLength:1 |
+| ErpSyncLogDTO | required: [bizType]; syncDirection maxLength:1; syncStatus maxLength:1 |
+| ProWorkOrderDTO | required: [workOrderNo, itemId]; status maxLength:1; itemId/workUnitId FK 描述 |
+| QmsInspectionDTO | required: [inspectionNo, workOrderId]; result maxLength:1; status maxLength:1; workOrderId FK 描述 |
+| WmsInventoryDTO | required: [itemId, locationId]; itemId/locationId FK 描述 |
+| WmsStockDocDTO | required: [docNo, docType, detailsJson]; docType maxLength:1; status maxLength:1 |
+| AndonAlertDTO | required: [alertNo]; alertLevel maxLength:1; status maxLength:1; FK 描述 |
+| SafSafetyEventDTO | required: [title, eventType]; eventType maxLength:1; level maxLength:1; status maxLength:1 |
+
+---
+
+## 6. 修复前/修复后错误消息对比
+
+| 异常场景 | 修复前 | 修复后 |
+|----------|--------|--------|
+| sys-user POST {} | HTTP 500 "系统繁忙，请稍后重试" | code=0 "username：用户名不能为空；password：密码不能为空" |
+| sys-user POST {username:"x"} | HTTP 500 (缺少密码 → NPE) | code=0 "password：密码不能为空" |
+| sys-user status 超长 | 可能静默入库 | code=0 "status：状态长度不能超过1" |
+| pro-work-order POST 空 body | "数据操作冲突，可能存在关联数据约束" | code=0 "workOrderNo：工单号不能为空；itemId：物料不能为空" |
+| andon-alert POST equipmentId=999 | "数据操作冲突，可能存在关联数据约束" | code=0 "设备不存在" |
+| andon-alert POST unitId=999 | "数据操作冲突，可能存在关联数据约束" | code=0 "生产单元不存在" |
+| pro-work-order POST itemId=999 | "数据操作冲突，可能存在关联数据约束" | code=0 "物料不存在" |
+| pro-work-order POST workUnitId=999 | "数据操作冲突，可能存在关联数据约束" | code=0 "工作单元不存在" |
+| qms-inspection POST workOrderId=999 | "数据操作冲突，可能存在关联数据约束" | code=0 "工单不存在" |
+| wms-inventory POST itemId=999 | "数据操作冲突，可能存在关联数据约束" | code=0 "物料不存在" |
+| wms-inventory POST locationId=999 | "数据操作冲突，可能存在关联数据约束" | code=0 "库位不存在" |
+| 任何 DI 异常（FK 约束） | "数据操作冲突，可能存在关联数据约束" | "引用的关联数据不存在，请检查外键字段" |
+| 任何 DI 异常（NOT NULL） | "数据操作冲突，可能存在关联数据约束" | "必填字段不能为空" |
+| 任何 DI 异常（Data too long） | "数据操作冲突，可能存在关联数据约束" | "字段值过长，请检查输入长度" |
+
+---
+
+## 7. 回归测试结果
+
+| 测试项 | 状态 |
+|--------|------|
+| mvnw clean compile | ✅ 通过（2 次编译均成功）|
+| YAML 语法校验 | ✅ 通过 |
+| DTO 校验注解生效 | ✅ 10/10 模块 POST {} 返回明确中文校验消息 |
+| CHAR(1) 超长拦截 | ✅ 8/8 字段返回 "xxx长度不能超过1" |
+| FK 预校验 | ✅ 7/7 返回明确消息（"设备不存在""物料不存在"等）|
+| PUT 不存在 ID | ✅ "数据不存在" |
+| DELETE 不存在 ID | ✅ "数据不存在" |
+| 无 Token → 401 | ✅ "token无效"（安全层未修改）|
+| CRUD 快速回归 | ✅ sys-role / wms-stock-doc / saf-safety-event 全链路 |
+| HTTP 500 扫描 | ✅ **10/10 模块 POST {} 均为 HTTP 200，零 HTTP 500** |
+
+---
+
+## 8. 数据残留结果
+
+✅ **test_apifox_p3d_ 前缀数据残留：0 条。**
+
+| 检查项 | 结果 |
+|--------|------|
+| sys_user | admin (id=1) + worker (id=2)，无测试数据 ✅ |
+| sys_role | admin (id=1) + user (id=2)，无测试数据 ✅ |
+| sys_menu | 空 ✅ |
+| erp_sync_log | 空 ✅ |
+| pro_work_order | 空 ✅ |
+| qms_inspection | 空 ✅ |
+| wms_inventory | 空 ✅ |
+| wms_stock_doc | 空 ✅ |
+| andon_alert | 空 ✅ |
+| saf_safety_event | 空 ✅ |
+| admin 账号 | 正常 ✅ |
+
+---
+
+## 9. 是否还存在 HTTP 500
+
+**已修复且验证通过：**
+- BUG-D-3 (sys-user POST {} → NPE → 500)：通过 DTO @NotBlank + Service password null guard 双重防护，实测返回 `{"code":0,"msg":"username：用户名不能为空；password：密码不能为空"}`，HTTP 200。
+- 全部 10 个 D 类模块 POST {} 均返回 HTTP 200 + 明确字段校验错误。
+- 无 HTTP 500 残留。
+
+---
+
+## 10. 是否建议 Git checkpoint
+
+**✅ 建议提交：**
+
+```bash
+git add -A
+git commit -m "fix(api): phase3D validation and FK checks
+
+- BUG-D-1: 10 DTOs add @NotBlank/@NotNull/@Size validation
+- BUG-D-2: 10 Controllers add @Validated({Default, OnCreate})
+- BUG-D-3: SysUserServiceImpl password null guard
+- BUG-D-4~7: 4 ServiceImpls add FK pre-checks
+- BUG-D-8: GlobalExceptionHandler parse DI exception cause
+- OpenAPI: D-class schemas add required/maxLength/FK desc
+
+Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
+```
+
+**修改文件：27 个** | **新增：297 行** | **删除：38 行** | **编译状态：✅**

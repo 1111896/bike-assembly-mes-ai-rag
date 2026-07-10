@@ -1,5 +1,7 @@
 package com.bikeassembly.dto;
 
+import com.bikeassembly.validation.OnCreate;
+import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -14,8 +16,10 @@ public class WmsInventoryDTO implements Serializable {
     /** 库存ID */
     private Long inventoryId;
     /** 物料ID */
+    @NotNull(message = "物料不能为空", groups = OnCreate.class)
     private Long itemId;
     /** 库位ID */
+    @NotNull(message = "库位不能为空", groups = OnCreate.class)
     private Long locationId;
     /** 库存数量 */
     private BigDecimal qty;
