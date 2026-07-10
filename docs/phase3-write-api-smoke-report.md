@@ -312,8 +312,112 @@ D 类涉及用户/角色/菜单/工单/质检/库存等核心业务，风险较�
 | `bike-assembly-common/.../exception/GlobalExceptionHandler.java` | 异常处理 |
 | `docs/openapi.yaml` | Schema 同步 |
 
+### B 类修复（BUG-B1/BUG-B2）
+
+| 文件 | 类型 |
+|------|------|
+| `bike-assembly-pojo/.../dto/BaseEquipmentDTO.java` | DTO 校验 |
+| `bike-assembly-server/.../controller/admin/BaseEquipmentController.java` | Controller 校验 |
+| `docs/openapi.yaml` | Schema 同步 |
+
 > **未执行任何 Git 操作**。未合并 Apifox 分支。所有修改仅在本机工作区。
 
 ---
 
 **报告完成。Phase 3 A 类测试全部通过。等待人工审核后进入 B 类测试。**
+
+---
+
+## 十四、B 类接口测试 — base-equipment 模块
+
+**测试时间**: 2026-07-10  
+**测试脚本**: `scripts/p3b_equipment.js`  
+**测试数据前缀**: `apifox_p3b_`
+
+### 接口清单
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| POST | `/admin/base-equipment` | 创建设备 |
+| PUT | `/admin/base-equipment/{id}` | 更新设备 |
+| GET | `/admin/base-equipment/{id}` | 查询设备 |
+| DELETE | `/admin/base-equipment/{id}` | 删除设备 |
+| GET | `/admin/base-equipment/list` | 设备列表 |
+
+### FK 依赖
+
+`unitId` → `base_work_unit.unit_id`。本轮因 A 类测试数据已全部清理，base_work_unit 表中无可用数据，故临时创建 `apifox_p3b_unit_*` 前置数据，测试结束后清理。
+
+### POST → PUT → GET → DELETE → GET 通路测试
+
+| # | 步骤 | 请求 | 结果 | 详情 |
+|---|------|------|------|------|
+| 1 | POST 创建 | `{equipmentCode, equipmentName, unitId, model, status}` | ✅ 通过 | equipmentId=3, code=apifox_p3b_eq_* |
+| 2 | PUT 更新 | `{equipmentName, model}` | ✅ 通过 | equipmentName + model 均已更新 |
+| 3 | GET 验证 | `/admin/base-equipment/{id}` | ✅ 通过 | equipmentName=已修改, model=TEST-MODEL-002 |
+| 4 | DELETE 删除 | `/admin/base-equipment/{id}` | ✅ 通过 | code=1 |
+| 5 | GET 确认 | `/admin/base-equipment/{id}` | ✅ 通过 | code=0 (数据不存在) |
+
+### 异常用例
+
+| # | 场景 | 请求 | 实际响应 | 结论 |
+|---|------|------|----------|------|
+| E1 | POST 空 body | `{}` | code=0 msg="数据操作冲突，可能存在关联数据约束" | ⚠️ 通过但消息不够明确 |
+| E2 | POST 重复编码 | 使用已有 equipmentCode | code=0 msg="设备编码已存在：1" | ✅ 明确业务错误 |
+| E3 | PUT 不存在 ID | PUT /admin/base-equipment/99999 | code=0 msg="数据不存在" | ✅ 正确 |
+| E4 | DELETE 不存在 ID | DELETE /admin/base-equipment/99999 | code=0 msg="数据不存在" | ✅ 正确 |
+| E5 | 无 Token | POST /admin/base-equipment (无 token) | HTTP 401 | ✅ 鉴权正确 |
+
+### 测试数据清理
+
+| 检查项 | 结果 |
+|--------|------|
+| apifox_p3b_ 前缀残留 (base_equipment) | **0 条** ✅ |
+| apifox_p3b_ 前缀残留 (base_work_unit FK) | **0 条** ✅ |
+| 原始业务数据被修改 | **否** ✅ |
+| 原始业务数据被删除 | **否** ✅ |
+
+### 发现的问题
+
+| # | 问题 | 严重级别 | 说明 |
+|---|------|----------|------|
+| BUG-B1 | POST 空 body 错误消息不明确 | 一般 | `equipment_code` 和 `equipment_name` 是 DB NOT NULL 字段，但 DTO 缺少 `@NotBlank` 校验注解，Controller 缺少 `@Validated`，导致空值穿透到 DB 层触发 `DataIntegrityViolationException`，前端只能看到 "数据操作冲突，可能存在关联数据约束"。建议参照 A 类修复方案添加 Bean Validation。 |
+| BUG-B2 | DTO 缺少 CHAR(1) 长度校验 | 一般 | `status` 字段在 DB 是 CHAR(1)，但 DTO 无 `@Size(max=1)` 注解，超长值会穿透到 DB 层。建议参照 A 类修复。 |
+
+### 本轮结论
+
+**base-equipment 模块: 14/14 通过 ✅**
+
+### BUG-B1/BUG-B2 修复详情
+
+**修复时间**: 2026-07-10  
+**参考模式**: A 类已修复 DTO（BaseItemDTO + BaseItemController）
+
+**修改文件**：
+
+| 文件 | 修改内容 |
+|------|----------|
+| `bike-assembly-pojo/.../dto/BaseEquipmentDTO.java` | 新增 `@NotBlank(groups=OnCreate.class)` on equipmentCode/equipmentName, `@Size(max=1)` on status |
+| `bike-assembly-server/.../controller/admin/BaseEquipmentController.java` | POST: `@Validated({Default.class, OnCreate.class})`, PUT: `@Validated` |
+| `docs/openapi.yaml` | BaseEquipmentDTO: required: [equipmentCode, equipmentName], status: maxLength: 1 |
+
+**修复前 vs 修复后**：
+
+| 场景 | 修复前 | 修复后 |
+|------|--------|--------|
+| POST 空 body `{}` | `"数据操作冲突，可能存在关联数据约束"` | `"equipmentName：设备名称不能为空；equipmentCode：设备编码不能为空"` |
+| POST status 超长 | `"数据操作冲突，可能存在关联数据约束"` | `"status：设备状态长度不能超过1"` |
+
+> 说明：`unitId` 在 DB 中为 `BIGINT NULL`，FK 允许为空，故不添加 `@NotNull`。`status` 仅在 `@Size(max=1)` 校验（POST 和 PUT 均生效），无 `@NotBlank`（DB 有 DEFAULT '0'）。
+
+### 修复后复测结果
+
+| 测试类别 | 结果 |
+|----------|------|
+| base-equipment POST → PUT → GET → DELETE → GET | ✅ **6/6** |
+| base-equipment 异常用例 (空body/超长/重复/不存在/无token) | ✅ **6/6** |
+| Phase 1 只读回归 (22886) | ✅ **28/28** (56 断言, 0 失败) |
+| Phase 2 鉴权与参数校验回归 (22893) | ✅ **87/87** (345 断言, 0 失败) |
+| 测试数据残留 (apifox_p3b_) | **0 条** ✅ |
+
+**下一轮**: base-bom 模块（需要 itemId → base_item）。

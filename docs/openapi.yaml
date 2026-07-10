@@ -393,6 +393,9 @@ components:
     BaseEquipmentDTO:
       type: object
       description: 设备 - 新增/编辑请求
+      required:
+        - equipmentCode
+        - equipmentName
       properties:
         equipmentId:
           type: integer
@@ -413,6 +416,7 @@ components:
         status:
           type: string
           description: 设备状态
+          maxLength: 1
     BaseEquipmentVO:
       type: object
       description: 设备响应
