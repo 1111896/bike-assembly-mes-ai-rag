@@ -1,5 +1,8 @@
 package com.bikeassembly.dto;
 
+import com.bikeassembly.validation.OnCreate;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 import java.time.LocalDateTime;
 
@@ -13,6 +16,7 @@ public class SafTrainingDTO implements Serializable {
     /** 培训ID */
     private Long trainingId;
     /** 培训主题 */
+    @NotBlank(message = "培训主题不能为空", groups = OnCreate.class)
     private String trainingTitle;
     /** 培训类型 */
     private String trainingType;
@@ -24,6 +28,7 @@ public class SafTrainingDTO implements Serializable {
     private LocalDateTime endTime;
     /** 参训人员JSON */
     private String usersJson;
-    /** 状态 */
+    /** 状态(CHAR(1)) */
+    @Size(max = 1, message = "状态长度不能超过1")
     private String status;
 }

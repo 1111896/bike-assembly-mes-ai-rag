@@ -4,7 +4,11 @@ import com.bikeassembly.dto.WmsLocationDTO;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.WmsLocationService;
 import com.bikeassembly.vo.WmsLocationVO;
+
+import com.bikeassembly.validation.OnCreate;
+import jakarta.validation.groups.Default;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -38,13 +42,13 @@ public class WmsLocationController {
     }
 
     @PostMapping
-    public Result<WmsLocationVO> save(@RequestBody WmsLocationDTO dto) {
+    public Result<WmsLocationVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody WmsLocationDTO dto) {
         WmsLocationVO vo = wmsLocationService.saveWmsLocation(dto);
         return Result.success(vo);
     }
 
     @PutMapping("/{id}")
-    public Result<WmsLocationVO> update(@PathVariable Long id, @RequestBody WmsLocationDTO dto) {
+    public Result<WmsLocationVO> update(@PathVariable Long id, @Validated @RequestBody WmsLocationDTO dto) {
         WmsLocationVO vo = wmsLocationService.updateWmsLocation(id, dto);
         return Result.success(vo);
     }

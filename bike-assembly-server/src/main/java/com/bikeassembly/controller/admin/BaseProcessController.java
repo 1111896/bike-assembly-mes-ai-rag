@@ -4,7 +4,11 @@ import com.bikeassembly.dto.BaseProcessDTO;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.BaseProcessService;
 import com.bikeassembly.vo.BaseProcessVO;
+
+import com.bikeassembly.validation.OnCreate;
+import jakarta.validation.groups.Default;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -38,13 +42,13 @@ public class BaseProcessController {
     }
 
     @PostMapping
-    public Result<BaseProcessVO> save(@RequestBody BaseProcessDTO dto) {
+    public Result<BaseProcessVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody BaseProcessDTO dto) {
         BaseProcessVO vo = baseProcessService.saveProcess(dto);
         return Result.success(vo);
     }
 
     @PutMapping("/{id}")
-    public Result<BaseProcessVO> update(@PathVariable Long id, @RequestBody BaseProcessDTO dto) {
+    public Result<BaseProcessVO> update(@PathVariable Long id, @Validated @RequestBody BaseProcessDTO dto) {
         BaseProcessVO vo = baseProcessService.updateProcess(id, dto);
         return Result.success(vo);
     }

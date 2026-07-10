@@ -39,3 +39,16 @@ build/
 
 ### VS Code ###
 .vscode/
+
+## claude
+.claude
+
+## apifox
+.apifox
+apifox-reports
+skills-lock.json
+
+### npm (only used for YAML parsing utilities; not a Node.js project) ###
+package.json
+package-lock.json
+

@@ -38,10 +38,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public Result<Void> handleMethodArgumentNotValid(MethodArgumentNotValidException ex) {
         String msg = ex.getBindingResult().getFieldErrors().stream()
-                .map(FieldError::getDefaultMessage)
+                .map(fe -> fe.getField() + "：" + fe.getDefaultMessage())
                 .collect(Collectors.joining("；"));
         log.warn("参数校验失败：{}", msg);
-        return Result.error(400, msg);
+        return Result.error(msg);
     }
 
     @ExceptionHandler(org.springframework.validation.BindException.class)
@@ -50,7 +50,7 @@ public class GlobalExceptionHandler {
                 .map(fe -> fe.getField() + "：" + fe.getDefaultMessage())
                 .collect(Collectors.joining("；"));
         log.warn("参数绑定失败：{}", msg);
-        return Result.error(400, msg);
+        return Result.error(msg);
     }
 
     @ExceptionHandler(jakarta.validation.ConstraintViolationException.class)
@@ -59,19 +59,19 @@ public class GlobalExceptionHandler {
                 .map(v -> v.getPropertyPath() + "：" + v.getMessage())
                 .collect(Collectors.joining("；"));
         log.warn("约束校验失败：{}", msg);
-        return Result.error(400, msg);
+        return Result.error(msg);
     }
 
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public Result<Void> handleMissingParam(MissingServletRequestParameterException ex) {
         log.warn("缺少必要参数：{}", ex.getParameterName());
-        return Result.error(400, "缺少必要参数：" + ex.getParameterName());
+        return Result.error("缺少必要参数：" + ex.getParameterName());
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public Result<Void> handleHttpMessageNotReadable(HttpMessageNotReadableException ex) {
         log.warn("请求体格式错误：{}", ex.getMessage());
-        return Result.error(400, "请求体格式错误，请检查 JSON 格式");
+        return Result.error("请求体格式错误，请检查 JSON 格式");
     }
 
     // ==================== 安全异常 ====================

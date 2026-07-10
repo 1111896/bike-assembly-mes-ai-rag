@@ -4,7 +4,11 @@ import com.bikeassembly.dto.BaseWorkUnitDTO;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.BaseWorkUnitService;
 import com.bikeassembly.vo.BaseWorkUnitVO;
+
+import com.bikeassembly.validation.OnCreate;
+import jakarta.validation.groups.Default;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -38,13 +42,13 @@ public class BaseWorkUnitController {
     }
 
     @PostMapping
-    public Result<BaseWorkUnitVO> save(@RequestBody BaseWorkUnitDTO dto) {
+    public Result<BaseWorkUnitVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody BaseWorkUnitDTO dto) {
         BaseWorkUnitVO vo = baseWorkUnitService.saveWorkUnit(dto);
         return Result.success(vo);
     }
 
     @PutMapping("/{id}")
-    public Result<BaseWorkUnitVO> update(@PathVariable Long id, @RequestBody BaseWorkUnitDTO dto) {
+    public Result<BaseWorkUnitVO> update(@PathVariable Long id, @Validated @RequestBody BaseWorkUnitDTO dto) {
         BaseWorkUnitVO vo = baseWorkUnitService.updateWorkUnit(id, dto);
         return Result.success(vo);
     }

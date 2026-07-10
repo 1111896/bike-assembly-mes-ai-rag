@@ -4,7 +4,11 @@ import com.bikeassembly.dto.SafTrainingDTO;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.SafTrainingService;
 import com.bikeassembly.vo.SafTrainingVO;
+
+import com.bikeassembly.validation.OnCreate;
+import jakarta.validation.groups.Default;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -38,13 +42,13 @@ public class SafTrainingController {
     }
 
     @PostMapping
-    public Result<SafTrainingVO> save(@RequestBody SafTrainingDTO dto) {
+    public Result<SafTrainingVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody SafTrainingDTO dto) {
         SafTrainingVO vo = safTrainingService.saveSafTraining(dto);
         return Result.success(vo);
     }
 
     @PutMapping("/{id}")
-    public Result<SafTrainingVO> update(@PathVariable Long id, @RequestBody SafTrainingDTO dto) {
+    public Result<SafTrainingVO> update(@PathVariable Long id, @Validated @RequestBody SafTrainingDTO dto) {
         SafTrainingVO vo = safTrainingService.updateSafTraining(id, dto);
         return Result.success(vo);
     }

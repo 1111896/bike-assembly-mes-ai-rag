@@ -4,7 +4,11 @@ import com.bikeassembly.dto.SysConfigDTO;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.SysConfigService;
 import com.bikeassembly.vo.SysConfigVO;
+
+import com.bikeassembly.validation.OnCreate;
+import jakarta.validation.groups.Default;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -40,13 +44,13 @@ public class SysConfigController {
     }
 
     @PostMapping
-    public Result<SysConfigVO> save(@RequestBody SysConfigDTO dto) {
+    public Result<SysConfigVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody SysConfigDTO dto) {
         SysConfigVO vo = sysConfigService.saveConfig(dto);
         return Result.success(vo);
     }
 
     @PutMapping("/{id}")
-    public Result<SysConfigVO> update(@PathVariable Long id, @RequestBody SysConfigDTO dto) {
+    public Result<SysConfigVO> update(@PathVariable Long id, @Validated @RequestBody SysConfigDTO dto) {
         SysConfigVO vo = sysConfigService.updateConfig(id, dto);
         return Result.success(vo);
     }

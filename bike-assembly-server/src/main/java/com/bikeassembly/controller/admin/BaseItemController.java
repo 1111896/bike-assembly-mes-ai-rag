@@ -3,10 +3,13 @@ package com.bikeassembly.controller.admin;
 import com.bikeassembly.dto.BaseItemDTO;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.BaseItemService;
+import com.bikeassembly.validation.OnCreate;
 import com.bikeassembly.vo.BaseItemVO;
+import jakarta.validation.groups.Default;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -46,13 +49,13 @@ public class BaseItemController {
     }
 
     @PostMapping
-    public Result<BaseItemVO> save(@RequestBody BaseItemDTO dto) {
+    public Result<BaseItemVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody BaseItemDTO dto) {
         BaseItemVO vo = baseItemService.saveItem(dto);
         return Result.success(vo);
     }
 
     @PutMapping("/{id}")
-    public Result<BaseItemVO> update(@PathVariable Long id, @RequestBody BaseItemDTO dto) {
+    public Result<BaseItemVO> update(@PathVariable Long id, @Validated @RequestBody BaseItemDTO dto) {
         BaseItemVO vo = baseItemService.updateItem(id, dto);
         return Result.success(vo);
     }
