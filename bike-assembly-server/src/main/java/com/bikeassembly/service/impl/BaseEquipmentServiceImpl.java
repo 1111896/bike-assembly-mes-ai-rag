@@ -7,6 +7,7 @@ import com.bikeassembly.dto.BaseEquipmentDTO;
 import com.bikeassembly.entity.BaseEquipment;
 import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.BaseEquipmentMapper;
+import com.bikeassembly.mapper.BaseWorkUnitMapper;
 import com.bikeassembly.service.BaseEquipmentService;
 import com.bikeassembly.vo.BaseEquipmentVO;
 import lombok.extern.slf4j.Slf4j;
@@ -23,9 +24,15 @@ public class BaseEquipmentServiceImpl extends ServiceImpl<BaseEquipmentMapper, B
     @Autowired
     private BaseEquipmentMapper baseEquipmentMapper;
 
+    @Autowired
+    private BaseWorkUnitMapper baseWorkUnitMapper;
+
     @Override
     public BaseEquipmentVO saveEquipment(BaseEquipmentDTO dto) {
         checkEquipmentCodeUnique(dto.getEquipmentCode(), null);
+        if (dto.getUnitId() != null) {
+            checkWorkUnitExists(dto.getUnitId());
+        }
 
         BaseEquipment entity = toEntity(dto);
         baseEquipmentMapper.insert(entity);
@@ -42,6 +49,9 @@ public class BaseEquipmentServiceImpl extends ServiceImpl<BaseEquipmentMapper, B
         }
 
         checkEquipmentCodeUnique(dto.getEquipmentCode(), id);
+        if (dto.getUnitId() != null) {
+            checkWorkUnitExists(dto.getUnitId());
+        }
 
         BaseEquipment entity = toEntity(dto);
         entity.setEquipmentId(id);
@@ -94,6 +104,12 @@ public class BaseEquipmentServiceImpl extends ServiceImpl<BaseEquipmentMapper, B
         }
         if (baseEquipmentMapper.selectCount(wrapper) > 0) {
             throw new BaseException("设备编码已存在：" + equipmentCode);
+        }
+    }
+
+    private void checkWorkUnitExists(Long unitId) {
+        if (baseWorkUnitMapper.selectById(unitId) == null) {
+            throw new BaseException("工作单元不存在");
         }
     }
 

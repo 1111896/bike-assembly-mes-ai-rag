@@ -3,9 +3,12 @@ package com.bikeassembly.controller.admin;
 import com.bikeassembly.dto.EqmRepairOrderDTO;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.EqmRepairOrderService;
+import com.bikeassembly.validation.OnCreate;
 import com.bikeassembly.vo.EqmRepairOrderVO;
+import jakarta.validation.groups.Default;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -38,13 +41,13 @@ public class EqmRepairOrderController {
     }
 
     @PostMapping
-    public Result<EqmRepairOrderVO> save(@RequestBody EqmRepairOrderDTO dto) {
+    public Result<EqmRepairOrderVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody EqmRepairOrderDTO dto) {
         EqmRepairOrderVO vo = eqmRepairOrderService.saveEqmRepairOrder(dto);
         return Result.success(vo);
     }
 
     @PutMapping("/{id}")
-    public Result<EqmRepairOrderVO> update(@PathVariable Long id, @RequestBody EqmRepairOrderDTO dto) {
+    public Result<EqmRepairOrderVO> update(@PathVariable Long id, @Validated @RequestBody EqmRepairOrderDTO dto) {
         EqmRepairOrderVO vo = eqmRepairOrderService.updateEqmRepairOrder(id, dto);
         return Result.success(vo);
     }

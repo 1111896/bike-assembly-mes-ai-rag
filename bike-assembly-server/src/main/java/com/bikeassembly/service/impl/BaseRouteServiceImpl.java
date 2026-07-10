@@ -1,10 +1,13 @@
 package com.bikeassembly.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.BaseRouteDTO;
+import com.bikeassembly.entity.BaseItem;
 import com.bikeassembly.entity.BaseRoute;
 import com.bikeassembly.exception.BaseException;
+import com.bikeassembly.mapper.BaseItemMapper;
 import com.bikeassembly.mapper.BaseRouteMapper;
 import com.bikeassembly.service.BaseRouteService;
 import com.bikeassembly.vo.BaseRouteVO;
@@ -22,8 +25,14 @@ public class BaseRouteServiceImpl extends ServiceImpl<BaseRouteMapper, BaseRoute
     @Autowired
     private BaseRouteMapper baseRouteMapper;
 
+    @Autowired
+    private BaseItemMapper baseItemMapper;
+
     @Override
     public BaseRouteVO saveRoute(BaseRouteDTO dto) {
+        checkItemExists(dto.getItemId());
+        checkRouteCodeUnique(dto.getRouteCode(), null);
+
         BaseRoute entity = toEntity(dto);
         baseRouteMapper.insert(entity);
         log.info("新增工艺路线成功：routeId={}, routeCode={}", entity.getRouteId(), entity.getRouteCode());
@@ -36,6 +45,13 @@ public class BaseRouteServiceImpl extends ServiceImpl<BaseRouteMapper, BaseRoute
         BaseRoute existing = baseRouteMapper.selectById(id);
         if (existing == null) {
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+
+        if (dto.getItemId() != null) {
+            checkItemExists(dto.getItemId());
+        }
+        if (dto.getRouteCode() != null) {
+            checkRouteCodeUnique(dto.getRouteCode(), id);
         }
 
         BaseRoute entity = toEntity(dto);
@@ -76,6 +92,23 @@ public class BaseRouteServiceImpl extends ServiceImpl<BaseRouteMapper, BaseRoute
 
         baseRouteMapper.deleteById(id);
         log.info("删除工艺路线成功：routeId={}", id);
+    }
+
+    private void checkItemExists(Long itemId) {
+        if (baseItemMapper.selectById(itemId) == null) {
+            throw new BaseException("物料不存在");
+        }
+    }
+
+    private void checkRouteCodeUnique(String routeCode, Long excludeId) {
+        LambdaQueryWrapper<BaseRoute> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(BaseRoute::getRouteCode, routeCode);
+        if (excludeId != null) {
+            wrapper.ne(BaseRoute::getRouteId, excludeId);
+        }
+        if (baseRouteMapper.selectCount(wrapper) > 0) {
+            throw new BaseException("工艺路线编码已存在：" + routeCode);
+        }
     }
 
     private BaseRoute toEntity(BaseRouteDTO dto) {

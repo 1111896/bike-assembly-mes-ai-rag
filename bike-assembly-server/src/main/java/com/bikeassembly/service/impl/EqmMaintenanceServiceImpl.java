@@ -5,6 +5,7 @@ import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.EqmMaintenanceDTO;
 import com.bikeassembly.entity.EqmMaintenance;
 import com.bikeassembly.exception.BaseException;
+import com.bikeassembly.mapper.BaseEquipmentMapper;
 import com.bikeassembly.mapper.EqmMaintenanceMapper;
 import com.bikeassembly.service.EqmMaintenanceService;
 import com.bikeassembly.vo.EqmMaintenanceVO;
@@ -22,8 +23,13 @@ public class EqmMaintenanceServiceImpl extends ServiceImpl<EqmMaintenanceMapper,
     @Autowired
     private EqmMaintenanceMapper eqmMaintenanceMapper;
 
+    @Autowired
+    private BaseEquipmentMapper baseEquipmentMapper;
+
     @Override
     public EqmMaintenanceVO saveEqmMaintenance(EqmMaintenanceDTO dto) {
+        checkEquipmentExists(dto.getEquipmentId());
+
         EqmMaintenance entity = toEntity(dto);
         eqmMaintenanceMapper.insert(entity);
         log.info("新增设备维护成功：maintenanceId={}", entity.getMaintenanceId());
@@ -36,6 +42,10 @@ public class EqmMaintenanceServiceImpl extends ServiceImpl<EqmMaintenanceMapper,
         EqmMaintenance existing = eqmMaintenanceMapper.selectById(id);
         if (existing == null) {
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+
+        if (dto.getEquipmentId() != null) {
+            checkEquipmentExists(dto.getEquipmentId());
         }
 
         EqmMaintenance entity = toEntity(dto);
@@ -70,6 +80,12 @@ public class EqmMaintenanceServiceImpl extends ServiceImpl<EqmMaintenanceMapper,
         }
         eqmMaintenanceMapper.deleteById(id);
         log.info("删除设备维护成功：maintenanceId={}", id);
+    }
+
+    private void checkEquipmentExists(Long equipmentId) {
+        if (baseEquipmentMapper.selectById(equipmentId) == null) {
+            throw new BaseException("设备不存在");
+        }
     }
 
     private EqmMaintenance toEntity(EqmMaintenanceDTO dto) {

@@ -3,9 +3,12 @@ package com.bikeassembly.controller.admin;
 import com.bikeassembly.dto.EqmMaintenanceDTO;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.EqmMaintenanceService;
+import com.bikeassembly.validation.OnCreate;
 import com.bikeassembly.vo.EqmMaintenanceVO;
+import jakarta.validation.groups.Default;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -38,13 +41,13 @@ public class EqmMaintenanceController {
     }
 
     @PostMapping
-    public Result<EqmMaintenanceVO> save(@RequestBody EqmMaintenanceDTO dto) {
+    public Result<EqmMaintenanceVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody EqmMaintenanceDTO dto) {
         EqmMaintenanceVO vo = eqmMaintenanceService.saveEqmMaintenance(dto);
         return Result.success(vo);
     }
 
     @PutMapping("/{id}")
-    public Result<EqmMaintenanceVO> update(@PathVariable Long id, @RequestBody EqmMaintenanceDTO dto) {
+    public Result<EqmMaintenanceVO> update(@PathVariable Long id, @Validated @RequestBody EqmMaintenanceDTO dto) {
         EqmMaintenanceVO vo = eqmMaintenanceService.updateEqmMaintenance(id, dto);
         return Result.success(vo);
     }

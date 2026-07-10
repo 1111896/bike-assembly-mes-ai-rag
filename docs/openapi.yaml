@@ -441,6 +441,10 @@ components:
     BaseBomDTO:
       type: object
       description: BOM - 新增/编辑请求
+      required:
+        - itemId
+        - bomCode
+        - detailsJson
       properties:
         bomId:
           type: integer
@@ -448,18 +452,20 @@ components:
         itemId:
           type: integer
           format: int64
-          description: 成品物料ID
+          description: 成品物料ID（FK → base_item.item_id）
         bomCode:
           type: string
-          description: BOM编码
+          description: BOM编码（唯一）
         version:
           type: string
-          description: 版本
+          description: 版本（DB 默认 V1.0，可选）
         detailsJson:
           type: string
           description: 子件明细JSON
         status:
           type: string
+          maxLength: 1
+          description: 状态(CHAR(1))
     BaseBomVO:
       type: object
       description: BOM 响应
@@ -527,6 +533,10 @@ components:
     BaseRouteDTO:
       type: object
       description: 工艺路线 - 新增/编辑请求
+      required:
+        - itemId
+        - routeCode
+        - stepsJson
       properties:
         routeId:
           type: integer
@@ -534,18 +544,20 @@ components:
         itemId:
           type: integer
           format: int64
-          description: 产品物料ID
+          description: 产品物料ID（FK → base_item.item_id）
         routeCode:
           type: string
-          description: 路线编码
+          description: 路线编码（唯一）
         version:
           type: string
-          description: 版本
+          description: 版本（DB 默认 V1.0，可选）
         stepsJson:
           type: string
           description: 工序步骤JSON
         status:
           type: string
+          maxLength: 1
+          description: 状态(CHAR(1))
     BaseRouteVO:
       type: object
       description: 工艺路线响应
@@ -1121,6 +1133,9 @@ components:
     EqmMaintenanceDTO:
       type: object
       description: 设备保养 - 新增/编辑请求
+      required:
+        - equipmentId
+        - maintenanceType
       properties:
         maintenanceId:
           type: integer
@@ -1128,10 +1143,11 @@ components:
         equipmentId:
           type: integer
           format: int64
-          description: 设备ID
+          description: 设备ID（FK → base_equipment.equipment_id）
         maintenanceType:
           type: string
-          description: 维护类型
+          maxLength: 1
+          description: 维护类型(CHAR(1))
         planTime:
           type: string
           format: date-time
@@ -1145,6 +1161,8 @@ components:
           description: 责任人
         status:
           type: string
+          maxLength: 1
+          description: 状态(CHAR(1))
         remark:
           type: string
           description: 备注
@@ -1175,6 +1193,9 @@ components:
     EqmRepairOrderDTO:
       type: object
       description: 设备维修工单 - 新增/编辑请求
+      required:
+        - equipmentId
+        - faultDesc
       properties:
         repairId:
           type: integer
@@ -1182,7 +1203,7 @@ components:
         equipmentId:
           type: integer
           format: int64
-          description: 设备ID
+          description: 设备ID（FK → base_equipment.equipment_id）
         faultDesc:
           type: string
           description: 故障描述
@@ -1192,7 +1213,7 @@ components:
         reportTime:
           type: string
           format: date-time
-          description: 报修时间
+          description: 报修时间（DB 默认 CURRENT_TIMESTAMP，可选）
         repairUser:
           type: string
           description: 维修人
@@ -1202,6 +1223,8 @@ components:
           description: 完成时间
         status:
           type: string
+          maxLength: 1
+          description: 状态(CHAR(1))
         resultDesc:
           type: string
           description: 维修结果

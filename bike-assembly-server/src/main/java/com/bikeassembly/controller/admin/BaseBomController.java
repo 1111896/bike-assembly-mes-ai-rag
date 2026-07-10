@@ -3,9 +3,12 @@ package com.bikeassembly.controller.admin;
 import com.bikeassembly.dto.BaseBomDTO;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.BaseBomService;
+import com.bikeassembly.validation.OnCreate;
 import com.bikeassembly.vo.BaseBomVO;
+import jakarta.validation.groups.Default;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -38,13 +41,13 @@ public class BaseBomController {
     }
 
     @PostMapping
-    public Result<BaseBomVO> save(@RequestBody BaseBomDTO dto) {
+    public Result<BaseBomVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody BaseBomDTO dto) {
         BaseBomVO vo = baseBomService.saveBom(dto);
         return Result.success(vo);
     }
 
     @PutMapping("/{id}")
-    public Result<BaseBomVO> update(@PathVariable Long id, @RequestBody BaseBomDTO dto) {
+    public Result<BaseBomVO> update(@PathVariable Long id, @Validated @RequestBody BaseBomDTO dto) {
         BaseBomVO vo = baseBomService.updateBom(id, dto);
         return Result.success(vo);
     }
