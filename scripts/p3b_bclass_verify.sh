@@ -4,7 +4,7 @@
 # Date: 2026-07-10
 
 BASE="http://localhost:8080"
-TOKEN="eyJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOjEsImlhdCI6MTc4MzY2NTc4MywiZXhwIjoxNzgzNjcyOTgzfQ.OO5oXfr6KTVSWBTfNJdywQIdCpn5ci0bY5u_C6U0TCY"
+TOKEN="${ADMIN_TOKEN:-}"
 PASS=0
 FAIL=0
 RESULTS=""

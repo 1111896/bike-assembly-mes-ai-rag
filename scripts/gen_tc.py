@@ -45,7 +45,7 @@ EN = {
     "eqm-maintenance-list": "查询设备保养列表", "saf-safety-event-list": "查询安全事件列表",
 }
 
-TOKEN = "eyJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOjEsImlhdCI6MTc4MzU4NjA0OSwiZXhwIjoxNzgzNTkzMjQ5fQ.APK9Y8lfZ6lKZraebFNCG-oEENjbXeiMOpR5BR8IIqY"
+TOKEN = os.environ.get("ADMIN_TOKEN", "")
 
 def hdr(val):
     return [{"name": "token", "value": val, "type": "string"}] if val else []
