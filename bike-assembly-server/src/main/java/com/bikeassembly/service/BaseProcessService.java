@@ -3,9 +3,8 @@ package com.bikeassembly.service;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.bikeassembly.dto.BaseProcessDTO;
 import com.bikeassembly.entity.BaseProcess;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.vo.BaseProcessVO;
-
-import java.util.List;
 
 public interface BaseProcessService extends IService<BaseProcess> {
 
@@ -15,7 +14,7 @@ public interface BaseProcessService extends IService<BaseProcess> {
 
     BaseProcessVO getProcessById(Long id);
 
-    List<BaseProcessVO> listProcesses();
+    PageResult<BaseProcessVO> listProcesses(Long page, Long size);
 
     void deleteProcess(Long id);
 }

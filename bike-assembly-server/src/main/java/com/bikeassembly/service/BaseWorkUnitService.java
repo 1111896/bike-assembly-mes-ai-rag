@@ -3,9 +3,8 @@ package com.bikeassembly.service;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.bikeassembly.dto.BaseWorkUnitDTO;
 import com.bikeassembly.entity.BaseWorkUnit;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.vo.BaseWorkUnitVO;
-
-import java.util.List;
 
 public interface BaseWorkUnitService extends IService<BaseWorkUnit> {
 
@@ -15,7 +14,7 @@ public interface BaseWorkUnitService extends IService<BaseWorkUnit> {
 
     BaseWorkUnitVO getWorkUnitById(Long id);
 
-    List<BaseWorkUnitVO> listWorkUnits();
+    PageResult<BaseWorkUnitVO> listWorkUnits(Long page, Long size);
 
     void deleteWorkUnit(Long id);
 }

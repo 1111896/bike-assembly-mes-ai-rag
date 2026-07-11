@@ -1,6 +1,7 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.BaseWorkUnitDTO;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.BaseWorkUnitService;
 import com.bikeassembly.vo.BaseWorkUnitVO;
@@ -17,9 +18,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/admin/base-work-unit")
@@ -30,9 +30,11 @@ public class BaseWorkUnitController {
     private BaseWorkUnitService baseWorkUnitService;
 
     @GetMapping("/list")
-    public Result<List<BaseWorkUnitVO>> list() {
-        List<BaseWorkUnitVO> voList = baseWorkUnitService.listWorkUnits();
-        return Result.success(voList);
+    public Result<PageResult<BaseWorkUnitVO>> list(
+            @RequestParam(defaultValue = "1") Long page,
+            @RequestParam(defaultValue = "15") Long size) {
+        PageResult<BaseWorkUnitVO> pageResult = baseWorkUnitService.listWorkUnits(page, size);
+        return Result.success(pageResult);
     }
 
     @GetMapping("/{id}")

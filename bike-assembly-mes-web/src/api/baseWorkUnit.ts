@@ -1,10 +1,10 @@
 import request from './request'
-import type { BaseWorkUnit } from '@/types/api'
+import type { BaseWorkUnit, PageResult } from '@/types/api'
 
 const BASE = '/admin/base-work-unit'
 
 export function getBaseWorkUnitList(params?: Record<string, unknown>) {
-  return request.get(`${BASE}/list`, { params })
+  return request.get<PageResult<BaseWorkUnit>>(`${BASE}/list`, { params })
 }
 
 export function getBaseWorkUnitById(id: number) {

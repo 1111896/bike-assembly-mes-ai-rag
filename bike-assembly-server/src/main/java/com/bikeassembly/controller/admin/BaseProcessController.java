@@ -1,6 +1,7 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.BaseProcessDTO;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.BaseProcessService;
 import com.bikeassembly.vo.BaseProcessVO;
@@ -17,9 +18,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/admin/base-process")
@@ -30,9 +30,11 @@ public class BaseProcessController {
     private BaseProcessService baseProcessService;
 
     @GetMapping("/list")
-    public Result<List<BaseProcessVO>> list() {
-        List<BaseProcessVO> voList = baseProcessService.listProcesses();
-        return Result.success(voList);
+    public Result<PageResult<BaseProcessVO>> list(
+            @RequestParam(defaultValue = "1") Long page,
+            @RequestParam(defaultValue = "15") Long size) {
+        PageResult<BaseProcessVO> pageResult = baseProcessService.listProcesses(page, size);
+        return Result.success(pageResult);
     }
 
     @GetMapping("/{id}")

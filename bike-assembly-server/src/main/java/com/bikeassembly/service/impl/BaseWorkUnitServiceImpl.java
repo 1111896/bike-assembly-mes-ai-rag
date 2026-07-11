@@ -1,12 +1,15 @@
 package com.bikeassembly.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.BaseWorkUnitDTO;
 import com.bikeassembly.entity.BaseWorkUnit;
 import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.BaseWorkUnitMapper;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.BaseWorkUnitService;
 import com.bikeassembly.vo.BaseWorkUnitVO;
 import lombok.extern.slf4j.Slf4j;
@@ -15,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @Slf4j
@@ -62,9 +66,13 @@ public class BaseWorkUnitServiceImpl extends ServiceImpl<BaseWorkUnitMapper, Bas
     }
 
     @Override
-    public List<BaseWorkUnitVO> listWorkUnits() {
-        List<BaseWorkUnit> entities = baseWorkUnitMapper.selectList(null);
-        return entities.stream().map(this::toVO).toList();
+    public PageResult<BaseWorkUnitVO> listWorkUnits(Long page, Long size) {
+        Page<BaseWorkUnit> pageParam = new Page<>(page, size);
+        IPage<BaseWorkUnit> pageResult = baseWorkUnitMapper.selectPage(pageParam, null);
+        List<BaseWorkUnitVO> records = pageResult.getRecords().stream()
+                .map(this::toVO)
+                .collect(Collectors.toList());
+        return PageResult.of(records, pageResult.getTotal(), pageResult.getCurrent(), pageResult.getSize());
     }
 
     @Override

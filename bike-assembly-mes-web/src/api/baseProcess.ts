@@ -1,10 +1,10 @@
 import request from './request'
-import type { BaseProcess } from '@/types/api'
+import type { BaseProcess, PageResult } from '@/types/api'
 
 const BASE = '/admin/base-process'
 
 export function getBaseProcessList(params?: Record<string, unknown>) {
-  return request.get(`${BASE}/list`, { params })
+  return request.get<PageResult<BaseProcess>>(`${BASE}/list`, { params })
 }
 
 export function getBaseProcessById(id: number) {

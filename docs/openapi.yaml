@@ -2721,7 +2721,22 @@ paths:
     get:
       tags:
         - base-bom
-      summary: 查询 BOM 列表
+      summary: 查询 BOM 列表（V2.3 分页）
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 当前页码
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 15
+          description: 每页条数
       responses:
         '200':
           description: 成功
@@ -2733,9 +2748,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/BaseBomVO'
+                        $ref: '#/components/schemas/PageResult'
   /admin/base-bom/{id}:
     get:
       tags:
@@ -2834,7 +2847,22 @@ paths:
     get:
       tags:
         - base-process
-      summary: 查询工序列表
+      summary: 查询工序列表（V2.3 分页）
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 当前页码
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 15
+          description: 每页条数
       responses:
         '200':
           description: 成功
@@ -2846,9 +2874,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/BaseProcessVO'
+                        $ref: '#/components/schemas/PageResult'
   /admin/base-process/{id}:
     get:
       tags:
@@ -2947,7 +2973,22 @@ paths:
     get:
       tags:
         - base-route
-      summary: 查询工艺路线列表
+      summary: 查询工艺路线列表（V2.3 分页）
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 当前页码
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 15
+          description: 每页条数
       responses:
         '200':
           description: 成功
@@ -2959,9 +3000,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/BaseRouteVO'
+                        $ref: '#/components/schemas/PageResult'
   /admin/base-route/{id}:
     get:
       tags:
@@ -3060,7 +3099,22 @@ paths:
     get:
       tags:
         - base-work-unit
-      summary: 查询工作单元列表
+      summary: 查询工作单元列表（V2.3 分页）
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 当前页码
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 15
+          description: 每页条数
       responses:
         '200':
           description: 成功
@@ -3072,9 +3126,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/BaseWorkUnitVO'
+                        $ref: '#/components/schemas/PageResult'
   /admin/base-work-unit/{id}:
     get:
       tags:

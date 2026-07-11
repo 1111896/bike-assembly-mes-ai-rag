@@ -1,10 +1,10 @@
 import request from './request'
-import type { BaseRoute } from '@/types/api'
+import type { BaseRoute, PageResult } from '@/types/api'
 
 const BASE = '/admin/base-route'
 
 export function getBaseRouteList(params?: Record<string, unknown>) {
-  return request.get(`${BASE}/list`, { params })
+  return request.get<PageResult<BaseRoute>>(`${BASE}/list`, { params })
 }
 
 export function getBaseRouteById(id: number) {

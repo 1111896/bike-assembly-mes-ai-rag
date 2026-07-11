@@ -1,10 +1,10 @@
 import request from './request'
-import type { BaseBom } from '@/types/api'
+import type { BaseBom, PageResult } from '@/types/api'
 
 const BASE = '/admin/base-bom'
 
 export function getBaseBomList(params?: Record<string, unknown>) {
-  return request.get(`${BASE}/list`, { params })
+  return request.get<PageResult<BaseBom>>(`${BASE}/list`, { params })
 }
 
 export function getBaseBomById(id: number) {

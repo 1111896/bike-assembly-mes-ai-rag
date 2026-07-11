@@ -3,9 +3,8 @@ package com.bikeassembly.service;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.bikeassembly.dto.BaseBomDTO;
 import com.bikeassembly.entity.BaseBom;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.vo.BaseBomVO;
-
-import java.util.List;
 
 public interface BaseBomService extends IService<BaseBom> {
 
@@ -15,7 +14,7 @@ public interface BaseBomService extends IService<BaseBom> {
 
     BaseBomVO getBomById(Long id);
 
-    List<BaseBomVO> listBoms();
+    PageResult<BaseBomVO> listBoms(Long page, Long size);
 
     void deleteBom(Long id);
 }
