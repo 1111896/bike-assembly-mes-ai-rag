@@ -1,10 +1,14 @@
 package com.bikeassembly.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import java.util.List;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.AndonAlertDTO;
 import com.bikeassembly.entity.AndonAlert;
 import com.bikeassembly.exception.BaseException;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.mapper.AndonAlertMapper;
 import com.bikeassembly.mapper.BaseEquipmentMapper;
 import com.bikeassembly.mapper.BaseWorkUnitMapper;
@@ -15,7 +19,8 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
+import java.util.stream.Collectors;
+
 
 @Service
 @Slf4j
@@ -85,9 +90,13 @@ public class AndonAlertServiceImpl extends ServiceImpl<AndonAlertMapper, AndonAl
     }
 
     @Override
-    public List<AndonAlertVO> listAndonAlerts() {
-        List<AndonAlert> entities = andonAlertMapper.selectList(null);
-        return entities.stream().map(this::toVO).toList();
+    public PageResult<AndonAlertVO> listAndonAlerts(Long page, Long size) {
+        Page<AndonAlert> pageParam = new Page<>(page, size);
+        IPage<AndonAlert> pageResult = andonAlertMapper.selectPage(pageParam, null);
+        List<AndonAlertVO> records = pageResult.getRecords().stream()
+                .map(this::toVO)
+                .collect(Collectors.toList());
+        return PageResult.of(records, pageResult.getTotal(), pageResult.getCurrent(), pageResult.getSize());
     }
 
     @Override

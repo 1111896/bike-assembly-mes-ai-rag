@@ -1,10 +1,10 @@
 import request from './request'
-import type { SafSafetyEvent } from '@/types/api'
+import type { SafSafetyEvent, PageResult } from '@/types/api'
 
 const BASE = '/admin/saf-safety-event'
 
 export function getSafSafetyEventList(params?: Record<string, unknown>) {
-  return request.get(`${BASE}/list`, { params })
+  return request.get<PageResult<SafSafetyEvent>>(`${BASE}/list`, { params })  // V2.3 分页
 }
 
 export function getSafSafetyEventById(id: number) {

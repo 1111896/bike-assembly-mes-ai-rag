@@ -4,8 +4,8 @@ import com.baomidou.mybatisplus.extension.service.IService;
 import com.bikeassembly.dto.SysConfigDTO;
 import com.bikeassembly.entity.SysConfig;
 import com.bikeassembly.vo.SysConfigVO;
+import com.bikeassembly.result.PageResult;
 
-import java.util.List;
 
 public interface SysConfigService extends IService<SysConfig> {
 
@@ -15,7 +15,7 @@ public interface SysConfigService extends IService<SysConfig> {
 
     SysConfigVO getConfigById(Long id);
 
-    List<SysConfigVO> listConfigs(String configKey, String configName);
+    PageResult<SysConfigVO> listConfigs(Long page, Long size, String configKey, String configName);
 
     void deleteConfig(Long id);
 }

@@ -1,6 +1,7 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.SysConfigDTO;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.SysConfigService;
 import com.bikeassembly.vo.SysConfigVO;
@@ -20,8 +21,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
-
 @RestController
 @RequestMapping("/admin/sys-config")
 @Slf4j
@@ -31,10 +30,12 @@ public class SysConfigController {
     private SysConfigService sysConfigService;
 
     @GetMapping("/list")
-    public Result<List<SysConfigVO>> list(@RequestParam(required = false) String configKey,
-                                           @RequestParam(required = false) String configName) {
-        List<SysConfigVO> voList = sysConfigService.listConfigs(configKey, configName);
-        return Result.success(voList);
+    public Result<PageResult<SysConfigVO>> list(@RequestParam(defaultValue = "1") Long page,
+                                                  @RequestParam(defaultValue = "15") Long size,
+                                                  @RequestParam(required = false) String configKey,
+                                                  @RequestParam(required = false) String configName) {
+        PageResult<SysConfigVO> pageResult = sysConfigService.listConfigs(page, size, configKey, configName);
+        return Result.success(pageResult);
     }
 
     @GetMapping("/{id}")

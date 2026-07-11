@@ -1,10 +1,10 @@
 import request from './request'
-import type { SafTraining } from '@/types/api'
+import type { SafTraining, PageResult } from '@/types/api'
 
 const BASE = '/admin/saf-training'
 
 export function getSafTrainingList(params?: Record<string, unknown>) {
-  return request.get(`${BASE}/list`, { params })
+  return request.get<PageResult<SafTraining>>(`${BASE}/list`, { params })  // V2.3 分页
 }
 
 export function getSafTrainingById(id: number) {

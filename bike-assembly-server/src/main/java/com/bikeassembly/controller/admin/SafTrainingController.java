@@ -1,6 +1,7 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.SafTrainingDTO;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.SafTrainingService;
 import com.bikeassembly.vo.SafTrainingVO;
@@ -17,9 +18,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/admin/saf-training")
@@ -30,9 +30,10 @@ public class SafTrainingController {
     private SafTrainingService safTrainingService;
 
     @GetMapping("/list")
-    public Result<List<SafTrainingVO>> list() {
-        List<SafTrainingVO> voList = safTrainingService.listSafTrainings();
-        return Result.success(voList);
+    public Result<PageResult<SafTrainingVO>> list(@RequestParam(defaultValue = "1") Long page,
+                                                    @RequestParam(defaultValue = "15") Long size) {
+        PageResult<SafTrainingVO> pageResult = safTrainingService.listSafTrainings(page, size);
+        return Result.success(pageResult);
     }
 
     @GetMapping("/{id}")

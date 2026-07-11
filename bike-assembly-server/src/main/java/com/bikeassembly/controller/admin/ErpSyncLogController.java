@@ -1,6 +1,7 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.ErpSyncLogDTO;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.ErpSyncLogService;
 import com.bikeassembly.validation.OnCreate;
@@ -16,9 +17,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/admin/erp-sync-log")
@@ -29,9 +29,10 @@ public class ErpSyncLogController {
     private ErpSyncLogService erpSyncLogService;
 
     @GetMapping("/list")
-    public Result<List<ErpSyncLogVO>> list() {
-        List<ErpSyncLogVO> voList = erpSyncLogService.listSyncLogs();
-        return Result.success(voList);
+    public Result<PageResult<ErpSyncLogVO>> list(@RequestParam(defaultValue = "1") Long page,
+                                                    @RequestParam(defaultValue = "15") Long size) {
+        PageResult<ErpSyncLogVO> pageResult = erpSyncLogService.listSyncLogs(page, size);
+        return Result.success(pageResult);
     }
 
     @GetMapping("/{id}")

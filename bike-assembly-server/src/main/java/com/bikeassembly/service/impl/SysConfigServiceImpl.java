@@ -1,11 +1,15 @@
 package com.bikeassembly.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import java.util.List;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.SysConfigDTO;
 import com.bikeassembly.entity.SysConfig;
 import com.bikeassembly.exception.BaseException;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.mapper.SysConfigMapper;
 import com.bikeassembly.service.SysConfigService;
 import com.bikeassembly.vo.SysConfigVO;
@@ -14,7 +18,8 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
+import java.util.stream.Collectors;
+
 
 @Service
 @Slf4j
@@ -62,12 +67,16 @@ public class SysConfigServiceImpl extends ServiceImpl<SysConfigMapper, SysConfig
     }
 
     @Override
-    public List<SysConfigVO> listConfigs(String configKey, String configName) {
+    public PageResult<SysConfigVO> listConfigs(Long page, Long size, String configKey, String configName) {
         LambdaQueryWrapper<SysConfig> wrapper = new LambdaQueryWrapper<>();
         wrapper.like(configKey != null && !configKey.isBlank(), SysConfig::getConfigKey, configKey)
                .like(configName != null && !configName.isBlank(), SysConfig::getConfigName, configName);
-        List<SysConfig> entities = sysConfigMapper.selectList(wrapper);
-        return entities.stream().map(this::toVO).toList();
+        Page<SysConfig> pageParam = new Page<>(page, size);
+        IPage<SysConfig> pageResult = sysConfigMapper.selectPage(pageParam, wrapper);
+        List<SysConfigVO> records = pageResult.getRecords().stream()
+                .map(this::toVO)
+                .collect(Collectors.toList());
+        return PageResult.of(records, pageResult.getTotal(), pageResult.getCurrent(), pageResult.getSize());
     }
 
     @Override

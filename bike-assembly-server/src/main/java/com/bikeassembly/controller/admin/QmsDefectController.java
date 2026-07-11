@@ -1,6 +1,7 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.QmsDefectDTO;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.QmsDefectService;
 import com.bikeassembly.vo.QmsDefectVO;
@@ -13,9 +14,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/admin/qms-defect")
@@ -26,9 +26,10 @@ public class QmsDefectController {
     private QmsDefectService qmsDefectService;
 
     @GetMapping("/list")
-    public Result<List<QmsDefectVO>> list() {
-        List<QmsDefectVO> voList = qmsDefectService.listQmsDefects();
-        return Result.success(voList);
+    public Result<PageResult<QmsDefectVO>> list(@RequestParam(defaultValue = "1") Long page,
+                                                  @RequestParam(defaultValue = "15") Long size) {
+        PageResult<QmsDefectVO> pageResult = qmsDefectService.listQmsDefects(page, size);
+        return Result.success(pageResult);
     }
 
     @GetMapping("/{id}")

@@ -3,9 +3,8 @@ package com.bikeassembly.service;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.bikeassembly.dto.SysRoleDTO;
 import com.bikeassembly.entity.SysRole;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.vo.SysRoleVO;
-
-import java.util.List;
 
 public interface SysRoleService extends IService<SysRole> {
 
@@ -15,7 +14,7 @@ public interface SysRoleService extends IService<SysRole> {
 
     SysRoleVO getRoleById(Long id);
 
-    List<SysRoleVO> listRoles();
+    PageResult<SysRoleVO> listRoles(Long page, Long size);
 
     void deleteRole(Long id);
 }

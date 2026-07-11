@@ -4,8 +4,8 @@ import com.baomidou.mybatisplus.extension.service.IService;
 import com.bikeassembly.dto.AndonAlertDTO;
 import com.bikeassembly.entity.AndonAlert;
 import com.bikeassembly.vo.AndonAlertVO;
+import com.bikeassembly.result.PageResult;
 
-import java.util.List;
 
 public interface AndonAlertService extends IService<AndonAlert> {
 
@@ -15,7 +15,7 @@ public interface AndonAlertService extends IService<AndonAlert> {
 
     AndonAlertVO getAndonAlertById(Long id);
 
-    List<AndonAlertVO> listAndonAlerts();
+    PageResult<AndonAlertVO> listAndonAlerts(Long page, Long size);
 
     void deleteAndonAlert(Long id);
 }

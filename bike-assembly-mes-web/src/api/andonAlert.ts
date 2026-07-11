@@ -1,10 +1,10 @@
 import request from './request'
-import type { AndonAlert } from '@/types/api'
+import type { AndonAlert, PageResult } from '@/types/api'
 
 const BASE = '/admin/andon-alert'
 
 export function getAndonAlertList(params?: Record<string, unknown>) {
-  return request.get(`${BASE}/list`, { params })
+  return request.get<PageResult<AndonAlert>>(`${BASE}/list`, { params })  // V2.3 分页
 }
 
 export function getAndonAlertById(id: number) {

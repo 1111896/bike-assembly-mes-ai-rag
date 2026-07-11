@@ -1,10 +1,14 @@
 package com.bikeassembly.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import java.util.List;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.SysMenuDTO;
 import com.bikeassembly.entity.SysMenu;
 import com.bikeassembly.exception.BaseException;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.mapper.SysMenuMapper;
 import com.bikeassembly.service.SysMenuService;
 import com.bikeassembly.vo.SysMenuVO;
@@ -13,7 +17,8 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
+import java.util.stream.Collectors;
+
 
 @Service
 @Slf4j
@@ -57,9 +62,13 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
     }
 
     @Override
-    public List<SysMenuVO> listMenus() {
-        List<SysMenu> entities = sysMenuMapper.selectList(null);
-        return entities.stream().map(this::toVO).toList();
+    public PageResult<SysMenuVO> listMenus(Long page, Long size) {
+        Page<SysMenu> pageParam = new Page<>(page, size);
+        IPage<SysMenu> pageResult = sysMenuMapper.selectPage(pageParam, null);
+        List<SysMenuVO> records = pageResult.getRecords().stream()
+                .map(this::toVO)
+                .collect(Collectors.toList());
+        return PageResult.of(records, pageResult.getTotal(), pageResult.getCurrent(), pageResult.getSize());
     }
 
     @Override

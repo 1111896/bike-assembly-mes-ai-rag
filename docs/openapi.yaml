@@ -1865,8 +1865,22 @@ paths:
     get:
       tags:
         - system-user
-      summary: 查询用户列表
+      summary: 查询用户列表（V2.3 分页）
       parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 当前页码
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 15
+          description: 每页条数
         - name: username
           in: query
           required: false
@@ -1890,9 +1904,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/SysUserVO'
+                        $ref: '#/components/schemas/PageResult'
   /admin/sys-user/{id}:
     get:
       tags:
@@ -1991,7 +2003,23 @@ paths:
     get:
       tags:
         - system-role
-      summary: 查询角色列表
+      summary: 查询角色列表（V2.3 分页）
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 当前页码
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 15
+          description: 每页条数
+
       responses:
         '200':
           description: 成功
@@ -2003,9 +2031,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/SysRoleVO'
+                        $ref: '#/components/schemas/PageResult'
   /admin/sys-role/{id}:
     get:
       tags:
@@ -2104,7 +2130,23 @@ paths:
     get:
       tags:
         - system-menu
-      summary: 查询菜单列表
+      summary: 查询菜单列表（V2.3 分页）
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 当前页码
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 15
+          description: 每页条数
+
       responses:
         '200':
           description: 成功
@@ -2116,9 +2158,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/SysMenuVO'
+                        $ref: '#/components/schemas/PageResult'
   /admin/sys-menu/{id}:
     get:
       tags:
@@ -2217,8 +2257,22 @@ paths:
     get:
       tags:
         - system-config
-      summary: 查询配置列表
+      summary: 查询配置列表（V2.3 分页）
       parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 当前页码
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 15
+          description: 每页条数
         - name: configKey
           in: query
           required: false
@@ -2242,9 +2296,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/SysConfigVO'
+                        $ref: '#/components/schemas/PageResult'
   /admin/sys-config/{id}:
     get:
       tags:
@@ -3249,7 +3301,23 @@ paths:
     get:
       tags:
         - erp-sync-log
-      summary: 查询 ERP 同步日志列表
+      summary: 查询 ERP 同步日志列表（V2.3 分页）
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 当前页码
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 15
+          description: 每页条数
+
       responses:
         '200':
           description: 成功
@@ -3261,9 +3329,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/ErpSyncLogVO'
+                        $ref: '#/components/schemas/PageResult'
   /admin/erp-sync-log/{id}:
     get:
       tags:
@@ -3896,7 +3962,23 @@ paths:
     get:
       tags:
         - qms-defect
-      summary: 查询缺陷列表
+      summary: 查询缺陷列表（V2.3 分页）
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 当前页码
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 15
+          description: 每页条数
+
       responses:
         '200':
           description: 成功
@@ -3908,9 +3990,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/QmsDefectVO'
+                        $ref: '#/components/schemas/PageResult'
   /admin/qms-defect/{id}:
     get:
       tags:
@@ -4657,7 +4737,23 @@ paths:
     get:
       tags:
         - andon-alert
-      summary: 查询安灯告警列表
+      summary: 查询安灯告警列表（V2.3 分页）
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 当前页码
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 15
+          description: 每页条数
+
       responses:
         '200':
           description: 成功
@@ -4669,9 +4765,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/AndonAlertVO'
+                        $ref: '#/components/schemas/PageResult'
   /admin/andon-alert/{id}:
     get:
       tags:
@@ -4770,7 +4864,23 @@ paths:
     get:
       tags:
         - saf-safety-event
-      summary: 查询安全事件列表
+      summary: 查询安全事件列表（V2.3 分页）
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 当前页码
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 15
+          description: 每页条数
+
       responses:
         '200':
           description: 成功
@@ -4782,9 +4892,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/SafSafetyEventVO'
+                        $ref: '#/components/schemas/PageResult'
   /admin/saf-safety-event/{id}:
     get:
       tags:
@@ -4883,7 +4991,23 @@ paths:
     get:
       tags:
         - saf-training
-      summary: 查询安全培训列表
+      summary: 查询安全培训列表（V2.3 分页）
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 当前页码
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 15
+          description: 每页条数
+
       responses:
         '200':
           description: 成功
@@ -4895,9 +5019,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/SafTrainingVO'
+                        $ref: '#/components/schemas/PageResult'
   /admin/saf-training/{id}:
     get:
       tags:

@@ -1,6 +1,7 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.SysRoleDTO;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.SysRoleService;
 import com.bikeassembly.validation.OnCreate;
@@ -16,9 +17,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/admin/sys-role")
@@ -29,9 +29,10 @@ public class SysRoleController {
     private SysRoleService sysRoleService;
 
     @GetMapping("/list")
-    public Result<List<SysRoleVO>> list() {
-        List<SysRoleVO> voList = sysRoleService.listRoles();
-        return Result.success(voList);
+    public Result<PageResult<SysRoleVO>> list(@RequestParam(defaultValue = "1") Long page,
+                                                @RequestParam(defaultValue = "15") Long size) {
+        PageResult<SysRoleVO> pageResult = sysRoleService.listRoles(page, size);
+        return Result.success(pageResult);
     }
 
     @GetMapping("/{id}")

@@ -1,10 +1,10 @@
 import request from './request'
-import type { ErpSyncLog } from '@/types/api'
+import type { ErpSyncLog, PageResult } from '@/types/api'
 
 const BASE = '/admin/erp-sync-log'
 
 export function getErpSyncLogList(params?: Record<string, unknown>) {
-  return request.get(`${BASE}/list`, { params })
+  return request.get<PageResult<ErpSyncLog>>(`${BASE}/list`, { params })  // V2.3 分页
 }
 
 export function getErpSyncLogById(id: number) {

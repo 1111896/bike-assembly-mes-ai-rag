@@ -1,12 +1,16 @@
 package com.bikeassembly.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import java.util.List;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.SysUserDTO;
 import com.bikeassembly.dto.UserLoginDTO;
 import com.bikeassembly.entity.SysUser;
 import com.bikeassembly.exception.BaseException;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.mapper.SysUserMapper;
 import com.bikeassembly.service.SysUserService;
 import com.bikeassembly.utils.JwtUtil;
@@ -18,7 +22,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
+import java.util.stream.Collectors;
+
 
 @Service
 @Slf4j
@@ -116,12 +121,16 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     }
 
     @Override
-    public List<SysUserVO> listUsers(String username, String nickname) {
+    public PageResult<SysUserVO> listUsers(Long page, Long size, String username, String nickname) {
         LambdaQueryWrapper<SysUser> wrapper = new LambdaQueryWrapper<>();
         wrapper.like(username != null && !username.isBlank(), SysUser::getUsername, username)
                .like(nickname != null && !nickname.isBlank(), SysUser::getNickname, nickname);
-        List<SysUser> entities = sysUserMapper.selectList(wrapper);
-        return entities.stream().map(this::toVO).toList();
+        Page<SysUser> pageParam = new Page<>(page, size);
+        IPage<SysUser> pageResult = sysUserMapper.selectPage(pageParam, wrapper);
+        List<SysUserVO> records = pageResult.getRecords().stream()
+                .map(this::toVO)
+                .collect(Collectors.toList());
+        return PageResult.of(records, pageResult.getTotal(), pageResult.getCurrent(), pageResult.getSize());
     }
 
     @Override

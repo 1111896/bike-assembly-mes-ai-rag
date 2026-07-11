@@ -1,10 +1,10 @@
 import request from './request'
-import type { SysMenu } from '@/types/api'
+import type { SysMenu, PageResult } from '@/types/api'
 
 const BASE = '/admin/sys-menu'
 
 export function getSysMenuList(params?: Record<string, unknown>) {
-  return request.get(`${BASE}/list`, { params })
+  return request.get<PageResult<SysMenu>>(`${BASE}/list`, { params })  // V2.3 分页
 }
 
 export function getSysMenuById(id: number) {

@@ -1,10 +1,10 @@
 import request from './request'
-import type { SysConfig } from '@/types/api'
+import type { SysConfig, PageResult } from '@/types/api'
 
 const BASE = '/admin/sys-config'
 
 export function getSysConfigList(params?: Record<string, unknown>) {
-  return request.get(`${BASE}/list`, { params })
+  return request.get<PageResult<SysConfig>>(`${BASE}/list`, { params })  // V2.3 分页
 }
 
 export function getSysConfigById(id: number) {

@@ -1,10 +1,10 @@
 import request from './request'
-import type { SysUser } from '@/types/api'
+import type { SysUser, PageResult } from '@/types/api'
 
 const BASE = '/admin/sys-user'
 
 export function getSysUserList(params?: Record<string, unknown>) {
-  return request.get(`${BASE}/list`, { params })
+  return request.get<PageResult<SysUser>>(`${BASE}/list`, { params })  // V2.3 分页
 }
 
 export function getSysUserById(id: number) {

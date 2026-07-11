@@ -1,10 +1,10 @@
 import request from './request'
-import type { SysRole } from '@/types/api'
+import type { SysRole, PageResult } from '@/types/api'
 
 const BASE = '/admin/sys-role'
 
 export function getSysRoleList(params?: Record<string, unknown>) {
-  return request.get(`${BASE}/list`, { params })
+  return request.get<PageResult<SysRole>>(`${BASE}/list`, { params })  // V2.3 分页
 }
 
 export function getSysRoleById(id: number) {

@@ -4,8 +4,8 @@ import com.baomidou.mybatisplus.extension.service.IService;
 import com.bikeassembly.dto.ErpSyncLogDTO;
 import com.bikeassembly.entity.ErpSyncLog;
 import com.bikeassembly.vo.ErpSyncLogVO;
+import com.bikeassembly.result.PageResult;
 
-import java.util.List;
 
 public interface ErpSyncLogService extends IService<ErpSyncLog> {
 
@@ -15,7 +15,7 @@ public interface ErpSyncLogService extends IService<ErpSyncLog> {
 
     ErpSyncLogVO getSyncLogById(Long id);
 
-    List<ErpSyncLogVO> listSyncLogs();
+    PageResult<ErpSyncLogVO> listSyncLogs(Long page, Long size);
 
     void deleteSyncLog(Long id);
 }

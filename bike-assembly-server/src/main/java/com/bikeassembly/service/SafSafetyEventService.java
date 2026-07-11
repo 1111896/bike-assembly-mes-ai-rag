@@ -4,8 +4,8 @@ import com.baomidou.mybatisplus.extension.service.IService;
 import com.bikeassembly.dto.SafSafetyEventDTO;
 import com.bikeassembly.entity.SafSafetyEvent;
 import com.bikeassembly.vo.SafSafetyEventVO;
+import com.bikeassembly.result.PageResult;
 
-import java.util.List;
 
 public interface SafSafetyEventService extends IService<SafSafetyEvent> {
 
@@ -15,7 +15,7 @@ public interface SafSafetyEventService extends IService<SafSafetyEvent> {
 
     SafSafetyEventVO getSafSafetyEventById(Long id);
 
-    List<SafSafetyEventVO> listSafSafetyEvents();
+    PageResult<SafSafetyEventVO> listSafSafetyEvents(Long page, Long size);
 
     void deleteSafSafetyEvent(Long id);
 }

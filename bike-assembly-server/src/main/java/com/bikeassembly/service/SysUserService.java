@@ -4,10 +4,9 @@ import com.baomidou.mybatisplus.extension.service.IService;
 import com.bikeassembly.dto.SysUserDTO;
 import com.bikeassembly.dto.UserLoginDTO;
 import com.bikeassembly.entity.SysUser;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.vo.SysUserVO;
 import com.bikeassembly.vo.UserLoginVO;
-
-import java.util.List;
 
 public interface SysUserService extends IService<SysUser> {
 
@@ -22,7 +21,7 @@ public interface SysUserService extends IService<SysUser> {
 
     SysUserVO getUserById(Long id);
 
-    List<SysUserVO> listUsers(String username, String nickname);
+    PageResult<SysUserVO> listUsers(Long page, Long size, String username, String nickname);
 
     void deleteUser(Long id);
 }

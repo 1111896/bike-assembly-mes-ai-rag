@@ -1,6 +1,7 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.SysMenuDTO;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.SysMenuService;
 import com.bikeassembly.validation.OnCreate;
@@ -16,9 +17,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/admin/sys-menu")
@@ -29,9 +29,10 @@ public class SysMenuController {
     private SysMenuService sysMenuService;
 
     @GetMapping("/list")
-    public Result<List<SysMenuVO>> list() {
-        List<SysMenuVO> voList = sysMenuService.listMenus();
-        return Result.success(voList);
+    public Result<PageResult<SysMenuVO>> list(@RequestParam(defaultValue = "1") Long page,
+                                                @RequestParam(defaultValue = "15") Long size) {
+        PageResult<SysMenuVO> pageResult = sysMenuService.listMenus(page, size);
+        return Result.success(pageResult);
     }
 
     @GetMapping("/{id}")

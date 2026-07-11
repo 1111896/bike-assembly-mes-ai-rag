@@ -1,6 +1,7 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.SysUserDTO;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.SysUserService;
 import com.bikeassembly.validation.OnCreate;
@@ -19,8 +20,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
-
 @RestController
 @RequestMapping("/admin/sys-user")
 @Slf4j
@@ -30,10 +29,12 @@ public class SysUserController {
     private SysUserService sysUserService;
 
     @GetMapping("/list")
-    public Result<List<SysUserVO>> list(@RequestParam(required = false) String username,
-                                         @RequestParam(required = false) String nickname) {
-        List<SysUserVO> voList = sysUserService.listUsers(username, nickname);
-        return Result.success(voList);
+    public Result<PageResult<SysUserVO>> list(@RequestParam(defaultValue = "1") Long page,
+                                                @RequestParam(defaultValue = "15") Long size,
+                                                @RequestParam(required = false) String username,
+                                                @RequestParam(required = false) String nickname) {
+        PageResult<SysUserVO> pageResult = sysUserService.listUsers(page, size, username, nickname);
+        return Result.success(pageResult);
     }
 
     @GetMapping("/{id}")

@@ -1,10 +1,10 @@
 import request from './request'
-import type { QmsDefect } from '@/types/api'
+import type { QmsDefect, PageResult } from '@/types/api'
 
 const BASE = '/admin/qms-defect'
 
 export function getQmsDefectList(params?: Record<string, unknown>) {
-  return request.get(`${BASE}/list`, { params })
+  return request.get<PageResult<QmsDefect>>(`${BASE}/list`, { params })  // V2.3 分页
 }
 
 export function getQmsDefectById(id: number) {

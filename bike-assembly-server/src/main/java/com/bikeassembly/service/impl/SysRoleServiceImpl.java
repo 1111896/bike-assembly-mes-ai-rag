@@ -1,11 +1,15 @@
 package com.bikeassembly.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import java.util.List;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.SysRoleDTO;
 import com.bikeassembly.entity.SysRole;
 import com.bikeassembly.exception.BaseException;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.mapper.SysRoleMapper;
 import com.bikeassembly.service.SysRoleService;
 import com.bikeassembly.vo.SysRoleVO;
@@ -14,7 +18,8 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
+import java.util.stream.Collectors;
+
 
 @Service
 @Slf4j
@@ -62,9 +67,13 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
     }
 
     @Override
-    public List<SysRoleVO> listRoles() {
-        List<SysRole> entities = sysRoleMapper.selectList(null);
-        return entities.stream().map(this::toVO).toList();
+    public PageResult<SysRoleVO> listRoles(Long page, Long size) {
+        Page<SysRole> pageParam = new Page<>(page, size);
+        IPage<SysRole> pageResult = sysRoleMapper.selectPage(pageParam, null);
+        List<SysRoleVO> records = pageResult.getRecords().stream()
+                .map(this::toVO)
+                .collect(Collectors.toList());
+        return PageResult.of(records, pageResult.getTotal(), pageResult.getCurrent(), pageResult.getSize());
     }
 
     @Override

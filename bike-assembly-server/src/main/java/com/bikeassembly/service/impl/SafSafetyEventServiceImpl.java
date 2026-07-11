@@ -1,10 +1,14 @@
 package com.bikeassembly.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import java.util.List;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.SafSafetyEventDTO;
 import com.bikeassembly.entity.SafSafetyEvent;
 import com.bikeassembly.exception.BaseException;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.mapper.SafSafetyEventMapper;
 import com.bikeassembly.service.SafSafetyEventService;
 import com.bikeassembly.vo.SafSafetyEventVO;
@@ -13,7 +17,8 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
+import java.util.stream.Collectors;
+
 
 @Service
 @Slf4j
@@ -57,9 +62,13 @@ public class SafSafetyEventServiceImpl extends ServiceImpl<SafSafetyEventMapper,
     }
 
     @Override
-    public List<SafSafetyEventVO> listSafSafetyEvents() {
-        List<SafSafetyEvent> entities = safSafetyEventMapper.selectList(null);
-        return entities.stream().map(this::toVO).toList();
+    public PageResult<SafSafetyEventVO> listSafSafetyEvents(Long page, Long size) {
+        Page<SafSafetyEvent> pageParam = new Page<>(page, size);
+        IPage<SafSafetyEvent> pageResult = safSafetyEventMapper.selectPage(pageParam, null);
+        List<SafSafetyEventVO> records = pageResult.getRecords().stream()
+                .map(this::toVO)
+                .collect(Collectors.toList());
+        return PageResult.of(records, pageResult.getTotal(), pageResult.getCurrent(), pageResult.getSize());
     }
 
     @Override

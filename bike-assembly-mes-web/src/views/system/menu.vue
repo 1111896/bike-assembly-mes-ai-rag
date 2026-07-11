@@ -10,7 +10,7 @@
     <div class="search-bar">
       <el-input v-model="searchForm.menuName" placeholder="菜单名称（本地筛选）" clearable />
       <el-input v-model="searchForm.menuType" placeholder="M/C/F（本地筛选）" clearable />
-      <el-button type="primary" @click="fetchList">查询</el-button>
+      <el-button type="primary" @click="handleSearch">查询</el-button>
       <el-button @click="resetSearch">重置</el-button>
     </div>
 
@@ -57,6 +57,18 @@
       </el-table-column>
     </el-table>
 
+    <!-- V2.3 分页 -->
+    <div class="pagination-bar">
+      <el-pagination
+        v-model:current-page="query.page"
+        v-model:page-size="query.size"
+        :total="total"
+        :page-sizes="[15, 30, 50, 100]"
+        layout="total, sizes, prev, pager, next, jumper"
+        @current-change="fetchList"
+        @size-change="fetchList"
+      />
+    </div>
     <!-- 新增/编辑对话框 -->
     <el-dialog
       v-model="dialogVisible"
@@ -132,6 +144,8 @@ const searchForm = reactive({
   menuName: '',
   menuType: ''
 })
+const query = reactive({ page: 1, size: 15 })
+const total = ref(0)
 
 const form = reactive<SysMenu>({
   parentId: undefined,
@@ -165,7 +179,8 @@ onMounted(() => {
 async function fetchList() {
   loading.value = true
   try {
-    const res = await getSysMenuList()
+    const res = await getSysMenuList({ page: query.page, size: query.size })
+    total.value = res?.total ?? 0
     const allData: SysMenu[] = Array.isArray(res) ? res : (res?.records || [])
     const name = searchForm.menuName.trim().toLowerCase()
     const type = searchForm.menuType.trim().toLowerCase()
@@ -178,7 +193,14 @@ async function fetchList() {
   finally { loading.value = false }
 }
 
+
+function handleSearch() {
+  query.page = 1
+  fetchList()
+}
+
 function resetSearch() {
+    query.page = 1
   searchForm.menuName = ''
   searchForm.menuType = ''
   fetchList()

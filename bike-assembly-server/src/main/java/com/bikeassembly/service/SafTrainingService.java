@@ -4,8 +4,8 @@ import com.baomidou.mybatisplus.extension.service.IService;
 import com.bikeassembly.dto.SafTrainingDTO;
 import com.bikeassembly.entity.SafTraining;
 import com.bikeassembly.vo.SafTrainingVO;
+import com.bikeassembly.result.PageResult;
 
-import java.util.List;
 
 public interface SafTrainingService extends IService<SafTraining> {
 
@@ -15,7 +15,7 @@ public interface SafTrainingService extends IService<SafTraining> {
 
     SafTrainingVO getSafTrainingById(Long id);
 
-    List<SafTrainingVO> listSafTrainings();
+    PageResult<SafTrainingVO> listSafTrainings(Long page, Long size);
 
     void deleteSafTraining(Long id);
 }

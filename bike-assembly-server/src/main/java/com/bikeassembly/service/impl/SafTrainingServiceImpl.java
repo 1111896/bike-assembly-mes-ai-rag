@@ -1,10 +1,14 @@
 package com.bikeassembly.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import java.util.List;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.SafTrainingDTO;
 import com.bikeassembly.entity.SafTraining;
 import com.bikeassembly.exception.BaseException;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.mapper.SafTrainingMapper;
 import com.bikeassembly.service.SafTrainingService;
 import com.bikeassembly.vo.SafTrainingVO;
@@ -13,7 +17,8 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
+import java.util.stream.Collectors;
+
 
 @Service
 @Slf4j
@@ -57,9 +62,13 @@ public class SafTrainingServiceImpl extends ServiceImpl<SafTrainingMapper, SafTr
     }
 
     @Override
-    public List<SafTrainingVO> listSafTrainings() {
-        List<SafTraining> entities = safTrainingMapper.selectList(null);
-        return entities.stream().map(this::toVO).toList();
+    public PageResult<SafTrainingVO> listSafTrainings(Long page, Long size) {
+        Page<SafTraining> pageParam = new Page<>(page, size);
+        IPage<SafTraining> pageResult = safTrainingMapper.selectPage(pageParam, null);
+        List<SafTrainingVO> records = pageResult.getRecords().stream()
+                .map(this::toVO)
+                .collect(Collectors.toList());
+        return PageResult.of(records, pageResult.getTotal(), pageResult.getCurrent(), pageResult.getSize());
     }
 
     @Override

@@ -4,8 +4,8 @@ import com.baomidou.mybatisplus.extension.service.IService;
 import com.bikeassembly.dto.QmsDefectDTO;
 import com.bikeassembly.entity.QmsDefect;
 import com.bikeassembly.vo.QmsDefectVO;
+import com.bikeassembly.result.PageResult;
 
-import java.util.List;
 
 public interface QmsDefectService extends IService<QmsDefect> {
 
@@ -15,7 +15,7 @@ public interface QmsDefectService extends IService<QmsDefect> {
 
     QmsDefectVO getQmsDefectById(Long id);
 
-    List<QmsDefectVO> listQmsDefects();
+    PageResult<QmsDefectVO> listQmsDefects(Long page, Long size);
 
     void deleteQmsDefect(Long id);
 }

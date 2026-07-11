@@ -3,9 +3,8 @@ package com.bikeassembly.service;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.bikeassembly.dto.SysMenuDTO;
 import com.bikeassembly.entity.SysMenu;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.vo.SysMenuVO;
-
-import java.util.List;
 
 public interface SysMenuService extends IService<SysMenu> {
 
@@ -15,7 +14,7 @@ public interface SysMenuService extends IService<SysMenu> {
 
     SysMenuVO getMenuById(Long id);
 
-    List<SysMenuVO> listMenus();
+    PageResult<SysMenuVO> listMenus(Long page, Long size);
 
     void deleteMenu(Long id);
 }
