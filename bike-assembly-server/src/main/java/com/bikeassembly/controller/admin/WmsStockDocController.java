@@ -1,6 +1,7 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.WmsStockDocDTO;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.WmsStockDocService;
 import com.bikeassembly.validation.OnCreate;
@@ -16,9 +17,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/admin/wms-stock-doc")
@@ -29,9 +29,10 @@ public class WmsStockDocController {
     private WmsStockDocService wmsStockDocService;
 
     @GetMapping("/list")
-    public Result<List<WmsStockDocVO>> list() {
-        List<WmsStockDocVO> voList = wmsStockDocService.listWmsStockDocs();
-        return Result.success(voList);
+    public Result<PageResult<WmsStockDocVO>> list(@RequestParam(defaultValue = "1") Long page,
+                                                    @RequestParam(defaultValue = "15") Long size) {
+        PageResult<WmsStockDocVO> pageResult = wmsStockDocService.listWmsStockDocs(page, size);
+        return Result.success(pageResult);
     }
 
     @GetMapping("/{id}")

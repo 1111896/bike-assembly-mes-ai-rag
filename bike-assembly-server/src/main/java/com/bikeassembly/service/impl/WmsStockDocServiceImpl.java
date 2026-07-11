@@ -1,11 +1,14 @@
 package com.bikeassembly.service.impl;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.WmsStockDocDTO;
 import com.bikeassembly.entity.WmsStockDoc;
 import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.WmsStockDocMapper;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.WmsStockDocService;
 import com.bikeassembly.vo.WmsStockDocVO;
 import lombok.extern.slf4j.Slf4j;
@@ -14,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @Slf4j
@@ -57,9 +61,13 @@ public class WmsStockDocServiceImpl extends ServiceImpl<WmsStockDocMapper, WmsSt
     }
 
     @Override
-    public List<WmsStockDocVO> listWmsStockDocs() {
-        List<WmsStockDoc> entities = wmsStockDocMapper.selectList(null);
-        return entities.stream().map(this::toVO).toList();
+    public PageResult<WmsStockDocVO> listWmsStockDocs(Long page, Long size) {
+        Page<WmsStockDoc> pageParam = new Page<>(page, size);
+        IPage<WmsStockDoc> pageResult = wmsStockDocMapper.selectPage(pageParam, null);
+        List<WmsStockDocVO> records = pageResult.getRecords().stream()
+                .map(this::toVO)
+                .collect(Collectors.toList());
+        return PageResult.of(records, pageResult.getTotal(), pageResult.getCurrent(), pageResult.getSize());
     }
 
     @Override

@@ -1,6 +1,7 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.BaseItemDTO;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.BaseItemService;
 import com.bikeassembly.validation.OnCreate;
@@ -20,8 +21,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
-
 /**
  * 物料管理 Controller。
  * 只负责接收参数、调用 Service、返回 Result。
@@ -36,10 +35,12 @@ public class BaseItemController {
     private BaseItemService baseItemService;
 
     @GetMapping("/list")
-    public Result<List<BaseItemVO>> list(@RequestParam(required = false) String itemCode,
-                                          @RequestParam(required = false) String itemName) {
-        List<BaseItemVO> voList = baseItemService.listItems(itemCode, itemName);
-        return Result.success(voList);
+    public Result<PageResult<BaseItemVO>> list(@RequestParam(defaultValue = "1") Long page,
+                                                @RequestParam(defaultValue = "15") Long size,
+                                                @RequestParam(required = false) String itemCode,
+                                                @RequestParam(required = false) String itemName) {
+        PageResult<BaseItemVO> pageResult = baseItemService.listItems(page, size, itemCode, itemName);
+        return Result.success(pageResult);
     }
 
     @GetMapping("/{id}")

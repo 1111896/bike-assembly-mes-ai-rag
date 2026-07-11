@@ -1,10 +1,10 @@
 import request from './request'
-import type { WmsStockDoc } from '@/types/api'
+import type { WmsStockDoc, PageResult } from '@/types/api'
 
 const BASE = '/admin/wms-stock-doc'
 
 export function getWmsStockDocList(params?: Record<string, unknown>) {
-  return request.get(`${BASE}/list`, { params })
+  return request.get<PageResult<WmsStockDoc>>(`${BASE}/list`, { params })
 }
 
 export function getWmsStockDocById(id: number) {

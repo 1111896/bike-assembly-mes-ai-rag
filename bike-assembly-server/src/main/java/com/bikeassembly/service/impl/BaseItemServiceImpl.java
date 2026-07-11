@@ -1,12 +1,15 @@
 package com.bikeassembly.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.BaseItemDTO;
 import com.bikeassembly.entity.BaseItem;
 import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.BaseItemMapper;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.BaseItemService;
 import com.bikeassembly.vo.BaseItemVO;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,6 +18,7 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @Slf4j
@@ -73,12 +77,16 @@ public class BaseItemServiceImpl extends ServiceImpl<BaseItemMapper, BaseItem> i
     }
 
     @Override
-    public List<BaseItemVO> listItems(String itemCode, String itemName) {
+    public PageResult<BaseItemVO> listItems(Long page, Long size, String itemCode, String itemName) {
         LambdaQueryWrapper<BaseItem> wrapper = new LambdaQueryWrapper<>();
         wrapper.like(itemCode != null && !itemCode.isBlank(), BaseItem::getItemCode, itemCode)
                .like(itemName != null && !itemName.isBlank(), BaseItem::getItemName, itemName);
-        List<BaseItem> entities = baseItemMapper.selectList(wrapper);
-        return entities.stream().map(this::toVO).toList();
+        Page<BaseItem> pageParam = new Page<>(page, size);
+        IPage<BaseItem> pageResult = baseItemMapper.selectPage(pageParam, wrapper);
+        List<BaseItemVO> records = pageResult.getRecords().stream()
+                .map(this::toVO)
+                .collect(Collectors.toList());
+        return PageResult.of(records, pageResult.getTotal(), pageResult.getCurrent(), pageResult.getSize());
     }
 
     @Override

@@ -1,6 +1,7 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.WmsLocationDTO;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.WmsLocationService;
 import com.bikeassembly.vo.WmsLocationVO;
@@ -17,9 +18,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/admin/wms-location")
@@ -30,9 +30,10 @@ public class WmsLocationController {
     private WmsLocationService wmsLocationService;
 
     @GetMapping("/list")
-    public Result<List<WmsLocationVO>> list() {
-        List<WmsLocationVO> voList = wmsLocationService.listWmsLocations();
-        return Result.success(voList);
+    public Result<PageResult<WmsLocationVO>> list(@RequestParam(defaultValue = "1") Long page,
+                                                    @RequestParam(defaultValue = "15") Long size) {
+        PageResult<WmsLocationVO> pageResult = wmsLocationService.listWmsLocations(page, size);
+        return Result.success(pageResult);
     }
 
     @GetMapping("/{id}")

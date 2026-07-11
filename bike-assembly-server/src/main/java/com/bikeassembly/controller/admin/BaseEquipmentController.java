@@ -1,6 +1,7 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.BaseEquipmentDTO;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.BaseEquipmentService;
 import com.bikeassembly.validation.OnCreate;
@@ -19,8 +20,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
-
 @RestController
 @RequestMapping("/admin/base-equipment")
 @Slf4j
@@ -30,10 +29,12 @@ public class BaseEquipmentController {
     private BaseEquipmentService baseEquipmentService;
 
     @GetMapping("/list")
-    public Result<List<BaseEquipmentVO>> list(@RequestParam(required = false) String equipmentCode,
-                                               @RequestParam(required = false) String equipmentName) {
-        List<BaseEquipmentVO> voList = baseEquipmentService.listEquipments(equipmentCode, equipmentName);
-        return Result.success(voList);
+    public Result<PageResult<BaseEquipmentVO>> list(@RequestParam(defaultValue = "1") Long page,
+                                                      @RequestParam(defaultValue = "15") Long size,
+                                                      @RequestParam(required = false) String equipmentCode,
+                                                      @RequestParam(required = false) String equipmentName) {
+        PageResult<BaseEquipmentVO> pageResult = baseEquipmentService.listEquipments(page, size, equipmentCode, equipmentName);
+        return Result.success(pageResult);
     }
 
     @GetMapping("/{id}")

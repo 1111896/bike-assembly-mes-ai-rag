@@ -1,12 +1,15 @@
 package com.bikeassembly.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.WmsLocationDTO;
 import com.bikeassembly.entity.WmsLocation;
 import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.WmsLocationMapper;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.WmsLocationService;
 import com.bikeassembly.vo.WmsLocationVO;
 import lombok.extern.slf4j.Slf4j;
@@ -15,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @Slf4j
@@ -62,9 +66,13 @@ public class WmsLocationServiceImpl extends ServiceImpl<WmsLocationMapper, WmsLo
     }
 
     @Override
-    public List<WmsLocationVO> listWmsLocations() {
-        List<WmsLocation> entities = wmsLocationMapper.selectList(null);
-        return entities.stream().map(this::toVO).toList();
+    public PageResult<WmsLocationVO> listWmsLocations(Long page, Long size) {
+        Page<WmsLocation> pageParam = new Page<>(page, size);
+        IPage<WmsLocation> pageResult = wmsLocationMapper.selectPage(pageParam, null);
+        List<WmsLocationVO> records = pageResult.getRecords().stream()
+                .map(this::toVO)
+                .collect(Collectors.toList());
+        return PageResult.of(records, pageResult.getTotal(), pageResult.getCurrent(), pageResult.getSize());
     }
 
     @Override

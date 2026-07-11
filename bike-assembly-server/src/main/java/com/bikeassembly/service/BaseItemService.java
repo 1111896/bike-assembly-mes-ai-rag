@@ -3,9 +3,8 @@ package com.bikeassembly.service;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.bikeassembly.dto.BaseItemDTO;
 import com.bikeassembly.entity.BaseItem;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.vo.BaseItemVO;
-
-import java.util.List;
 
 /**
  * 物料 Service 接口。
@@ -29,9 +28,9 @@ public interface BaseItemService extends IService<BaseItem> {
     BaseItemVO getItemById(Long id);
 
     /**
-     * 查询所有物料
+     * 分页查询物料
      */
-    List<BaseItemVO> listItems(String itemCode, String itemName);
+    PageResult<BaseItemVO> listItems(Long page, Long size, String itemCode, String itemName);
 
     /**
      * 删除物料（含外键引用检查）

@@ -3,9 +3,8 @@ package com.bikeassembly.service;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.bikeassembly.dto.WmsStockDocDTO;
 import com.bikeassembly.entity.WmsStockDoc;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.vo.WmsStockDocVO;
-
-import java.util.List;
 
 public interface WmsStockDocService extends IService<WmsStockDoc> {
 
@@ -15,7 +14,7 @@ public interface WmsStockDocService extends IService<WmsStockDoc> {
 
     WmsStockDocVO getWmsStockDocById(Long id);
 
-    List<WmsStockDocVO> listWmsStockDocs();
+    PageResult<WmsStockDocVO> listWmsStockDocs(Long page, Long size);
 
     void deleteWmsStockDoc(Long id);
 }

@@ -2469,8 +2469,22 @@ paths:
     get:
       tags:
         - base-item
-      summary: 查询物料列表
+      summary: 查询物料列表（V2.3 分页）
       parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 当前页码
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 15
+          description: 每页条数
         - name: itemCode
           in: query
           required: false
@@ -2494,9 +2508,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/BaseItemVO'
+                        $ref: '#/components/schemas/PageResult'
   /admin/base-item/{id}:
     get:
       tags:
@@ -2595,8 +2607,22 @@ paths:
     get:
       tags:
         - base-equipment
-      summary: 查询设备列表
+      summary: 查询设备列表（V2.3 分页）
       parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 当前页码
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 15
+          description: 每页条数
         - name: equipmentCode
           in: query
           required: false
@@ -2620,9 +2646,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/BaseEquipmentVO'
+                        $ref: '#/components/schemas/PageResult'
   /admin/base-equipment/{id}:
     get:
       tags:
@@ -3709,7 +3733,22 @@ paths:
     get:
       tags:
         - qms-inspection-item
-      summary: 查询质检项列表
+      summary: 查询质检项列表（V2.3 分页）
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 当前页码
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 15
+          description: 每页条数
       responses:
         '200':
           description: 成功
@@ -3721,9 +3760,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/QmsInspectionItemVO'
+                        $ref: '#/components/schemas/PageResult'
   /admin/qms-inspection-item/{id}:
     get:
       tags:
@@ -4079,7 +4116,22 @@ paths:
     get:
       tags:
         - wms-location
-      summary: 查询库位列表
+      summary: 查询库位列表（V2.3 分页）
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 当前页码
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 15
+          description: 每页条数
       responses:
         '200':
           description: 成功
@@ -4091,9 +4143,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/WmsLocationVO'
+                        $ref: '#/components/schemas/PageResult'
   /admin/wms-location/{id}:
     get:
       tags:
@@ -4192,7 +4242,22 @@ paths:
     get:
       tags:
         - wms-stock-doc
-      summary: 查询库存单据列表
+      summary: 查询库存单据列表（V2.3 分页）
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 当前页码
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 15
+          description: 每页条数
       responses:
         '200':
           description: 成功
@@ -4204,9 +4269,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/WmsStockDocVO'
+                        $ref: '#/components/schemas/PageResult'
   /admin/wms-stock-doc/{id}:
     get:
       tags:

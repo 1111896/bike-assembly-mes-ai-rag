@@ -1,10 +1,10 @@
 import request from './request'
-import type { WmsLocation } from '@/types/api'
+import type { WmsLocation, PageResult } from '@/types/api'
 
 const BASE = '/admin/wms-location'
 
 export function getWmsLocationList(params?: Record<string, unknown>) {
-  return request.get(`${BASE}/list`, { params })
+  return request.get<PageResult<WmsLocation>>(`${BASE}/list`, { params })
 }
 
 export function getWmsLocationById(id: number) {

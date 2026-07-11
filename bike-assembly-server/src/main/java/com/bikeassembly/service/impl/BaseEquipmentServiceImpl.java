@@ -1,6 +1,8 @@
 package com.bikeassembly.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.BaseEquipmentDTO;
@@ -8,6 +10,7 @@ import com.bikeassembly.entity.BaseEquipment;
 import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.BaseEquipmentMapper;
 import com.bikeassembly.mapper.BaseWorkUnitMapper;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.BaseEquipmentService;
 import com.bikeassembly.vo.BaseEquipmentVO;
 import lombok.extern.slf4j.Slf4j;
@@ -16,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @Slf4j
@@ -72,12 +76,16 @@ public class BaseEquipmentServiceImpl extends ServiceImpl<BaseEquipmentMapper, B
     }
 
     @Override
-    public List<BaseEquipmentVO> listEquipments(String equipmentCode, String equipmentName) {
+    public PageResult<BaseEquipmentVO> listEquipments(Long page, Long size, String equipmentCode, String equipmentName) {
         LambdaQueryWrapper<BaseEquipment> wrapper = new LambdaQueryWrapper<>();
         wrapper.like(equipmentCode != null && !equipmentCode.isBlank(), BaseEquipment::getEquipmentCode, equipmentCode)
                .like(equipmentName != null && !equipmentName.isBlank(), BaseEquipment::getEquipmentName, equipmentName);
-        List<BaseEquipment> entities = baseEquipmentMapper.selectList(wrapper);
-        return entities.stream().map(this::toVO).toList();
+        Page<BaseEquipment> pageParam = new Page<>(page, size);
+        IPage<BaseEquipment> pageResult = baseEquipmentMapper.selectPage(pageParam, wrapper);
+        List<BaseEquipmentVO> records = pageResult.getRecords().stream()
+                .map(this::toVO)
+                .collect(Collectors.toList());
+        return PageResult.of(records, pageResult.getTotal(), pageResult.getCurrent(), pageResult.getSize());
     }
 
     @Override

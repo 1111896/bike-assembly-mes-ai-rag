@@ -3,9 +3,8 @@ package com.bikeassembly.service;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.bikeassembly.dto.BaseEquipmentDTO;
 import com.bikeassembly.entity.BaseEquipment;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.vo.BaseEquipmentVO;
-
-import java.util.List;
 
 public interface BaseEquipmentService extends IService<BaseEquipment> {
 
@@ -15,7 +14,7 @@ public interface BaseEquipmentService extends IService<BaseEquipment> {
 
     BaseEquipmentVO getEquipmentById(Long id);
 
-    List<BaseEquipmentVO> listEquipments(String equipmentCode, String equipmentName);
+    PageResult<BaseEquipmentVO> listEquipments(Long page, Long size, String equipmentCode, String equipmentName);
 
     void deleteEquipment(Long id);
 }

@@ -1,10 +1,10 @@
 import request from './request'
-import type { BaseItem } from '@/types/api'
+import type { BaseItem, PageResult } from '@/types/api'
 
 const BASE = '/admin/base-item'
 
 export function getBaseItemList(params?: Record<string, unknown>) {
-  return request.get(`${BASE}/list`, { params })
+  return request.get<PageResult<BaseItem>>(`${BASE}/list`, { params })
 }
 
 export function getBaseItemById(id: number) {
