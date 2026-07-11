@@ -1,10 +1,10 @@
 import request from './request'
-import type { QmsInspection } from '@/types/api'
+import type { PageResult, QmsInspection } from '@/types/api'
 
 const BASE = '/admin/qms-inspection'
 
 export function getQmsInspectionList(params?: Record<string, unknown>) {
-  return request.get(`${BASE}/list`, { params })
+  return request.get<PageResult<QmsInspection>>(`${BASE}/list`, { params })
 }
 
 export function getQmsInspectionById(id: number) {

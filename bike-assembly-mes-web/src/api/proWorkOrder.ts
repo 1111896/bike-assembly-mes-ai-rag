@@ -1,10 +1,10 @@
 import request from './request'
-import type { ProWorkOrder } from '@/types/api'
+import type { PageResult, ProWorkOrder } from '@/types/api'
 
 const BASE = '/admin/pro-work-order'
 
 export function getProWorkOrderList(params?: Record<string, unknown>) {
-  return request.get(`${BASE}/list`, { params })
+  return request.get<PageResult<ProWorkOrder>>(`${BASE}/list`, { params })
 }
 
 export function getProWorkOrderById(id: number) {

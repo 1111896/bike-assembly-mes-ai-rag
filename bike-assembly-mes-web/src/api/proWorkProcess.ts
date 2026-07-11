@@ -1,10 +1,10 @@
 import request from './request'
-import type { ProWorkProcess } from '@/types/api'
+import type { PageResult, ProWorkProcess } from '@/types/api'
 
 const BASE = '/admin/pro-work-process'
 
 export function getProWorkProcessList(params?: Record<string, unknown>) {
-  return request.get(`${BASE}/list`, { params })
+  return request.get<PageResult<ProWorkProcess>>(`${BASE}/list`, { params })
 }
 
 export function getProWorkProcessById(id: number) {

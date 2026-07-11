@@ -1,6 +1,7 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.ProWorkProcessDTO;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.ProWorkProcessService;
 import com.bikeassembly.validation.OnCreate;
@@ -16,9 +17,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/admin/pro-work-process")
@@ -29,9 +29,10 @@ public class ProWorkProcessController {
     private ProWorkProcessService proWorkProcessService;
 
     @GetMapping("/list")
-    public Result<List<ProWorkProcessVO>> list() {
-        List<ProWorkProcessVO> voList = proWorkProcessService.listProWorkProcesses();
-        return Result.success(voList);
+    public Result<PageResult<ProWorkProcessVO>> list(@RequestParam(defaultValue = "1") Long page,
+                                                      @RequestParam(defaultValue = "15") Long size) {
+        PageResult<ProWorkProcessVO> pageResult = proWorkProcessService.listProWorkProcesses(page, size);
+        return Result.success(pageResult);
     }
 
     @GetMapping("/{id}")

@@ -3,9 +3,8 @@ package com.bikeassembly.service;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.bikeassembly.dto.QmsInspectionDTO;
 import com.bikeassembly.entity.QmsInspection;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.vo.QmsInspectionVO;
-
-import java.util.List;
 
 public interface QmsInspectionService extends IService<QmsInspection> {
 
@@ -15,7 +14,7 @@ public interface QmsInspectionService extends IService<QmsInspection> {
 
     QmsInspectionVO getQmsInspectionById(Long id);
 
-    List<QmsInspectionVO> listQmsInspections(String inspectionNo, String itemName, String inspector);
+    PageResult<QmsInspectionVO> listQmsInspections(Long page, Long size, String inspectionNo, String itemName, String inspector);
 
     void deleteQmsInspection(Long id);
 }

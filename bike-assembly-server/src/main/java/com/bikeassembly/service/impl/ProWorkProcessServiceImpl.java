@@ -1,5 +1,7 @@
 package com.bikeassembly.service.impl;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.ProWorkProcessDTO;
@@ -9,6 +11,7 @@ import com.bikeassembly.mapper.BaseEquipmentMapper;
 import com.bikeassembly.mapper.BaseProcessMapper;
 import com.bikeassembly.mapper.ProWorkOrderMapper;
 import com.bikeassembly.mapper.ProWorkProcessMapper;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.ProWorkProcessService;
 import com.bikeassembly.vo.ProWorkProcessVO;
 import lombok.extern.slf4j.Slf4j;
@@ -17,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @Slf4j
@@ -95,9 +99,13 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
     }
 
     @Override
-    public List<ProWorkProcessVO> listProWorkProcesses() {
-        List<ProWorkProcess> entities = proWorkProcessMapper.selectList(null);
-        return entities.stream().map(this::toVO).toList();
+    public PageResult<ProWorkProcessVO> listProWorkProcesses(Long page, Long size) {
+        Page<ProWorkProcess> pageParam = new Page<>(page, size);
+        IPage<ProWorkProcess> pageResult = proWorkProcessMapper.selectPage(pageParam, null);
+        List<ProWorkProcessVO> records = pageResult.getRecords().stream()
+                .map(this::toVO)
+                .collect(Collectors.toList());
+        return PageResult.of(records, pageResult.getTotal(), pageResult.getCurrent(), pageResult.getSize());
     }
 
     @Override

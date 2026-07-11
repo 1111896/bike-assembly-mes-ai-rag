@@ -10,7 +10,7 @@
     <div class="search-bar">
       <el-input v-model="searchForm.operator" placeholder="操作员（本地筛选）" clearable />
       <el-input v-model="searchForm.qcResult" placeholder="质检结果（本地筛选）" clearable />
-      <el-button type="primary" @click="fetchList">查询</el-button>
+      <el-button type="primary" @click="handleSearch">查询</el-button>
       <el-button @click="resetSearch">重置</el-button>
     </div>
 
@@ -67,6 +67,19 @@
         </template>
       </el-table-column>
     </el-table>
+
+    <!-- V2.3 分页 -->
+    <div class="pagination-bar">
+      <el-pagination
+        v-model:current-page="query.page"
+        v-model:page-size="query.size"
+        :total="total"
+        :page-sizes="[15, 30, 50, 100]"
+        layout="total, sizes, prev, pager, next, jumper"
+        @current-change="fetchList"
+        @size-change="fetchList"
+      />
+    </div>
 
     <!-- 新增/编辑对话框 -->
     <el-dialog
@@ -163,11 +176,17 @@ import type { ProWorkProcess } from '@/types/api'
 
 const tableData = ref<ProWorkProcess[]>([])
 const loading = ref(false)
+const total = ref(0)
 const dialogVisible = ref(false)
 const isEdit = ref(false)
 const submitting = ref(false)
 const formRef = ref<FormInstance>()
 const editId = ref<number>()
+
+const query = reactive({
+  page: 1,
+  size: 15
+})
 
 const searchForm = reactive({
   operator: '',
@@ -210,9 +229,10 @@ onMounted(() => {
 async function fetchList() {
   loading.value = true
   try {
-    const res = await getProWorkProcessList()
-    const allData: ProWorkProcess[] = Array.isArray(res) ? res : (res?.records || [])
-    // 前端本地筛选（后端 list() 暂无筛选参数）
+    const res = await getProWorkProcessList({ page: query.page, size: query.size })
+    const allData: ProWorkProcess[] = Array.isArray(res?.records) ? res.records : []
+    total.value = res?.total ?? 0
+    // 前端本地筛选（仅作用于当前页；服务端筛选后续 V2.4 再做）
     const op = searchForm.operator.trim().toLowerCase()
     const qc = searchForm.qcResult.trim().toLowerCase()
     tableData.value = allData.filter(item => {
@@ -227,6 +247,12 @@ async function fetchList() {
 function resetSearch() {
   searchForm.operator = ''
   searchForm.qcResult = ''
+  query.page = 1
+  fetchList()
+}
+
+function handleSearch() {
+  query.page = 1
   fetchList()
 }
 

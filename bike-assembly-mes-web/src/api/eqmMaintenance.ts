@@ -1,10 +1,10 @@
 import request from './request'
-import type { EqmMaintenance } from '@/types/api'
+import type { PageResult, EqmMaintenance } from '@/types/api'
 
 const BASE = '/admin/eqm-maintenance'
 
 export function getEqmMaintenanceList(params?: Record<string, unknown>) {
-  return request.get(`${BASE}/list`, { params })
+  return request.get<PageResult<EqmMaintenance>>(`${BASE}/list`, { params })
 }
 
 export function getEqmMaintenanceById(id: number) {

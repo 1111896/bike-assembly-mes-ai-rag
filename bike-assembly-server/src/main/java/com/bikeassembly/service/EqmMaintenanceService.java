@@ -3,9 +3,8 @@ package com.bikeassembly.service;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.bikeassembly.dto.EqmMaintenanceDTO;
 import com.bikeassembly.entity.EqmMaintenance;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.vo.EqmMaintenanceVO;
-
-import java.util.List;
 
 public interface EqmMaintenanceService extends IService<EqmMaintenance> {
 
@@ -15,7 +14,7 @@ public interface EqmMaintenanceService extends IService<EqmMaintenance> {
 
     EqmMaintenanceVO getEqmMaintenanceById(Long id);
 
-    List<EqmMaintenanceVO> listEqmMaintenances();
+    PageResult<EqmMaintenanceVO> listEqmMaintenances(Long page, Long size);
 
     void deleteEqmMaintenance(Long id);
 }

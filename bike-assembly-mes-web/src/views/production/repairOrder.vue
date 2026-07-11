@@ -10,7 +10,7 @@
     <div class="search-bar">
       <el-input v-model="searchForm.reportUser" placeholder="报修人（本地筛选）" clearable />
       <el-input v-model="searchForm.status" placeholder="状态（本地筛选）" clearable />
-      <el-button type="primary" @click="fetchList">查询</el-button>
+      <el-button type="primary" @click="handleSearch">查询</el-button>
       <el-button @click="resetSearch">重置</el-button>
     </div>
 
@@ -66,6 +66,19 @@
         </template>
       </el-table-column>
     </el-table>
+
+    <!-- V2.3 分页 -->
+    <div class="pagination-bar">
+      <el-pagination
+        v-model:current-page="query.page"
+        v-model:page-size="query.size"
+        :total="total"
+        :page-sizes="[15, 30, 50, 100]"
+        layout="total, sizes, prev, pager, next, jumper"
+        @current-change="fetchList"
+        @size-change="fetchList"
+      />
+    </div>
 
     <!-- 新增/编辑对话框 -->
     <el-dialog
@@ -148,11 +161,17 @@ import type { EqmRepairOrder } from '@/types/api'
 
 const tableData = ref<EqmRepairOrder[]>([])
 const loading = ref(false)
+const total = ref(0)
 const dialogVisible = ref(false)
 const isEdit = ref(false)
 const submitting = ref(false)
 const formRef = ref<FormInstance>()
 const editId = ref<number>()
+
+const query = reactive({
+  page: 1,
+  size: 15
+})
 
 const searchForm = reactive({
   reportUser: '',
@@ -193,9 +212,10 @@ onMounted(() => {
 async function fetchList() {
   loading.value = true
   try {
-    const res = await getEqmRepairOrderList()
-    const allData: EqmRepairOrder[] = Array.isArray(res) ? res : (res?.records || [])
-    // 前端本地筛选（后端 list() 暂无筛选参数）
+    const res = await getEqmRepairOrderList({ page: query.page, size: query.size })
+    const allData: EqmRepairOrder[] = Array.isArray(res?.records) ? res.records : []
+    total.value = res?.total ?? 0
+    // 前端本地筛选（仅作用于当前页；服务端筛选后续 V2.4 再做）
     const user = searchForm.reportUser.trim().toLowerCase()
     const st = searchForm.status.trim().toLowerCase()
     tableData.value = allData.filter(item => {
@@ -210,6 +230,12 @@ async function fetchList() {
 function resetSearch() {
   searchForm.reportUser = ''
   searchForm.status = ''
+  query.page = 1
+  fetchList()
+}
+
+function handleSearch() {
+  query.page = 1
   fetchList()
 }
 

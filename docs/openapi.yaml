@@ -3362,8 +3362,22 @@ paths:
     get:
       tags:
         - pro-work-order
-      summary: 查询生产工单列表
+      summary: 查询生产工单列表（V2.3 分页）
       parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 当前页码
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 15
+          description: 每页条数
         - name: orderNo
           in: query
           required: false
@@ -3387,9 +3401,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/ProWorkOrderVO'
+                        $ref: '#/components/schemas/PageResult'
   /admin/pro-work-order/{id}:
     get:
       tags:
@@ -3488,7 +3500,22 @@ paths:
     get:
       tags:
         - pro-work-process
-      summary: 查询生产工序流转列表
+      summary: 查询生产工序流转列表（V2.3 分页）
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 当前页码
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 15
+          description: 每页条数
       responses:
         '200':
           description: 成功
@@ -3500,9 +3527,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/ProWorkProcessVO'
+                        $ref: '#/components/schemas/PageResult'
   /admin/pro-work-process/{id}:
     get:
       tags:
@@ -3601,8 +3626,22 @@ paths:
     get:
       tags:
         - qms-inspection
-      summary: 查询质检单列表
+      summary: 查询质检单列表（V2.3 分页）
       parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 当前页码
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 15
+          description: 每页条数
         - name: inspectionNo
           in: query
           required: false
@@ -3632,9 +3671,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/QmsInspectionVO'
+                        $ref: '#/components/schemas/PageResult'
   /admin/qms-inspection/{id}:
     get:
       tags:
@@ -4368,7 +4405,22 @@ paths:
     get:
       tags:
         - eqm-maintenance
-      summary: 查询设备保养列表
+      summary: 查询设备保养列表（V2.3 分页）
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 当前页码
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 15
+          description: 每页条数
       responses:
         '200':
           description: 成功
@@ -4380,9 +4432,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/EqmMaintenanceVO'
+                        $ref: '#/components/schemas/PageResult'
   /admin/eqm-maintenance/{id}:
     get:
       tags:
@@ -4481,7 +4531,22 @@ paths:
     get:
       tags:
         - eqm-repair-order
-      summary: 查询设备维修工单列表
+      summary: 查询设备维修工单列表（V2.3 分页）
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 当前页码
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 15
+          description: 每页条数
       responses:
         '200':
           description: 成功
@@ -4493,9 +4558,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/EqmRepairOrderVO'
+                        $ref: '#/components/schemas/PageResult'
   /admin/eqm-repair-order/{id}:
     get:
       tags:

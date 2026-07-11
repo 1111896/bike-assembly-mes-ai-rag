@@ -31,4 +31,23 @@
         ORDER BY qi.inspection_time DESC
     </select>
 
+    <select id="selectPageByCondition" resultType="com.bikeassembly.entity.QmsInspection">
+        SELECT qi.*
+        FROM qms_inspection qi
+        LEFT JOIN pro_work_order wo ON wo.work_order_id = qi.work_order_id
+        LEFT JOIN base_item bi ON bi.item_id = wo.item_id
+        <where>
+            <if test="inspectionNo != null and inspectionNo != ''">
+                AND qi.inspection_no LIKE concat('%', #{inspectionNo}, '%')
+            </if>
+            <if test="itemName != null and itemName != ''">
+                AND bi.item_name LIKE concat('%', #{itemName}, '%')
+            </if>
+            <if test="inspector != null and inspector != ''">
+                AND qi.inspector LIKE concat('%', #{inspector}, '%')
+            </if>
+        </where>
+        ORDER BY qi.inspection_time DESC
+    </select>
+
 </mapper>

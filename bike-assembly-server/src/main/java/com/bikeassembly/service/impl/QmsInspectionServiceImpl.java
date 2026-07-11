@@ -1,6 +1,8 @@
 package com.bikeassembly.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.QmsInspectionDTO;
@@ -8,6 +10,7 @@ import com.bikeassembly.entity.QmsInspection;
 import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.ProWorkOrderMapper;
 import com.bikeassembly.mapper.QmsInspectionMapper;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.QmsInspectionService;
 import com.bikeassembly.vo.QmsInspectionVO;
 import lombok.extern.slf4j.Slf4j;
@@ -16,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @Slf4j
@@ -77,17 +81,21 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
     }
 
     @Override
-    public List<QmsInspectionVO> listQmsInspections(String inspectionNo, String itemName, String inspector) {
+    public PageResult<QmsInspectionVO> listQmsInspections(Long page, Long size, String inspectionNo, String itemName, String inspector) {
         boolean hasFilter = (inspectionNo != null && !inspectionNo.isBlank())
                 || (itemName != null && !itemName.isBlank())
                 || (inspector != null && !inspector.isBlank());
-        List<QmsInspection> entities;
+        Page<QmsInspection> pageParam = new Page<>(page, size);
+        IPage<QmsInspection> pageResult;
         if (hasFilter) {
-            entities = qmsInspectionMapper.selectListByCondition(inspectionNo, itemName, inspector);
+            pageResult = qmsInspectionMapper.selectPageByCondition(pageParam, inspectionNo, itemName, inspector);
         } else {
-            entities = qmsInspectionMapper.selectList(null);
+            pageResult = qmsInspectionMapper.selectPage(pageParam, null);
         }
-        return entities.stream().map(this::toVO).toList();
+        List<QmsInspectionVO> records = pageResult.getRecords().stream()
+                .map(this::toVO)
+                .collect(Collectors.toList());
+        return PageResult.of(records, pageResult.getTotal(), pageResult.getCurrent(), pageResult.getSize());
     }
 
     @Override

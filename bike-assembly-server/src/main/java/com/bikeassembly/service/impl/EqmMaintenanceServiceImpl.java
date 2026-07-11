@@ -1,5 +1,7 @@
 package com.bikeassembly.service.impl;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.EqmMaintenanceDTO;
@@ -7,6 +9,7 @@ import com.bikeassembly.entity.EqmMaintenance;
 import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.BaseEquipmentMapper;
 import com.bikeassembly.mapper.EqmMaintenanceMapper;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.EqmMaintenanceService;
 import com.bikeassembly.vo.EqmMaintenanceVO;
 import lombok.extern.slf4j.Slf4j;
@@ -15,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @Slf4j
@@ -67,9 +71,13 @@ public class EqmMaintenanceServiceImpl extends ServiceImpl<EqmMaintenanceMapper,
     }
 
     @Override
-    public List<EqmMaintenanceVO> listEqmMaintenances() {
-        List<EqmMaintenance> entities = eqmMaintenanceMapper.selectList(null);
-        return entities.stream().map(this::toVO).toList();
+    public PageResult<EqmMaintenanceVO> listEqmMaintenances(Long page, Long size) {
+        Page<EqmMaintenance> pageParam = new Page<>(page, size);
+        IPage<EqmMaintenance> pageResult = eqmMaintenanceMapper.selectPage(pageParam, null);
+        List<EqmMaintenanceVO> records = pageResult.getRecords().stream()
+                .map(this::toVO)
+                .collect(Collectors.toList());
+        return PageResult.of(records, pageResult.getTotal(), pageResult.getCurrent(), pageResult.getSize());
     }
 
     @Override

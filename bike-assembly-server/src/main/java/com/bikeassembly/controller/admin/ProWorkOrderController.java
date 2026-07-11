@@ -1,6 +1,7 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.ProWorkOrderDTO;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.ProWorkOrderService;
 import com.bikeassembly.validation.OnCreate;
@@ -19,8 +20,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
-
 @RestController
 @RequestMapping("/admin/pro-work-order")
 @Slf4j
@@ -30,10 +29,12 @@ public class ProWorkOrderController {
     private ProWorkOrderService proWorkOrderService;
 
     @GetMapping("/list")
-    public Result<List<ProWorkOrderVO>> list(@RequestParam(required = false) String orderNo,
-                                              @RequestParam(required = false) String productName) {
-        List<ProWorkOrderVO> voList = proWorkOrderService.listProWorkOrders(orderNo, productName);
-        return Result.success(voList);
+    public Result<PageResult<ProWorkOrderVO>> list(@RequestParam(defaultValue = "1") Long page,
+                                                    @RequestParam(defaultValue = "15") Long size,
+                                                    @RequestParam(required = false) String orderNo,
+                                                    @RequestParam(required = false) String productName) {
+        PageResult<ProWorkOrderVO> pageResult = proWorkOrderService.listProWorkOrders(page, size, orderNo, productName);
+        return Result.success(pageResult);
     }
 
     @GetMapping("/{id}")

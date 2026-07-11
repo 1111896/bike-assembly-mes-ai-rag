@@ -3,9 +3,8 @@ package com.bikeassembly.service;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.bikeassembly.dto.ProWorkOrderDTO;
 import com.bikeassembly.entity.ProWorkOrder;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.vo.ProWorkOrderVO;
-
-import java.util.List;
 
 public interface ProWorkOrderService extends IService<ProWorkOrder> {
 
@@ -15,7 +14,7 @@ public interface ProWorkOrderService extends IService<ProWorkOrder> {
 
     ProWorkOrderVO getProWorkOrderById(Long id);
 
-    List<ProWorkOrderVO> listProWorkOrders(String orderNo, String productName);
+    PageResult<ProWorkOrderVO> listProWorkOrders(Long page, Long size, String orderNo, String productName);
 
     void deleteProWorkOrder(Long id);
 }

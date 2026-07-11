@@ -1,6 +1,7 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.EqmMaintenanceDTO;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.EqmMaintenanceService;
 import com.bikeassembly.validation.OnCreate;
@@ -16,9 +17,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/admin/eqm-maintenance")
@@ -29,9 +29,10 @@ public class EqmMaintenanceController {
     private EqmMaintenanceService eqmMaintenanceService;
 
     @GetMapping("/list")
-    public Result<List<EqmMaintenanceVO>> list() {
-        List<EqmMaintenanceVO> voList = eqmMaintenanceService.listEqmMaintenances();
-        return Result.success(voList);
+    public Result<PageResult<EqmMaintenanceVO>> list(@RequestParam(defaultValue = "1") Long page,
+                                                      @RequestParam(defaultValue = "15") Long size) {
+        PageResult<EqmMaintenanceVO> pageResult = eqmMaintenanceService.listEqmMaintenances(page, size);
+        return Result.success(pageResult);
     }
 
     @GetMapping("/{id}")

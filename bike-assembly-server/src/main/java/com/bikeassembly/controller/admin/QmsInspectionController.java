@@ -1,6 +1,7 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.QmsInspectionDTO;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.QmsInspectionService;
 import com.bikeassembly.validation.OnCreate;
@@ -19,8 +20,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
-
 @RestController
 @RequestMapping("/admin/qms-inspection")
 @Slf4j
@@ -30,11 +29,13 @@ public class QmsInspectionController {
     private QmsInspectionService qmsInspectionService;
 
     @GetMapping("/list")
-    public Result<List<QmsInspectionVO>> list(@RequestParam(required = false) String inspectionNo,
-                                               @RequestParam(required = false) String itemName,
-                                               @RequestParam(required = false) String inspector) {
-        List<QmsInspectionVO> voList = qmsInspectionService.listQmsInspections(inspectionNo, itemName, inspector);
-        return Result.success(voList);
+    public Result<PageResult<QmsInspectionVO>> list(@RequestParam(defaultValue = "1") Long page,
+                                                     @RequestParam(defaultValue = "15") Long size,
+                                                     @RequestParam(required = false) String inspectionNo,
+                                                     @RequestParam(required = false) String itemName,
+                                                     @RequestParam(required = false) String inspector) {
+        PageResult<QmsInspectionVO> pageResult = qmsInspectionService.listQmsInspections(page, size, inspectionNo, itemName, inspector);
+        return Result.success(pageResult);
     }
 
     @GetMapping("/{id}")

@@ -1,6 +1,8 @@
 package com.bikeassembly.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.ProWorkOrderDTO;
@@ -9,6 +11,7 @@ import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.BaseItemMapper;
 import com.bikeassembly.mapper.BaseWorkUnitMapper;
 import com.bikeassembly.mapper.ProWorkOrderMapper;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.ProWorkOrderService;
 import com.bikeassembly.vo.ProWorkOrderVO;
 import lombok.extern.slf4j.Slf4j;
@@ -17,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @Slf4j
@@ -90,16 +94,20 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
     }
 
     @Override
-    public List<ProWorkOrderVO> listProWorkOrders(String orderNo, String productName) {
+    public PageResult<ProWorkOrderVO> listProWorkOrders(Long page, Long size, String orderNo, String productName) {
         boolean hasFilter = (orderNo != null && !orderNo.isBlank())
                 || (productName != null && !productName.isBlank());
-        List<ProWorkOrder> entities;
+        Page<ProWorkOrder> pageParam = new Page<>(page, size);
+        IPage<ProWorkOrder> pageResult;
         if (hasFilter) {
-            entities = proWorkOrderMapper.selectListByCondition(orderNo, productName);
+            pageResult = proWorkOrderMapper.selectPageByCondition(pageParam, orderNo, productName);
         } else {
-            entities = proWorkOrderMapper.selectList(null);
+            pageResult = proWorkOrderMapper.selectPage(pageParam, null);
         }
-        return entities.stream().map(this::toVO).toList();
+        List<ProWorkOrderVO> records = pageResult.getRecords().stream()
+                .map(this::toVO)
+                .collect(Collectors.toList());
+        return PageResult.of(records, pageResult.getTotal(), pageResult.getCurrent(), pageResult.getSize());
     }
 
     @Override
