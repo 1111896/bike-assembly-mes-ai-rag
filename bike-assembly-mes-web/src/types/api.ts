@@ -267,6 +267,7 @@ export interface SysMenu {
   menuName: string
   path: string
   perms: string
+  /** M=目录, C=菜单, F=按钮 */
   menuType: string
   orderNum: number
   status: string

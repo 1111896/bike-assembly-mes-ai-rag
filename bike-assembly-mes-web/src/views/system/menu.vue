@@ -9,7 +9,7 @@
     <!-- 搜索栏（在当前已加载数据中筛选） -->
     <div class="search-bar">
       <el-input v-model="searchForm.menuName" placeholder="菜单名称（本地筛选）" clearable />
-      <el-input v-model="searchForm.menuType" placeholder="菜单类型（本地筛选）" clearable />
+      <el-input v-model="searchForm.menuType" placeholder="M/C/F（本地筛选）" clearable />
       <el-button type="primary" @click="fetchList">查询</el-button>
       <el-button @click="resetSearch">重置</el-button>
     </div>
@@ -30,10 +30,10 @@
       <el-table-column prop="menuType" label="菜单类型" width="100">
         <template #default="{ row }">
           <el-tag
-            :type="row.menuType === '目录' ? '' : row.menuType === '菜单' ? 'success' : 'warning'"
+            :type="row.menuType === 'M' ? 'primary' : row.menuType === 'C' ? 'success' : 'warning'"
             size="small"
           >
-            {{ row.menuType || '-' }}
+            {{ row.menuType === 'M' ? '目录' : row.menuType === 'C' ? '菜单' : row.menuType === 'F' ? '按钮' : (row.menuType || '-') }}
           </el-tag>
         </template>
       </el-table-column>
@@ -84,9 +84,9 @@
         </el-form-item>
         <el-form-item label="菜单类型" prop="menuType">
           <el-select v-model="form.menuType" placeholder="请选择菜单类型" style="width: 100%">
-            <el-option label="目录" value="目录" />
-            <el-option label="菜单" value="菜单" />
-            <el-option label="按钮" value="按钮" />
+            <el-option label="目录 (M)" value="M" />
+            <el-option label="菜单 (C)" value="C" />
+            <el-option label="按钮 (F)" value="F" />
           </el-select>
         </el-form-item>
         <el-form-item label="排序" prop="orderNum">

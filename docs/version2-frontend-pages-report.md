@@ -88,7 +88,7 @@
 
 清理策略：`DELETE FROM sys_menu WHERE perms LIKE 'demo_%'`
 
-> ⚠️ 注意：sys-menu 页面当前 `menuType` 表单使用中文值（"目录"/"菜单"/"按钮"），但 DB 列是 `CHAR(1)`。种子数据直接使用编码 `M`/`C`。此 bug 将在后续版本修复（不在 V2.1 范围）。
+> ⚠️ 注意：sys-menu 页面当前 `menuType` 表单使用中文值（"目录"/"菜单"/"按钮"），但 DB 列是 `CHAR(1)`。种子数据直接使用编码 `M`/`C`。此 bug 已在 V2.1.1 修复。
 
 #### sys-oper-log (`views/system/operLog.vue`)
 
@@ -112,7 +112,31 @@
 - computed rules 区分新增/编辑校验规则
 - request 拦截器统一错误处理
 
+### 3.4 Batch 4 — V2.1.1 sys-menu menuType 修复
+
+#### sys-menu (`views/system/menu.vue`)
+
+**背景**：V2.1 报告中已知问题 #1 指出，sys-menu 页面 `menuType` 表单使用中文值（"目录"/"菜单"/"按钮"），但数据库 `sys_menu.menu_type` 是 `CHAR(1)`，种子数据使用 `M`/`C`/`F` 编码。前端提交中文值到 `CHAR(1)` 字段会导致截断或数据库错误。
+
+| 字段 | 修复前 | 修复后 |
+|------|--------|--------|
+| `menuType` 表单 | `<el-option>` value="目录"/"菜单"/"按钮" | value="M"/"C"/"F"，label="目录 (M)"/"菜单 (C)"/"按钮 (F)" |
+| `menuType` 表格 Tag | 匹配中文值，type: ''/success/warning | 匹配编码 M/C/F，显示中文："目录"/"菜单"/"按钮"，type: primary/success/warning |
+| 提交值 | "目录"/"菜单"/"按钮"（中文 → CHAR(1) 截断） | "M"/"C"/"F"（正确编码） |
+| 搜索栏 placeholder | "菜单类型（本地筛选）" | "M/C/F（本地筛选）" |
+| `openapi.yaml` SysMenuDTO.menuType | `maxLength: 1`（无 enum） | + `enum: [M, C, F]`，description 统一为 "M=目录，C=菜单，F=按钮" |
+| `openapi.yaml` SysMenuVO.menuType | 无 description/maxLength | + `description: M=目录，C=菜单，F=按钮` + `maxLength: 1` |
+| `types/api.ts` SysMenu.menuType | `menuType: string` | + `/** M=目录, C=菜单, F=按钮 */ menuType: string` |
+
+**修改文件**：
+- `bike-assembly-mes-web/src/views/system/menu.vue` — 表单 + 表格 + 搜索栏
+- `bike-assembly-mes-web/src/types/api.ts` — 注释
+- `docs/openapi.yaml` — SysMenuDTO + SysMenuVO 约束
+
+**构建结果**：✅ `npm run build` 成功（vue-tsc 零错误，vite build 11.51s）
+
 ---
+
 
 ## 4. 每个页面对应接口
 
@@ -137,16 +161,19 @@
 | 3 | `bike-assembly-mes-web/src/views/quality/defect.vue` | +27 -6 | status 缺陷处理状态 |
 | 4 | `bike-assembly-mes-web/src/views/system/operLog.vue` | +27 -6 | operType 英文编码 |
 | 5 | `sql/dev-seed-demo-data.sql` | +112 -4 | sys_role + sys_menu 清理+种子数据 |
+| 6 | `bike-assembly-mes-web/src/views/system/menu.vue` | +5 -5 | V2.1.1: menuType 编码化 M/C/F |
+| 7 | `bike-assembly-mes-web/src/types/api.ts` | +1 -1 | V2.1.1: SysMenu.menuType 注释 |
+| 8 | `docs/openapi.yaml` | +4 -2 | V2.1.1: SysMenuDTO enum + SysMenuVO 描述 |
 
-**总计**: 5 个文件，+201 行，-32 行。
+**总计**: 8 个文件，V2.1 +201/-32，V2.1.1 +10/-8。
 
 **未修改的文件（已验证完整）**：
 
 - `bike-assembly-mes-web/src/views/system/user.vue` — 已完善
 - `bike-assembly-mes-web/src/views/system/role.vue` — 骨架完整
-- `bike-assembly-mes-web/src/views/system/menu.vue` — 骨架完整（menuType 中文值不匹配问题待后续修复）
-- 所有 `src/api/*.ts` — 无需修改
-- `src/types/api.ts` — 无需修改
+- `bike-assembly-mes-web/src/views/system/menu.vue` — ✅ V2.1.1 已修复 menuType 编码问题
+- 所有 `src/api/*.ts` — 无需修改（V2.1.1 仅修改注释）
+- `src/types/api.ts` — V2.1.1 补充 menuType 注释
 - `src/router/index.ts` — 无需修改
 - `src/layout/index.vue` — 无需修改
 
@@ -165,6 +192,10 @@ Batch 2 构建:
   ✅ TypeScript type check: PASSED (零错误)
   ✅ Vite production build: PASSED (12.51s)
 
+V2.1.1 构建:
+  ✅ TypeScript type check: PASSED (零错误)
+  ✅ Vite production build: PASSED (11.51s)
+
 最终状态: BUILD SUCCESS
 ```
 
@@ -179,9 +210,9 @@ Batch 2 构建:
 
 ### 7.1 本次未修复（不在 V2.1 范围）
 
-| # | 问题 | 模块 | 严重度 | 建议修复版本 |
-|---|------|------|:--:|------|
-| 1 | `sys-menu` 页面 `menuType` 表单发中文值到 `CHAR(1)` DB 列 | sys-menu | 🔴 高 | V2.2 |
+| # | 问题 | 模块 | 严重度 | 状态 |
+|---|------|------|:--:|:--:|
+| 1 | ~~`sys-menu` 页面 `menuType` 表单发中文值到 `CHAR(1)` DB 列~~ | sys-menu | — | ✅ V2.1.1 已修复 |
 | 2 | `wms-stock-doc` 旧 demo 数据 `docType` 可能是中文值 | wms-stock-doc | 🟡 中 | 数据迁移 |
 | 3 | `sys-oper-log` demo 数据 `operUser='admin'` 不带 `demo_` 前缀 | sys-oper-log | 🟢 低 | 数据清理 |
 | 4 | `init.sql` 中 sys_role INSERT 使用 `role_code` 但 DDL 定义 `role_key` | 数据库 | 🟡 中 | DDL/init 一致性 |
@@ -192,7 +223,7 @@ Batch 2 构建:
 
 - **wms-stock-doc status 枚举**（0=草稿/1=已提交/2=已审核/3=已作废）基于一般 WMS 业务惯例暂定，如业务方有不同定义可调整。
 - **qms-defect status 枚举**（0=待处理/1=处理中/2=已闭环）同理。
-- **sys-menu menu_type 编码**（M=目录/C=菜单/F=按钮）在种子数据中使用，但页面表单尚未同步修复。
+- **sys-menu menu_type 编码**（M=目录/C=菜单/F=按钮）已在 V2.1.1 中同步修复，表单和表格均使用编码值。
 
 ---
 
@@ -214,11 +245,10 @@ V2.2 目标（按 README §10.1）：
 | 版本 | 内容 | 优先级 |
 |------|------|:--:|
 | V2.2 | 全局分页改造 | 🔴 高 |
-| V2.3 | sys-menu menuType CHAR(1) 修复 + 页面字段映射收尾 | 🟡 中 |
-| V2.4 | 工序流转状态机 | 🟡 中 |
-| V2.5 | 动态菜单路由（接入 sys_menu 表） | 🟡 中 |
-| V2.6 | RabbitMQ 端到端测试 | 🟢 低 |
-| V2.7 | 积木报表完整集成 | 🟢 低 |
+| V2.3 | 工序流转状态机 | 🟡 中 |
+| V2.4 | 动态菜单路由（接入 sys_menu 表） | 🟡 中 |
+| V2.5 | RabbitMQ 端到端测试 | 🟢 低 |
+| V2.6 | 积木报表完整集成 | 🟢 低 |
 
 ---
 
