@@ -16,11 +16,12 @@
 
     <!-- 表格 -->
     <el-table :data="tableData" border stripe v-loading="loading" style="width: 100%">
-      <el-table-column prop="orderId" label="ID" width="80" />
-      <el-table-column prop="orderNo" label="工单号" width="160" />
-      <el-table-column prop="productCode" label="产品编码" width="140" />
-      <el-table-column prop="productName" label="产品名称" width="140" />
-      <el-table-column prop="quantity" label="数量" width="80" />
+      <el-table-column prop="workOrderId" label="ID" width="80" />
+      <el-table-column prop="workOrderNo" label="工单号" width="180" />
+      <el-table-column prop="orderNo" label="订单号" width="180" />
+      <el-table-column prop="itemId" label="物料ID" width="100" />
+      <el-table-column prop="planQty" label="计划数量" width="100" />
+      <el-table-column prop="unit" label="单位" width="80" />
       <el-table-column prop="status" label="状态" width="100">
         <template #default="{ row }">
           <el-tag
@@ -31,12 +32,11 @@
       </el-table-column>
       <el-table-column prop="planStartTime" label="计划开始" width="180" />
       <el-table-column prop="planEndTime" label="计划结束" width="180" />
-      <el-table-column prop="actualStartTime" label="实际开始" width="180" />
-      <el-table-column prop="actualEndTime" label="实际结束" width="180" />
+      <el-table-column prop="createTime" label="创建时间" width="180" />
       <el-table-column label="操作" min-width="150" fixed="right">
         <template #default="{ row }">
           <el-button type="primary" link size="small" @click="handleEdit(row)">编辑</el-button>
-          <el-popconfirm title="确定删除该工单吗？" @confirm="handleDelete(row.orderId)">
+          <el-popconfirm title="确定删除该工单吗？" @confirm="handleDelete(row.workOrderId!)">
             <template #reference>
               <el-button type="danger" link size="small">删除</el-button>
             </template>
@@ -53,17 +53,26 @@
       :close-on-click-modal="false"
     >
       <el-form ref="formRef" :model="form" :rules="rules" label-width="80px">
-        <el-form-item label="工单号" prop="orderNo">
-          <el-input v-model="form.orderNo" placeholder="请输入工单号" />
+        <el-form-item label="工单号" prop="workOrderNo">
+          <el-input v-model="form.workOrderNo" placeholder="请输入工单号" />
         </el-form-item>
-        <el-form-item label="产品编码" prop="productCode">
-          <el-input v-model="form.productCode" placeholder="请输入产品编码" />
+        <el-form-item label="订单号" prop="orderNo">
+          <el-input v-model="form.orderNo" placeholder="请输入订单号" />
         </el-form-item>
-        <el-form-item label="产品名称" prop="productName">
-          <el-input v-model="form.productName" placeholder="请输入产品名称" />
+        <el-form-item label="物料ID" prop="itemId">
+          <el-input-number v-model="form.itemId" :min="1" placeholder="请输入物料ID" style="width: 100%" />
         </el-form-item>
-        <el-form-item label="数量" prop="quantity">
-          <el-input-number v-model="form.quantity" :min="1" placeholder="请输入数量" style="width: 100%" />
+        <el-form-item label="计划数量" prop="planQty">
+          <el-input-number v-model="form.planQty" :min="1" placeholder="请输入计划数量" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="单位" prop="unit">
+          <el-input v-model="form.unit" placeholder="请输入单位" />
+        </el-form-item>
+        <el-form-item label="派工单元" prop="workUnitId">
+          <el-input-number v-model="form.workUnitId" :min="1" placeholder="请输入派工单元ID" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="工艺路线" prop="routeId">
+          <el-input-number v-model="form.routeId" :min="1" placeholder="请输入工艺路线ID" style="width: 100%" />
         </el-form-item>
         <el-form-item label="状态" prop="status">
           <el-select v-model="form.status" placeholder="请选择状态" style="width: 100%">
@@ -87,24 +96,6 @@
             v-model="form.planEndTime"
             type="datetime"
             placeholder="请选择计划结束时间"
-            value-format="YYYY-MM-DD HH:mm:ss"
-            style="width: 100%"
-          />
-        </el-form-item>
-        <el-form-item label="实际开始" prop="actualStartTime">
-          <el-date-picker
-            v-model="form.actualStartTime"
-            type="datetime"
-            placeholder="请选择实际开始时间"
-            value-format="YYYY-MM-DD HH:mm:ss"
-            style="width: 100%"
-          />
-        </el-form-item>
-        <el-form-item label="实际结束" prop="actualEndTime">
-          <el-date-picker
-            v-model="form.actualEndTime"
-            type="datetime"
-            placeholder="请选择实际结束时间"
             value-format="YYYY-MM-DD HH:mm:ss"
             style="width: 100%"
           />
@@ -140,22 +131,22 @@ const searchForm = reactive({
 })
 
 const form = reactive<ProWorkOrder>({
+  workOrderNo: '',
   orderNo: '',
-  productCode: '',
-  productName: '',
-  quantity: 1,
-  status: '0',
+  itemId: undefined,
+  planQty: 1,
+  unit: '',
   planStartTime: '',
   planEndTime: '',
-  actualStartTime: '',
-  actualEndTime: ''
+  workUnitId: undefined,
+  routeId: undefined,
+  status: '0'
 })
 
 const rules: FormRules = {
-  orderNo: [{ required: true, message: '请输入工单号', trigger: 'blur' }],
-  productCode: [{ required: true, message: '请输入产品编码', trigger: 'blur' }],
-  productName: [{ required: true, message: '请输入产品名称', trigger: 'blur' }],
-  quantity: [{ required: true, message: '请输入数量', trigger: 'change' }],
+  workOrderNo: [{ required: true, message: '请输入工单号', trigger: 'blur' }],
+  itemId: [{ required: true, message: '请选择物料', trigger: 'change' }],
+  planQty: [{ required: true, message: '请输入计划数量', trigger: 'change' }],
   status: [{ required: true, message: '请选择状态', trigger: 'change' }]
 }
 
@@ -199,15 +190,16 @@ function resetSearch() {
 }
 
 function resetForm() {
+  form.workOrderNo = ''
   form.orderNo = ''
-  form.productCode = ''
-  form.productName = ''
-  form.quantity = 1
-  form.status = '0'
+  form.itemId = undefined
+  form.planQty = 1
+  form.unit = ''
   form.planStartTime = ''
   form.planEndTime = ''
-  form.actualStartTime = ''
-  form.actualEndTime = ''
+  form.workUnitId = undefined
+  form.routeId = undefined
+  form.status = '0'
 }
 
 function handleAdd() {
@@ -219,16 +211,17 @@ function handleAdd() {
 
 function handleEdit(row: ProWorkOrder) {
   isEdit.value = true
-  editId.value = row.orderId
+  editId.value = row.workOrderId
+  form.workOrderNo = row.workOrderNo
   form.orderNo = row.orderNo
-  form.productCode = row.productCode
-  form.productName = row.productName
-  form.quantity = row.quantity
-  form.status = row.status
+  form.itemId = row.itemId
+  form.planQty = row.planQty
+  form.unit = row.unit
   form.planStartTime = row.planStartTime || ''
   form.planEndTime = row.planEndTime || ''
-  form.actualStartTime = row.actualStartTime || ''
-  form.actualEndTime = row.actualEndTime || ''
+  form.workUnitId = row.workUnitId
+  form.routeId = row.routeId
+  form.status = row.status
   dialogVisible.value = true
 }
 

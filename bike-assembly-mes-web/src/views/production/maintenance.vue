@@ -51,7 +51,6 @@
           </el-tooltip>
         </template>
       </el-table-column>
-      <el-table-column prop="createTime" label="创建时间" width="180" />
       <el-table-column label="操作" min-width="150" fixed="right">
         <template #default="{ row }">
           <el-button type="primary" link size="small" @click="handleEdit(row)">编辑</el-button>

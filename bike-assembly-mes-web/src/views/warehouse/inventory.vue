@@ -18,32 +18,16 @@
     <!-- 表格 -->
     <el-table :data="tableData" border stripe v-loading="loading" style="width: 100%">
       <el-table-column prop="inventoryId" label="ID" width="80" />
-      <el-table-column prop="itemCode" label="物料编码" width="140" />
-      <el-table-column prop="itemName" label="物料名称" width="140" />
-      <el-table-column prop="warehouseCode" label="仓库编码" width="140" />
-      <el-table-column prop="warehouseName" label="仓库名称" width="140" />
-      <el-table-column prop="quantity" label="库存数量" width="100" />
-      <el-table-column prop="lockedQuantity" label="锁定数量" width="100" />
-      <el-table-column prop="availableQuantity" label="可用数量" width="100">
-        <template #default="{ row }">
-          <span :style="{ color: row.availableQuantity < 0 ? 'red' : '#67C23A', fontWeight: 'bold' }">
-            {{ row.availableQuantity }}
-          </span>
-        </template>
-      </el-table-column>
-      <el-table-column prop="unit" label="单位" width="80" />
-      <el-table-column prop="status" label="状态" width="100">
-        <template #default="{ row }">
-          <el-tag :type="row.status === '0' ? 'success' : 'danger'" size="small">
-            {{ row.status === '0' ? '启用' : '禁用' }}
-          </el-tag>
-        </template>
-      </el-table-column>
+      <el-table-column prop="itemId" label="物料ID" width="100" />
+      <el-table-column prop="locationId" label="库位ID" width="100" />
+      <el-table-column prop="qty" label="库存数量" width="100" />
+      <el-table-column prop="lockedQty" label="锁定数量" width="100" />
+      <el-table-column prop="batchNo" label="批次号" width="140" />
       <el-table-column prop="updateTime" label="更新时间" width="180" />
       <el-table-column label="操作" min-width="150" fixed="right">
         <template #default="{ row }">
           <el-button type="primary" link size="small" @click="handleEdit(row)">编辑</el-button>
-          <el-popconfirm title="确定删除该库存记录吗？" @confirm="handleDelete(row.inventoryId)">
+          <el-popconfirm title="确定删除该库存记录吗？" @confirm="handleDelete(row.inventoryId!)">
             <template #reference>
               <el-button type="danger" link size="small">删除</el-button>
             </template>
@@ -60,32 +44,20 @@
       :close-on-click-modal="false"
     >
       <el-form ref="formRef" :model="form" :rules="rules" label-width="80px">
-        <el-form-item label="物料编码" prop="itemCode">
-          <el-input v-model="form.itemCode" placeholder="请输入物料编码" />
+        <el-form-item label="物料ID" prop="itemId">
+          <el-input-number v-model="form.itemId" :min="1" placeholder="请输入物料ID" style="width: 100%" />
         </el-form-item>
-        <el-form-item label="物料名称" prop="itemName">
-          <el-input v-model="form.itemName" placeholder="请输入物料名称" />
+        <el-form-item label="库位ID" prop="locationId">
+          <el-input-number v-model="form.locationId" :min="1" placeholder="请输入库位ID" style="width: 100%" />
         </el-form-item>
-        <el-form-item label="仓库编码" prop="warehouseCode">
-          <el-input v-model="form.warehouseCode" placeholder="请输入仓库编码" />
+        <el-form-item label="库存数量" prop="qty">
+          <el-input-number v-model="form.qty" :min="0" placeholder="请输入库存数量" style="width: 100%" />
         </el-form-item>
-        <el-form-item label="仓库名称" prop="warehouseName">
-          <el-input v-model="form.warehouseName" placeholder="请输入仓库名称" />
+        <el-form-item label="锁定数量" prop="lockedQty">
+          <el-input-number v-model="form.lockedQty" :min="0" placeholder="请输入锁定数量" style="width: 100%" />
         </el-form-item>
-        <el-form-item label="库存数量" prop="quantity">
-          <el-input-number v-model="form.quantity" :min="0" placeholder="请输入库存数量" style="width: 100%" />
-        </el-form-item>
-        <el-form-item label="锁定数量" prop="lockedQuantity">
-          <el-input-number v-model="form.lockedQuantity" :min="0" placeholder="请输入锁定数量" style="width: 100%" />
-        </el-form-item>
-        <el-form-item label="单位" prop="unit">
-          <el-input v-model="form.unit" placeholder="请输入单位" />
-        </el-form-item>
-        <el-form-item label="状态" prop="status">
-          <el-radio-group v-model="form.status">
-            <el-radio value="0">启用</el-radio>
-            <el-radio value="1">禁用</el-radio>
-          </el-radio-group>
+        <el-form-item label="批次号" prop="batchNo">
+          <el-input v-model="form.batchNo" placeholder="请输入批次号" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -97,7 +69,7 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, computed, onMounted } from 'vue'
+import { reactive, ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
@@ -119,28 +91,17 @@ const searchForm = reactive({
 })
 
 const form = reactive<WmsInventory>({
-  itemCode: '',
-  itemName: '',
-  warehouseCode: '',
-  warehouseName: '',
-  quantity: 0,
-  lockedQuantity: 0,
-  availableQuantity: 0,
-  unit: '',
-  status: '0'
+  itemId: undefined,
+  locationId: undefined,
+  qty: 0,
+  lockedQty: 0,
+  batchNo: ''
 })
 
-// 自动计算可用数量
-const computedAvailable = computed(() => form.quantity - form.lockedQuantity)
-
 const rules: FormRules = {
-  itemCode: [{ required: true, message: '请输入物料编码', trigger: 'blur' }],
-  itemName: [{ required: true, message: '请输入物料名称', trigger: 'blur' }],
-  warehouseCode: [{ required: true, message: '请输入仓库编码', trigger: 'blur' }],
-  warehouseName: [{ required: true, message: '请输入仓库名称', trigger: 'blur' }],
-  quantity: [{ required: true, message: '请输入库存数量', trigger: 'change' }],
-  unit: [{ required: true, message: '请输入单位', trigger: 'blur' }],
-  status: [{ required: true, message: '请选择状态', trigger: 'change' }]
+  itemId: [{ required: true, message: '请选择物料', trigger: 'change' }],
+  locationId: [{ required: true, message: '请选择库位', trigger: 'change' }],
+  qty: [{ required: true, message: '请输入库存数量', trigger: 'change' }]
 }
 
 onMounted(() => {
@@ -164,15 +125,11 @@ function resetSearch() {
 }
 
 function resetForm() {
-  form.itemCode = ''
-  form.itemName = ''
-  form.warehouseCode = ''
-  form.warehouseName = ''
-  form.quantity = 0
-  form.lockedQuantity = 0
-  form.availableQuantity = 0
-  form.unit = ''
-  form.status = '0'
+  form.itemId = undefined
+  form.locationId = undefined
+  form.qty = 0
+  form.lockedQty = 0
+  form.batchNo = ''
 }
 
 function handleAdd() {
@@ -185,24 +142,17 @@ function handleAdd() {
 function handleEdit(row: WmsInventory) {
   isEdit.value = true
   editId.value = row.inventoryId
-  form.itemCode = row.itemCode
-  form.itemName = row.itemName
-  form.warehouseCode = row.warehouseCode
-  form.warehouseName = row.warehouseName
-  form.quantity = row.quantity
-  form.lockedQuantity = row.lockedQuantity
-  form.availableQuantity = row.availableQuantity
-  form.unit = row.unit
-  form.status = row.status
+  form.itemId = row.itemId
+  form.locationId = row.locationId
+  form.qty = row.qty
+  form.lockedQty = row.lockedQty
+  form.batchNo = row.batchNo
   dialogVisible.value = true
 }
 
 async function handleSubmit() {
   const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) return
-
-  // 提交前设置可用数量
-  form.availableQuantity = computedAvailable.value
 
   submitting.value = true
   try {

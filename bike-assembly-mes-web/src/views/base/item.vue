@@ -19,8 +19,8 @@
       <el-table-column prop="itemId" label="ID" width="80" />
       <el-table-column prop="itemCode" label="物料编码" width="140" />
       <el-table-column prop="itemName" label="物料名称" width="140" />
-      <el-table-column prop="itemSpec" label="规格型号" width="120" />
-      <el-table-column prop="itemUnit" label="单位" width="80" />
+      <el-table-column prop="specModel" label="规格型号" width="120" />
+      <el-table-column prop="unit" label="单位" width="80" />
       <el-table-column prop="itemType" label="物料类型" width="120" />
       <el-table-column prop="status" label="状态" width="100">
         <template #default="{ row }">
@@ -56,11 +56,11 @@
         <el-form-item label="物料名称" prop="itemName">
           <el-input v-model="form.itemName" placeholder="请输入物料名称" />
         </el-form-item>
-        <el-form-item label="规格型号" prop="itemSpec">
-          <el-input v-model="form.itemSpec" placeholder="请输入规格型号" />
+        <el-form-item label="规格型号" prop="specModel">
+          <el-input v-model="form.specModel" placeholder="请输入规格型号" />
         </el-form-item>
-        <el-form-item label="单位" prop="itemUnit">
-          <el-input v-model="form.itemUnit" placeholder="请输入单位" />
+        <el-form-item label="单位" prop="unit">
+          <el-input v-model="form.unit" placeholder="请输入单位" />
         </el-form-item>
         <el-form-item label="物料类型" prop="itemType">
           <el-select v-model="form.itemType" placeholder="请选择物料类型" style="width: 100%">
@@ -109,8 +109,8 @@ const searchForm = reactive({
 const form = reactive<BaseItem>({
   itemCode: '',
   itemName: '',
-  itemSpec: '',
-  itemUnit: '',
+  specModel: '',
+  unit: '',
   itemType: '',
   status: '0'
 })
@@ -118,7 +118,7 @@ const form = reactive<BaseItem>({
 const rules: FormRules = {
   itemCode: [{ required: true, message: '请输入物料编码', trigger: 'blur' }],
   itemName: [{ required: true, message: '请输入物料名称', trigger: 'blur' }],
-  itemUnit: [{ required: true, message: '请输入单位', trigger: 'blur' }],
+  unit: [{ required: true, message: '请输入单位', trigger: 'blur' }],
   status: [{ required: true, message: '请选择状态', trigger: 'change' }]
 }
 
@@ -144,8 +144,8 @@ function resetSearch() {
 function resetForm() {
   form.itemCode = ''
   form.itemName = ''
-  form.itemSpec = ''
-  form.itemUnit = ''
+  form.specModel = ''
+  form.unit = ''
   form.itemType = ''
   form.status = '0'
 }
@@ -162,8 +162,8 @@ function handleEdit(row: BaseItem) {
   editId.value = row.itemId
   form.itemCode = row.itemCode
   form.itemName = row.itemName
-  form.itemSpec = row.itemSpec
-  form.itemUnit = row.itemUnit
+  form.specModel = row.specModel
+  form.unit = row.unit
   form.itemType = row.itemType
   form.status = row.status
   dialogVisible.value = true

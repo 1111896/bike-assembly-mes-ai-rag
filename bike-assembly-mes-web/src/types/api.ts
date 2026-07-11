@@ -47,12 +47,11 @@ export interface BaseItem {
   itemId?: number
   itemCode: string
   itemName: string
-  itemSpec: string
-  itemUnit: string
+  specModel: string
+  unit: string
   itemType: string
   status: string
   createTime?: string
-  updateTime?: string
 }
 
 // ==================== 设备 ====================
@@ -60,30 +59,26 @@ export interface BaseEquipment {
   equipmentId?: number
   equipmentCode: string
   equipmentName: string
-  equipmentModel: string
-  equipmentType: string
-  department: string
-  location: string
+  model: string
+  unitId?: number
   status: string
-  purchaseDate: string
   createTime?: string
-  updateTime?: string
 }
 
 // ==================== 工单 ====================
 export interface ProWorkOrder {
-  orderId?: number
+  workOrderId?: number
+  workOrderNo: string
   orderNo: string
-  productCode: string
-  productName: string
-  quantity: number
-  status: string
+  itemId?: number
+  planQty: number
+  unit: string
   planStartTime: string
   planEndTime: string
-  actualStartTime: string
-  actualEndTime: string
+  workUnitId?: number
+  routeId?: number
+  status: string
   createTime?: string
-  updateTime?: string
 }
 
 // ==================== 生产工序 ====================
@@ -104,16 +99,11 @@ export interface ProWorkProcess {
 // ==================== 库存 ====================
 export interface WmsInventory {
   inventoryId?: number
-  itemCode: string
-  itemName: string
-  warehouseCode: string
-  warehouseName: string
-  quantity: number
-  lockedQuantity: number
-  availableQuantity: number
-  unit: string
-  status: string
-  createTime?: string
+  itemId?: number
+  locationId?: number
+  qty: number
+  lockedQty: number
+  batchNo: string
   updateTime?: string
 }
 
@@ -121,17 +111,13 @@ export interface WmsInventory {
 export interface QmsInspection {
   inspectionId?: number
   inspectionNo: string
-  orderNo: string
-  itemCode: string
-  itemName: string
-  inspectionType: string
-  inspectionResult: string
+  workOrderId?: number
+  processId?: number
+  result: string
+  detailsJson: string
   inspector: string
   inspectionTime: string
   status: string
-  remark: string
-  createTime?: string
-  updateTime?: string
 }
 
 // ==================== 工序 ====================
@@ -250,7 +236,6 @@ export interface EqmMaintenance {
   responsibleUser: string
   status: string
   remark: string
-  createTime?: string
 }
 
 // ==================== 设备维修工单 ====================
@@ -264,7 +249,6 @@ export interface EqmRepairOrder {
   finishTime: string
   status: string
   resultDesc: string
-  createTime?: string
 }
 
 // ==================== 角色管理 ====================

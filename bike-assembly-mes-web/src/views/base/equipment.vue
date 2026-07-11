@@ -19,10 +19,8 @@
       <el-table-column prop="equipmentId" label="ID" width="80" />
       <el-table-column prop="equipmentCode" label="设备编码" width="140" />
       <el-table-column prop="equipmentName" label="设备名称" width="140" />
-      <el-table-column prop="equipmentModel" label="型号" width="120" />
-      <el-table-column prop="equipmentType" label="设备类型" width="120" />
-      <el-table-column prop="department" label="所属部门" width="120" />
-      <el-table-column prop="location" label="安装位置" width="140" />
+      <el-table-column prop="model" label="型号" width="120" />
+      <el-table-column prop="unitId" label="所属单元ID" width="120" />
       <el-table-column prop="status" label="状态" width="100">
         <template #default="{ row }">
           <el-tag :type="row.status === '0' ? 'success' : 'danger'" size="small">
@@ -30,7 +28,7 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="purchaseDate" label="购置日期" width="120" />
+      <el-table-column prop="createTime" label="创建时间" width="180" />
       <el-table-column label="操作" min-width="150" fixed="right">
         <template #default="{ row }">
           <el-button type="primary" link size="small" @click="handleEdit(row)">编辑</el-button>
@@ -57,31 +55,11 @@
         <el-form-item label="设备名称" prop="equipmentName">
           <el-input v-model="form.equipmentName" placeholder="请输入设备名称" />
         </el-form-item>
-        <el-form-item label="型号" prop="equipmentModel">
-          <el-input v-model="form.equipmentModel" placeholder="请输入型号" />
+        <el-form-item label="型号" prop="model">
+          <el-input v-model="form.model" placeholder="请输入型号" />
         </el-form-item>
-        <el-form-item label="设备类型" prop="equipmentType">
-          <el-select v-model="form.equipmentType" placeholder="请选择设备类型" style="width: 100%">
-            <el-option label="装配线" value="ASSEMBLY_LINE" />
-            <el-option label="检测设备" value="INSPECTION" />
-            <el-option label="搬运设备" value="TRANSPORT" />
-            <el-option label="工具" value="TOOL" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="所属部门" prop="department">
-          <el-input v-model="form.department" placeholder="请输入所属部门" />
-        </el-form-item>
-        <el-form-item label="安装位置" prop="location">
-          <el-input v-model="form.location" placeholder="请输入安装位置" />
-        </el-form-item>
-        <el-form-item label="购置日期" prop="purchaseDate">
-          <el-date-picker
-            v-model="form.purchaseDate"
-            type="date"
-            placeholder="请选择购置日期"
-            value-format="YYYY-MM-DD"
-            style="width: 100%"
-          />
+        <el-form-item label="所属单元ID" prop="unitId">
+          <el-input v-model.number="form.unitId" placeholder="请输入所属单元ID" />
         </el-form-item>
         <el-form-item label="状态" prop="status">
           <el-radio-group v-model="form.status">
@@ -122,11 +100,8 @@ const searchForm = reactive({
 const form = reactive<BaseEquipment>({
   equipmentCode: '',
   equipmentName: '',
-  equipmentModel: '',
-  equipmentType: '',
-  department: '',
-  location: '',
-  purchaseDate: '',
+  model: '',
+  unitId: undefined,
   status: '0'
 })
 
@@ -158,11 +133,8 @@ function resetSearch() {
 function resetForm() {
   form.equipmentCode = ''
   form.equipmentName = ''
-  form.equipmentModel = ''
-  form.equipmentType = ''
-  form.department = ''
-  form.location = ''
-  form.purchaseDate = ''
+  form.model = ''
+  form.unitId = undefined
   form.status = '0'
 }
 
@@ -178,11 +150,8 @@ function handleEdit(row: BaseEquipment) {
   editId.value = row.equipmentId
   form.equipmentCode = row.equipmentCode
   form.equipmentName = row.equipmentName
-  form.equipmentModel = row.equipmentModel
-  form.equipmentType = row.equipmentType
-  form.department = row.department
-  form.location = row.location
-  form.purchaseDate = row.purchaseDate || ''
+  form.model = row.model
+  form.unitId = row.unitId
   form.status = row.status
   dialogVisible.value = true
 }

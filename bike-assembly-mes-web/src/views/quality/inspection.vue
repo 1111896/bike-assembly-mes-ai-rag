@@ -18,19 +18,17 @@
     <!-- 表格 -->
     <el-table :data="tableData" border stripe v-loading="loading" style="width: 100%">
       <el-table-column prop="inspectionId" label="ID" width="80" />
-      <el-table-column prop="inspectionNo" label="质检单号" width="160" />
-      <el-table-column prop="orderNo" label="关联工单号" width="160" />
-      <el-table-column prop="itemCode" label="物料编码" width="140" />
-      <el-table-column prop="itemName" label="物料名称" width="140" />
-      <el-table-column prop="inspectionType" label="检验类型" width="120" />
-      <el-table-column prop="inspectionResult" label="检验结果" width="100">
+      <el-table-column prop="inspectionNo" label="质检单号" width="180" />
+      <el-table-column prop="workOrderId" label="关联工单ID" width="120" />
+      <el-table-column prop="processId" label="工序ID" width="100" />
+      <el-table-column prop="result" label="检验结果" width="100">
         <template #default="{ row }">
-          <el-tag :type="resultTagType(row.inspectionResult)" size="small">
-            {{ row.inspectionResult || '未检验' }}
+          <el-tag :type="resultTagType(row.result)" size="small">
+            {{ resultLabel(row.result) }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="inspector" label="检验员" width="100" />
+      <el-table-column prop="inspector" label="检验员" width="120" />
       <el-table-column prop="inspectionTime" label="检验时间" width="180" />
       <el-table-column prop="status" label="状态" width="100">
         <template #default="{ row }">
@@ -42,7 +40,7 @@
       <el-table-column label="操作" min-width="150" fixed="right">
         <template #default="{ row }">
           <el-button type="primary" link size="small" @click="handleEdit(row)">编辑</el-button>
-          <el-popconfirm title="确定删除该质检单吗？" @confirm="handleDelete(row.inspectionId)">
+          <el-popconfirm title="确定删除该质检单吗？" @confirm="handleDelete(row.inspectionId!)">
             <template #reference>
               <el-button type="danger" link size="small">删除</el-button>
             </template>
@@ -62,28 +60,16 @@
         <el-form-item label="质检单号" prop="inspectionNo">
           <el-input v-model="form.inspectionNo" placeholder="请输入质检单号" />
         </el-form-item>
-        <el-form-item label="关联工单号" prop="orderNo">
-          <el-input v-model="form.orderNo" placeholder="请输入关联工单号" />
+        <el-form-item label="关联工单ID" prop="workOrderId">
+          <el-input-number v-model="form.workOrderId" :min="1" placeholder="请输入关联工单ID" style="width: 100%" />
         </el-form-item>
-        <el-form-item label="物料编码" prop="itemCode">
-          <el-input v-model="form.itemCode" placeholder="请输入物料编码" />
+        <el-form-item label="工序ID" prop="processId">
+          <el-input-number v-model="form.processId" :min="1" placeholder="请输入工序ID" style="width: 100%" />
         </el-form-item>
-        <el-form-item label="物料名称" prop="itemName">
-          <el-input v-model="form.itemName" placeholder="请输入物料名称" />
-        </el-form-item>
-        <el-form-item label="检验类型" prop="inspectionType">
-          <el-select v-model="form.inspectionType" placeholder="请选择检验类型" style="width: 100%">
-            <el-option label="来料检验" value="IQC" />
-            <el-option label="过程检验" value="IPQC" />
-            <el-option label="成品检验" value="FQC" />
-            <el-option label="出货检验" value="OQC" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="检验结果" prop="inspectionResult">
-          <el-select v-model="form.inspectionResult" placeholder="请选择检验结果" style="width: 100%">
-            <el-option label="合格" value="合格" />
-            <el-option label="不合格" value="不合格" />
-            <el-option label="待复检" value="待复检" />
+        <el-form-item label="检验结果" prop="result">
+          <el-select v-model="form.result" placeholder="请选择检验结果" style="width: 100%">
+            <el-option label="合格(P)" value="P" />
+            <el-option label="不合格(F)" value="F" />
           </el-select>
         </el-form-item>
         <el-form-item label="检验员" prop="inspector">
@@ -98,8 +84,8 @@
             style="width: 100%"
           />
         </el-form-item>
-        <el-form-item label="备注" prop="remark">
-          <el-input v-model="form.remark" type="textarea" :rows="3" placeholder="请输入备注" />
+        <el-form-item label="明细JSON" prop="detailsJson">
+          <el-input v-model="form.detailsJson" type="textarea" :rows="3" placeholder="请输入质检明细JSON" />
         </el-form-item>
         <el-form-item label="状态" prop="status">
           <el-radio-group v-model="form.status">
@@ -140,30 +126,31 @@ const searchForm = reactive({
 
 const form = reactive<QmsInspection>({
   inspectionNo: '',
-  orderNo: '',
-  itemCode: '',
-  itemName: '',
-  inspectionType: '',
-  inspectionResult: '',
+  workOrderId: undefined,
+  processId: undefined,
+  result: '',
+  detailsJson: '',
   inspector: '',
   inspectionTime: '',
-  remark: '',
   status: '0'
 })
 
 const rules: FormRules = {
   inspectionNo: [{ required: true, message: '请输入质检单号', trigger: 'blur' }],
-  itemCode: [{ required: true, message: '请输入物料编码', trigger: 'blur' }],
-  itemName: [{ required: true, message: '请输入物料名称', trigger: 'blur' }],
-  inspectionType: [{ required: true, message: '请选择检验类型', trigger: 'change' }],
+  workOrderId: [{ required: true, message: '请选择关联工单', trigger: 'change' }],
   status: [{ required: true, message: '请选择状态', trigger: 'change' }]
 }
 
 function resultTagType(result: string): 'success' | 'danger' | 'warning' | 'info' {
-  if (result === '合格') return 'success'
-  if (result === '不合格') return 'danger'
-  if (result === '待复检') return 'warning'
+  if (result === 'P') return 'success'
+  if (result === 'F') return 'danger'
   return 'info'
+}
+
+function resultLabel(result: string): string {
+  if (result === 'P') return '合格'
+  if (result === 'F') return '不合格'
+  return result || '未检验'
 }
 
 onMounted(() => {
@@ -188,14 +175,12 @@ function resetSearch() {
 
 function resetForm() {
   form.inspectionNo = ''
-  form.orderNo = ''
-  form.itemCode = ''
-  form.itemName = ''
-  form.inspectionType = ''
-  form.inspectionResult = ''
+  form.workOrderId = undefined
+  form.processId = undefined
+  form.result = ''
+  form.detailsJson = ''
   form.inspector = ''
   form.inspectionTime = ''
-  form.remark = ''
   form.status = '0'
 }
 
@@ -210,14 +195,12 @@ function handleEdit(row: QmsInspection) {
   isEdit.value = true
   editId.value = row.inspectionId
   form.inspectionNo = row.inspectionNo
-  form.orderNo = row.orderNo
-  form.itemCode = row.itemCode
-  form.itemName = row.itemName
-  form.inspectionType = row.inspectionType
-  form.inspectionResult = row.inspectionResult
+  form.workOrderId = row.workOrderId
+  form.processId = row.processId
+  form.result = row.result
+  form.detailsJson = row.detailsJson
   form.inspector = row.inspector
   form.inspectionTime = row.inspectionTime || ''
-  form.remark = row.remark
   form.status = row.status
   dialogVisible.value = true
 }
