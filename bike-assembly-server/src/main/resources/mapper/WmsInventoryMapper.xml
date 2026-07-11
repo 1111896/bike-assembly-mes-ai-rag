@@ -25,6 +25,29 @@
         ORDER BY wi.update_time DESC
     </select>
 
+    <!--
+        V2.2 分页查询：与 selectListByCondition 查询逻辑相同，
+        但第一个参数是 MyBatis-Plus Page，分页插件自动注入 COUNT + LIMIT。
+    -->
+    <select id="selectPageByCondition" resultType="com.bikeassembly.entity.WmsInventory">
+        SELECT wi.*
+        FROM wms_inventory wi
+        LEFT JOIN base_item bi ON bi.item_id = wi.item_id
+        LEFT JOIN wms_location wl ON wl.location_id = wi.location_id
+        <where>
+            <if test="itemCode != null and itemCode != ''">
+                AND bi.item_code LIKE concat('%', #{itemCode}, '%')
+            </if>
+            <if test="itemName != null and itemName != ''">
+                AND bi.item_name LIKE concat('%', #{itemName}, '%')
+            </if>
+            <if test="warehouseName != null and warehouseName != ''">
+                AND wl.location_name LIKE concat('%', #{warehouseName}, '%')
+            </if>
+        </where>
+        ORDER BY wi.update_time DESC
+    </select>
+
     <!-- 跨表检查库存被外键引用的次数，当前暂无直接 FK 引用 -->
     <select id="countReferences" resultType="int">
         SELECT COUNT(*) FROM (

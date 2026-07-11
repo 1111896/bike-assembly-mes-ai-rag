@@ -1,11 +1,14 @@
 package com.bikeassembly.service.impl;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.SysOperLogDTO;
 import com.bikeassembly.entity.SysOperLog;
 import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.SysOperLogMapper;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.SysOperLogService;
 import com.bikeassembly.vo.SysOperLogVO;
 import lombok.extern.slf4j.Slf4j;
@@ -57,9 +60,12 @@ public class SysOperLogServiceImpl extends ServiceImpl<SysOperLogMapper, SysOper
     }
 
     @Override
-    public List<SysOperLogVO> listOperLogs() {
-        List<SysOperLog> entities = sysOperLogMapper.selectList(null);
-        return entities.stream().map(this::toVO).toList();
+    public PageResult<SysOperLogVO> listOperLogs(Long page, Long size) {
+        Page<SysOperLog> mpPage = new Page<>(page, size);
+        IPage<SysOperLog> result = sysOperLogMapper.selectPage(mpPage, null);
+        List<SysOperLogVO> records = result.getRecords()
+                .stream().map(this::toVO).toList();
+        return PageResult.of(records, result.getTotal(), result.getCurrent(), result.getSize(), result.getPages());
     }
 
     @Override

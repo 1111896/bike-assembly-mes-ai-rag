@@ -11,7 +11,7 @@
       <el-input v-model="searchForm.itemCode" placeholder="物料编码" clearable />
       <el-input v-model="searchForm.itemName" placeholder="物料名称" clearable />
       <el-input v-model="searchForm.warehouseName" placeholder="仓库名称" clearable />
-      <el-button type="primary" @click="fetchList">查询</el-button>
+      <el-button type="primary" @click="handleSearch">查询</el-button>
       <el-button @click="resetSearch">重置</el-button>
     </div>
 
@@ -35,6 +35,19 @@
         </template>
       </el-table-column>
     </el-table>
+
+    <!-- V2.2 分页 -->
+    <div class="pagination-bar">
+      <el-pagination
+        v-model:current-page="query.page"
+        v-model:page-size="query.size"
+        :total="total"
+        :page-sizes="[15, 30, 50, 100]"
+        layout="total, sizes, prev, pager, next, jumper"
+        @current-change="fetchList"
+        @size-change="fetchList"
+      />
+    </div>
 
     <!-- 新增/编辑对话框 -->
     <el-dialog
@@ -83,6 +96,12 @@ const isEdit = ref(false)
 const submitting = ref(false)
 const formRef = ref<FormInstance>()
 const editId = ref<number>()
+const total = ref(0)
+
+const query = reactive({
+  page: 1,
+  size: 15
+})
 
 const searchForm = reactive({
   itemCode: '',
@@ -111,17 +130,31 @@ onMounted(() => {
 async function fetchList() {
   loading.value = true
   try {
-    const res = await getWmsInventoryList(searchForm)
-    tableData.value = Array.isArray(res) ? res : (res?.records || [])
+    const res = await getWmsInventoryList({
+      itemCode: searchForm.itemCode || undefined,
+      itemName: searchForm.itemName || undefined,
+      warehouseName: searchForm.warehouseName || undefined,
+      page: query.page,
+      size: query.size
+    })
+    // V2.2: 后端返回 PageResult 包裹在 data 中
+    const data = res?.data || res
+    tableData.value = Array.isArray(data?.records) ? data.records : []
+    total.value = data?.total ?? 0
   } catch { /* 已在 request 拦截器中处理 */ }
   finally { loading.value = false }
+}
+
+function handleSearch() {
+  query.page = 1
+  fetchList()
 }
 
 function resetSearch() {
   searchForm.itemCode = ''
   searchForm.itemName = ''
   searchForm.warehouseName = ''
-  fetchList()
+  handleSearch()
 }
 
 function resetForm() {

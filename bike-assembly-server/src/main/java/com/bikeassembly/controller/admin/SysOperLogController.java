@@ -1,6 +1,7 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.SysOperLogDTO;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.SysOperLogService;
 import com.bikeassembly.vo.SysOperLogVO;
@@ -17,9 +18,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/admin/sys-oper-log")
@@ -30,9 +30,10 @@ public class SysOperLogController {
     private SysOperLogService sysOperLogService;
 
     @GetMapping("/list")
-    public Result<List<SysOperLogVO>> list() {
-        List<SysOperLogVO> voList = sysOperLogService.listOperLogs();
-        return Result.success(voList);
+    public Result<PageResult<SysOperLogVO>> list(@RequestParam(defaultValue = "1") Long page,
+                                                  @RequestParam(defaultValue = "15") Long size) {
+        PageResult<SysOperLogVO> result = sysOperLogService.listOperLogs(page, size);
+        return Result.success(result);
     }
 
     @GetMapping("/{id}")

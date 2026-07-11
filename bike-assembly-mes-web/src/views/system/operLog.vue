@@ -10,7 +10,7 @@
     <div class="search-bar">
       <el-input v-model="searchForm.module" placeholder="模块（本地筛选）" clearable />
       <el-input v-model="searchForm.operUser" placeholder="操作人（本地筛选）" clearable />
-      <el-button type="primary" @click="fetchList">查询</el-button>
+      <el-button type="primary" @click="handleSearch">查询</el-button>
       <el-button @click="resetSearch">重置</el-button>
     </div>
 
@@ -69,6 +69,19 @@
         </template>
       </el-table-column>
     </el-table>
+
+    <!-- V2.2 分页 -->
+    <div class="pagination-bar">
+      <el-pagination
+        v-model:current-page="query.page"
+        v-model:page-size="query.size"
+        :total="total"
+        :page-sizes="[15, 30, 50, 100]"
+        layout="total, sizes, prev, pager, next, jumper"
+        @current-change="fetchList"
+        @size-change="fetchList"
+      />
+    </div>
 
     <!-- 新增/编辑对话框 -->
     <el-dialog
@@ -153,6 +166,12 @@ const isEdit = ref(false)
 const submitting = ref(false)
 const formRef = ref<FormInstance>()
 const editId = ref<number>()
+const total = ref(0)
+
+const query = reactive({
+  page: 1,
+  size: 15
+})
 
 const searchForm = reactive({
   module: '',
@@ -202,8 +221,12 @@ onMounted(() => {
 async function fetchList() {
   loading.value = true
   try {
-    const res = await getSysOperLogList()
-    const allData: SysOperLog[] = Array.isArray(res) ? res : (res?.records || [])
+    const res = await getSysOperLogList({ page: query.page, size: query.size })
+    // V2.2: 后端返回 PageResult 包裹在 data 中
+    const data = res?.data || res
+    const allData: SysOperLog[] = Array.isArray(data?.records) ? data.records : []
+    total.value = data?.total ?? 0
+    // 本地筛选（仅当前页）
     const mod = searchForm.module.trim().toLowerCase()
     const user = searchForm.operUser.trim().toLowerCase()
     tableData.value = allData.filter(item => {
@@ -215,10 +238,15 @@ async function fetchList() {
   finally { loading.value = false }
 }
 
+function handleSearch() {
+  query.page = 1
+  fetchList()
+}
+
 function resetSearch() {
   searchForm.module = ''
   searchForm.operUser = ''
-  fetchList()
+  handleSearch()
 }
 
 function resetForm() {

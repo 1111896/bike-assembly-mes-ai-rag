@@ -1,10 +1,10 @@
 import request from './request'
-import type { SysOperLog } from '@/types/api'
+import type { SysOperLog, PageResult } from '@/types/api'
 
 const BASE = '/admin/sys-oper-log'
 
 export function getSysOperLogList(params?: Record<string, unknown>) {
-  return request.get(`${BASE}/list`, { params })
+  return request.get<{ data: PageResult<SysOperLog> }>(`${BASE}/list`, { params })
 }
 
 export function getSysOperLogById(id: number) {

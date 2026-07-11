@@ -11,12 +11,15 @@ export interface PageQuery {
   pageSize?: number
 }
 
-/** 分页结果 */
+/** 分页结果（V2.2 增强，与后端 PageResult<T> 对齐） */
 export interface PageResult<T> {
   records: T[]
   total: number
-  size: number
   current: number
+  /** @deprecated 使用 current，保留用于后端兼容 */
+  page?: number
+  size: number
+  pages: number
 }
 
 // ==================== 系统用户 ====================

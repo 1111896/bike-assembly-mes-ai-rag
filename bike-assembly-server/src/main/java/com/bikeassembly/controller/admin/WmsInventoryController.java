@@ -1,6 +1,7 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.WmsInventoryDTO;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.WmsInventoryService;
 import com.bikeassembly.validation.OnCreate;
@@ -19,8 +20,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
-
 @RestController
 @RequestMapping("/admin/wms-inventory")
 @Slf4j
@@ -30,11 +29,13 @@ public class WmsInventoryController {
     private WmsInventoryService wmsInventoryService;
 
     @GetMapping("/list")
-    public Result<List<WmsInventoryVO>> list(@RequestParam(required = false) String itemCode,
-                                              @RequestParam(required = false) String itemName,
-                                              @RequestParam(required = false) String warehouseName) {
-        List<WmsInventoryVO> voList = wmsInventoryService.listWmsInventories(itemCode, itemName, warehouseName);
-        return Result.success(voList);
+    public Result<PageResult<WmsInventoryVO>> list(@RequestParam(required = false) String itemCode,
+                                                    @RequestParam(required = false) String itemName,
+                                                    @RequestParam(required = false) String warehouseName,
+                                                    @RequestParam(defaultValue = "1") Long page,
+                                                    @RequestParam(defaultValue = "15") Long size) {
+        PageResult<WmsInventoryVO> result = wmsInventoryService.listWmsInventories(itemCode, itemName, warehouseName, page, size);
+        return Result.success(result);
     }
 
     @GetMapping("/{id}")

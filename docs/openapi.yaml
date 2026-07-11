@@ -62,15 +62,27 @@ components:
               example: null
     PageResult:
       type: object
-      description: 分页结果
+      description: 分页结果（V2.2 增强版）
       properties:
+        records:
+          type: array
+          description: 当前页数据
         total:
           type: integer
           format: int64
           description: 总记录数
-        records:
-          type: array
-          description: 当前页数据
+        current:
+          type: integer
+          description: 当前页码（从 1 开始，前端使用此字段）
+        page:
+          type: integer
+          description: 当前页码（current 别名）
+        size:
+          type: integer
+          description: 每页条数
+        pages:
+          type: integer
+          description: 总页数
     UserLoginDTO:
       type: object
       description: 登录请求
@@ -2331,7 +2343,22 @@ paths:
     get:
       tags:
         - system-oper-log
-      summary: 查询操作日志列表
+      summary: 查询操作日志列表（V2.2 分页）
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 当前页码
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 15
+          description: 每页条数
       responses:
         '200':
           description: 成功
@@ -2343,9 +2370,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/SysOperLogVO'
+                        $ref: '#/components/schemas/PageResult'
   /admin/sys-oper-log/{id}:
     get:
       tags:
@@ -3858,7 +3883,7 @@ paths:
     get:
       tags:
         - wms-inventory
-      summary: 查询库存列表
+      summary: 查询库存列表（V2.2 分页）
       parameters:
         - name: itemCode
           in: query
@@ -3878,6 +3903,20 @@ paths:
           schema:
             type: string
           description: 仓库名称（模糊匹配）
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+          description: 当前页码
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 15
+          description: 每页条数
       responses:
         '200':
           description: 成功
@@ -3889,9 +3928,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/WmsInventoryVO'
+                        $ref: '#/components/schemas/PageResult'
   /admin/wms-inventory/{id}:
     get:
       tags:

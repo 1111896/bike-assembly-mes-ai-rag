@@ -1,6 +1,8 @@
 package com.bikeassembly.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.WmsInventoryDTO;
@@ -9,6 +11,7 @@ import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.BaseItemMapper;
 import com.bikeassembly.mapper.WmsInventoryMapper;
 import com.bikeassembly.mapper.WmsLocationMapper;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.WmsInventoryService;
 import com.bikeassembly.vo.WmsInventoryVO;
 import lombok.extern.slf4j.Slf4j;
@@ -92,17 +95,23 @@ public class WmsInventoryServiceImpl extends ServiceImpl<WmsInventoryMapper, Wms
     }
 
     @Override
-    public List<WmsInventoryVO> listWmsInventories(String itemCode, String itemName, String warehouseName) {
+    public PageResult<WmsInventoryVO> listWmsInventories(String itemCode, String itemName, String warehouseName,
+                                                          Long page, Long size) {
         boolean hasFilter = (itemCode != null && !itemCode.isBlank())
                 || (itemName != null && !itemName.isBlank())
                 || (warehouseName != null && !warehouseName.isBlank());
-        List<WmsInventory> entities;
+
+        IPage<WmsInventory> result;
         if (hasFilter) {
-            entities = wmsInventoryMapper.selectListByCondition(itemCode, itemName, warehouseName);
+            result = wmsInventoryMapper.selectPageByCondition(
+                    new Page<>(page, size), itemCode, itemName, warehouseName);
         } else {
-            entities = wmsInventoryMapper.selectList(null);
+            result = wmsInventoryMapper.selectPage(new Page<>(page, size), null);
         }
-        return entities.stream().map(this::toVO).toList();
+
+        List<WmsInventoryVO> records = result.getRecords()
+                .stream().map(this::toVO).toList();
+        return PageResult.of(records, result.getTotal(), result.getCurrent(), result.getSize(), result.getPages());
     }
 
     @Override

@@ -1,10 +1,10 @@
 import request from './request'
-import type { WmsInventory } from '@/types/api'
+import type { WmsInventory, PageResult } from '@/types/api'
 
 const BASE = '/admin/wms-inventory'
 
 export function getWmsInventoryList(params?: Record<string, unknown>) {
-  return request.get(`${BASE}/list`, { params })
+  return request.get<{ data: PageResult<WmsInventory> }>(`${BASE}/list`, { params })
 }
 
 export function getWmsInventoryById(id: number) {
