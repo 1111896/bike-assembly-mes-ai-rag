@@ -29,10 +29,11 @@
           </span>
         </template>
       </el-table-column>
+      <!-- qms-defect 的 status 是缺陷处理状态，不是启用/禁用: 0=待处理 1=处理中 2=已闭环 -->
       <el-table-column prop="status" label="状态" width="100">
         <template #default="{ row }">
-          <el-tag :type="row.status === '0' ? 'success' : 'danger'" size="small">
-            {{ row.status === '0' ? '启用' : '禁用' }}
+          <el-tag :type="defectStatusTagType(row.status)" size="small">
+            {{ defectStatusLabel(row.status) }}
           </el-tag>
         </template>
       </el-table-column>
@@ -103,11 +104,13 @@
         <el-form-item label="处理结果" prop="handleResult">
           <el-input v-model="form.handleResult" placeholder="请输入处理结果（选填）" />
         </el-form-item>
+        <!-- qms-defect status 是缺陷处理状态，不是启用/禁用: 0=待处理 1=处理中 2=已闭环 -->
         <el-form-item label="状态" prop="status">
-          <el-radio-group v-model="form.status">
-            <el-radio value="0">启用</el-radio>
-            <el-radio value="1">禁用</el-radio>
-          </el-radio-group>
+          <el-select v-model="form.status" placeholder="请选择状态" style="width: 100%">
+            <el-option label="待处理" value="0" />
+            <el-option label="处理中" value="1" />
+            <el-option label="已闭环" value="2" />
+          </el-select>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -163,6 +166,18 @@ function getFormRules(_isEdit: boolean): FormRules {
 }
 
 const rules = ref<FormRules>(getFormRules(false))
+
+/** qms-defect 的 status 是缺陷处理状态，不是启用/禁用
+ *  0=待处理 1=处理中 2=已闭环 */
+function defectStatusLabel(code: string): string {
+  const map: Record<string, string> = { '0': '待处理', '1': '处理中', '2': '已闭环' }
+  return map[code] || code || '-'
+}
+
+function defectStatusTagType(code: string): string {
+  const map: Record<string, string> = { '0': 'danger', '1': 'warning', '2': 'success' }
+  return map[code] || 'info'
+}
 
 onMounted(() => {
   fetchList()

@@ -19,7 +19,11 @@
       <el-table-column prop="locationId" label="ID" width="80" />
       <el-table-column prop="locationCode" label="位置编码" width="140" />
       <el-table-column prop="locationName" label="位置名称" width="160" />
-      <el-table-column prop="locationType" label="位置类型" width="120" />
+      <el-table-column prop="locationType" label="位置类型" width="120">
+        <template #default="{ row }">
+          {{ locationTypeLabel(row.locationType) }}
+        </template>
+      </el-table-column>
       <el-table-column prop="status" label="状态" width="100">
         <template #default="{ row }">
           <el-tag :type="row.status === '0' ? 'success' : 'danger'" size="small">
@@ -54,8 +58,13 @@
         <el-form-item label="位置名称" prop="locationName">
           <el-input v-model="form.locationName" placeholder="请输入位置名称" />
         </el-form-item>
+        <!-- locationType 使用编码 W=仓库 A=库区 L=库位，提交和后端存储均为编码 -->
         <el-form-item label="位置类型" prop="locationType">
-          <el-input v-model="form.locationType" placeholder="请输入位置类型" />
+          <el-select v-model="form.locationType" placeholder="请选择位置类型" style="width: 100%">
+            <el-option label="仓库 (W)" value="W" />
+            <el-option label="库区 (A)" value="A" />
+            <el-option label="库位 (L)" value="L" />
+          </el-select>
         </el-form-item>
         <el-form-item label="状态" prop="status">
           <el-radio-group v-model="form.status">
@@ -111,6 +120,12 @@ function getFormRules(_isEdit: boolean): FormRules {
 }
 
 const rules = ref<FormRules>(getFormRules(false))
+
+/** 位置类型编码 → 中文 */
+function locationTypeLabel(code: string): string {
+  const map: Record<string, string> = { W: '仓库', A: '库区', L: '库位' }
+  return map[code] || code || '-'
+}
 
 onMounted(() => {
   fetchList()

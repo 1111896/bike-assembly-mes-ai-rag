@@ -18,21 +18,23 @@
     <el-table :data="tableData" border stripe v-loading="loading" style="width: 100%">
       <el-table-column prop="docId" label="ID" width="80" />
       <el-table-column prop="docNo" label="单据编号" width="160" />
+      <!-- docType 数据库 CHAR(1): I=入库 O=出库 T=移库 -->
       <el-table-column prop="docType" label="单据类型" width="120">
         <template #default="{ row }">
           <el-tag
-            :type="row.docType === '入库单' ? 'success' : row.docType === '出库单' ? 'warning' : 'info'"
+            :type="row.docType === 'I' ? 'success' : row.docType === 'O' ? 'warning' : 'info'"
             size="small"
           >
-            {{ row.docType || '-' }}
+            {{ docTypeLabel(row.docType) }}
           </el-tag>
         </template>
       </el-table-column>
       <el-table-column prop="relatedOrderNo" label="关联订单号" width="160" />
+      <!-- status 是单据业务状态，不是启用/禁用: 0=草稿 1=已提交 2=已审核 3=已作废 -->
       <el-table-column prop="status" label="状态" width="100">
         <template #default="{ row }">
-          <el-tag :type="row.status === '0' ? 'success' : 'danger'" size="small">
-            {{ row.status === '0' ? '启用' : '禁用' }}
+          <el-tag :type="stockDocStatusTagType(row.status)" size="small">
+            {{ stockDocStatusLabel(row.status) }}
           </el-tag>
         </template>
       </el-table-column>
@@ -67,13 +69,12 @@
         <el-form-item label="单据编号" prop="docNo">
           <el-input v-model="form.docNo" placeholder="请输入单据编号" />
         </el-form-item>
+        <!-- docType 数据库 CHAR(1): I=入库 O=出库 T=移库，提交编码值 -->
         <el-form-item label="单据类型" prop="docType">
           <el-select v-model="form.docType" placeholder="请选择单据类型" style="width: 100%">
-            <el-option label="入库单" value="入库单" />
-            <el-option label="出库单" value="出库单" />
-            <el-option label="调拨单" value="调拨单" />
-            <el-option label="盘点单" value="盘点单" />
-            <el-option label="退货单" value="退货单" />
+            <el-option label="入库 (I)" value="I" />
+            <el-option label="出库 (O)" value="O" />
+            <el-option label="移库 (T)" value="T" />
           </el-select>
         </el-form-item>
         <el-form-item label="关联订单号" prop="relatedOrderNo">
@@ -87,11 +88,14 @@
             placeholder='请输入库存明细 JSON，如 [{"itemCode":"M001","qty":10}]'
           />
         </el-form-item>
+        <!-- status 单据业务状态: 0=草稿 1=已提交 2=已审核 3=已作废 -->
         <el-form-item label="状态" prop="status">
-          <el-radio-group v-model="form.status">
-            <el-radio value="0">启用</el-radio>
-            <el-radio value="1">禁用</el-radio>
-          </el-radio-group>
+          <el-select v-model="form.status" placeholder="请选择状态" style="width: 100%">
+            <el-option label="草稿" value="0" />
+            <el-option label="已提交" value="1" />
+            <el-option label="已审核" value="2" />
+            <el-option label="已作废" value="3" />
+          </el-select>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -143,6 +147,24 @@ function getFormRules(_isEdit: boolean): FormRules {
 }
 
 const rules = ref<FormRules>(getFormRules(false))
+
+/** 单据类型编码 → 中文 */
+function docTypeLabel(code: string): string {
+  const map: Record<string, string> = { I: '入库', O: '出库', T: '移库' }
+  return map[code] || code || '-'
+}
+
+/** wms-stock-doc 的 status 是单据业务状态，不是启用/禁用
+ *  0=草稿 1=已提交 2=已审核 3=已作废 */
+function stockDocStatusLabel(code: string): string {
+  const map: Record<string, string> = { '0': '草稿', '1': '已提交', '2': '已审核', '3': '已作废' }
+  return map[code] || code || '-'
+}
+
+function stockDocStatusTagType(code: string): string {
+  const map: Record<string, string> = { '0': 'info', '1': 'warning', '2': 'success', '3': 'danger' }
+  return map[code] || 'info'
+}
 
 onMounted(() => {
   fetchList()

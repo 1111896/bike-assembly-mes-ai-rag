@@ -52,6 +52,8 @@ DELETE FROM `wms_stock_doc`     WHERE `doc_no` LIKE 'demo_%';
 DELETE FROM `sys_config`        WHERE `config_key` LIKE 'demo_%';
 DELETE FROM `erp_sync_log`      WHERE `biz_id` LIKE 'demo_%';
 DELETE FROM `sys_oper_log`      WHERE `module` LIKE 'demo_%';
+DELETE FROM `sys_menu`         WHERE `perms` LIKE 'demo_%';
+DELETE FROM `sys_role`         WHERE `role_key` LIKE 'demo_%';
 DELETE FROM `saf_training`      WHERE `training_title` LIKE 'demo_%';
 DELETE FROM `saf_safety_event`  WHERE `title` LIKE 'demo_%';
 
@@ -697,7 +699,111 @@ VALUES
 
 
 -- ============================================================================
--- 20. 操作日志 — sys_oper_log（5 条）
+-- 20. 系统管理 — sys_role（4 条 demo_ 角色）
+-- ============================================================================
+-- 注意: init.sql 已有 role_id=1 admin、role_id=2 user
+-- 这里补充 demo_ 前缀角色，role_key 以 demo_ 开头以便清理脚本识别
+
+INSERT INTO `sys_role` (`role_key`, `role_name`, `status`, `create_time`)
+VALUES
+('demo_admin',     'demo_管理员',   '0', NOW()),
+('demo_manager',   'demo_生产经理', '0', NOW()),
+('demo_operator',  'demo_操作员',   '0', NOW()),
+('demo_viewer',    'demo_只读用户', '0', NOW());
+
+
+-- ============================================================================
+-- 21. 系统管理 — sys_menu（种子菜单，对应现有前端路由）
+-- ============================================================================
+-- menu_type: M=目录 C=菜单 F=按钮
+-- 注意: 目前 sys_menu 页面 menuType 表单存在 CHAR(1) vs 中文值不匹配问题（待后续修复）
+-- 种子数据直接使用编码值
+
+-- 顶级目录
+INSERT INTO `sys_menu` (`parent_id`, `menu_name`, `path`, `perms`, `menu_type`, `order_num`, `status`)
+VALUES
+(0, '系统管理', NULL,       'demo_system',         'M', 1, '0'),
+(0, '基础数据', NULL,       'demo_base',           'M', 2, '0'),
+(0, '生产执行', NULL,       'demo_production',     'M', 3, '0'),
+(0, '仓储库存', NULL,       'demo_warehouse',      'M', 4, '0'),
+(0, '质量管理', NULL,       'demo_quality',        'M', 5, '0'),
+(0, '报表中心', NULL,       'demo_report',         'M', 6, '0');
+
+-- 系统管理子菜单（parent_id 引用上面插入的自增 ID，这里重新用子查询）
+INSERT INTO `sys_menu` (`parent_id`, `menu_name`, `path`, `perms`, `menu_type`, `order_num`, `status`)
+SELECT m.menu_id, '用户管理', '/system/user',           'demo_system:user:list',      'C', 1, '0' FROM `sys_menu` m WHERE m.perms = 'demo_system'
+UNION ALL
+SELECT m.menu_id, '角色管理', '/system/role',           'demo_system:role:list',      'C', 2, '0' FROM `sys_menu` m WHERE m.perms = 'demo_system'
+UNION ALL
+SELECT m.menu_id, '菜单管理', '/system/menu',           'demo_system:menu:list',      'C', 3, '0' FROM `sys_menu` m WHERE m.perms = 'demo_system'
+UNION ALL
+SELECT m.menu_id, '参数配置', '/system/config',         'demo_system:config:list',    'C', 4, '0' FROM `sys_menu` m WHERE m.perms = 'demo_system'
+UNION ALL
+SELECT m.menu_id, '操作日志', '/system/oper-log',       'demo_system:operlog:list',   'C', 5, '0' FROM `sys_menu` m WHERE m.perms = 'demo_system'
+UNION ALL
+SELECT m.menu_id, 'ERP同步日志','/system/erp-sync-log', 'demo_system:erpsync:list',   'C', 6, '0' FROM `sys_menu` m WHERE m.perms = 'demo_system';
+
+-- 基础数据子菜单
+INSERT INTO `sys_menu` (`parent_id`, `menu_name`, `path`, `perms`, `menu_type`, `order_num`, `status`)
+SELECT m.menu_id, '物料管理', '/base/item',           'demo_base:item:list',         'C', 1, '0' FROM `sys_menu` m WHERE m.perms = 'demo_base'
+UNION ALL
+SELECT m.menu_id, '设备台账', '/base/equipment',      'demo_base:equipment:list',    'C', 2, '0' FROM `sys_menu` m WHERE m.perms = 'demo_base'
+UNION ALL
+SELECT m.menu_id, '工序管理', '/base/process',        'demo_base:process:list',      'C', 3, '0' FROM `sys_menu` m WHERE m.perms = 'demo_base'
+UNION ALL
+SELECT m.menu_id, '工作单元', '/base/work-unit',      'demo_base:workunit:list',     'C', 4, '0' FROM `sys_menu` m WHERE m.perms = 'demo_base'
+UNION ALL
+SELECT m.menu_id, 'BOM管理',  '/base/bom',            'demo_base:bom:list',          'C', 5, '0' FROM `sys_menu` m WHERE m.perms = 'demo_base'
+UNION ALL
+SELECT m.menu_id, '工艺路线', '/base/route',          'demo_base:route:list',        'C', 6, '0' FROM `sys_menu` m WHERE m.perms = 'demo_base';
+
+-- 生产执行子菜单
+INSERT INTO `sys_menu` (`parent_id`, `menu_name`, `path`, `perms`, `menu_type`, `order_num`, `status`)
+SELECT m.menu_id, '工单管理',     '/production/work-order',     'demo_production:workorder:list',     'C', 1, '0' FROM `sys_menu` m WHERE m.perms = 'demo_production'
+UNION ALL
+SELECT m.menu_id, '生产工序',     '/production/work-process',   'demo_production:workprocess:list',   'C', 2, '0' FROM `sys_menu` m WHERE m.perms = 'demo_production'
+UNION ALL
+SELECT m.menu_id, '安灯告警管理', '/production/andon-alert',    'demo_production:andon:list',        'C', 3, '0' FROM `sys_menu` m WHERE m.perms = 'demo_production'
+UNION ALL
+SELECT m.menu_id, '设备保养',     '/production/maintenance',    'demo_production:maintenance:list',   'C', 4, '0' FROM `sys_menu` m WHERE m.perms = 'demo_production'
+UNION ALL
+SELECT m.menu_id, '设备维修工单', '/production/repair-order',   'demo_production:repairorder:list',   'C', 5, '0' FROM `sys_menu` m WHERE m.perms = 'demo_production'
+UNION ALL
+SELECT m.menu_id, '安全事件',     '/production/safety-event',   'demo_production:safetyevent:list',   'C', 6, '0' FROM `sys_menu` m WHERE m.perms = 'demo_production'
+UNION ALL
+SELECT m.menu_id, '安全培训',     '/production/safety-training','demo_production:safetytraining:list','C', 7, '0' FROM `sys_menu` m WHERE m.perms = 'demo_production';
+
+-- 仓储库存子菜单
+INSERT INTO `sys_menu` (`parent_id`, `menu_name`, `path`, `perms`, `menu_type`, `order_num`, `status`)
+SELECT m.menu_id, '库存管理', '/warehouse/inventory',  'demo_warehouse:inventory:list',  'C', 1, '0' FROM `sys_menu` m WHERE m.perms = 'demo_warehouse'
+UNION ALL
+SELECT m.menu_id, '库位管理', '/warehouse/location',   'demo_warehouse:location:list',   'C', 2, '0' FROM `sys_menu` m WHERE m.perms = 'demo_warehouse'
+UNION ALL
+SELECT m.menu_id, '库存单据', '/warehouse/stock-doc',  'demo_warehouse:stockdoc:list',   'C', 3, '0' FROM `sys_menu` m WHERE m.perms = 'demo_warehouse';
+
+-- 质量管理子菜单
+INSERT INTO `sys_menu` (`parent_id`, `menu_name`, `path`, `perms`, `menu_type`, `order_num`, `status`)
+SELECT m.menu_id, '质检单',     '/quality/inspection',       'demo_quality:inspection:list',      'C', 1, '0' FROM `sys_menu` m WHERE m.perms = 'demo_quality'
+UNION ALL
+SELECT m.menu_id, '缺陷管理',   '/quality/defect',           'demo_quality:defect:list',          'C', 2, '0' FROM `sys_menu` m WHERE m.perms = 'demo_quality'
+UNION ALL
+SELECT m.menu_id, '质检项管理', '/quality/inspection-item',  'demo_quality:inspectionitem:list',   'C', 3, '0' FROM `sys_menu` m WHERE m.perms = 'demo_quality';
+
+-- 报表中心子菜单
+INSERT INTO `sys_menu` (`parent_id`, `menu_name`, `path`, `perms`, `menu_type`, `order_num`, `status`)
+SELECT m.menu_id, '生产工单报表', '/report/work-order',       'demo_report:workorder:list',        'C', 1, '0' FROM `sys_menu` m WHERE m.perms = 'demo_report'
+UNION ALL
+SELECT m.menu_id, '库存报表',     '/report/inventory',        'demo_report:inventory:list',        'C', 2, '0' FROM `sys_menu` m WHERE m.perms = 'demo_report'
+UNION ALL
+SELECT m.menu_id, '质量检验报表', '/report/quality',          'demo_report:quality:list',          'C', 3, '0' FROM `sys_menu` m WHERE m.perms = 'demo_report'
+UNION ALL
+SELECT m.menu_id, '设备维修报表', '/report/equipment-repair', 'demo_report:equipmentrepair:list',  'C', 4, '0' FROM `sys_menu` m WHERE m.perms = 'demo_report'
+UNION ALL
+SELECT m.menu_id, '安灯告警报表', '/report/andon',            'demo_report:andon:list',            'C', 5, '0' FROM `sys_menu` m WHERE m.perms = 'demo_report';
+
+
+-- ============================================================================
+-- 22. 操作日志 — sys_oper_log（5 条）
 -- ============================================================================
 
 INSERT INTO `sys_oper_log` (`module`, `oper_type`, `oper_user`, `oper_ip`, `request_method`, `status`, `oper_time`, `error_msg`)
@@ -710,7 +816,7 @@ VALUES
 
 
 -- ============================================================================
--- 21. 设备管理 — eqm_maintenance（3 条）
+-- 23. 设备管理 — eqm_maintenance（3 条）
 -- ============================================================================
 -- maintenance_type: P=计划维护, E=紧急维护, R=定期保养
 
@@ -722,7 +828,7 @@ VALUES
 
 
 -- ============================================================================
--- 22. 设备管理 — eqm_repair_order（3 条）
+-- 24. 设备管理 — eqm_repair_order（3 条）
 -- ============================================================================
 -- status: 0=待维修, 1=维修中, 2=已完成
 

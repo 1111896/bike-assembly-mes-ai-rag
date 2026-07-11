@@ -18,13 +18,14 @@
     <el-table :data="tableData" border stripe v-loading="loading" style="width: 100%">
       <el-table-column prop="logId" label="ID" width="80" />
       <el-table-column prop="module" label="模块" width="120" />
+      <!-- operType 使用英文编码: INSERT/UPDATE/DELETE/QUERY/EXPORT/OTHER -->
       <el-table-column prop="operType" label="操作类型" width="100">
         <template #default="{ row }">
           <el-tag
-            :type="row.operType === '新增' ? 'success' : row.operType === '删除' ? 'danger' : ''"
+            :type="row.operType === 'INSERT' ? 'success' : row.operType === 'DELETE' ? 'danger' : row.operType === 'UPDATE' ? 'warning' : ''"
             size="small"
           >
-            {{ row.operType || '-' }}
+            {{ operTypeLabel(row.operType) }}
           </el-tag>
         </template>
       </el-table-column>
@@ -80,14 +81,15 @@
         <el-form-item label="模块" prop="module">
           <el-input v-model="form.module" placeholder="请输入模块名称，如 用户管理" />
         </el-form-item>
+        <!-- operType 使用英文编码，与 demo 数据 INSERT/UPDATE/DELETE 一致 -->
         <el-form-item label="操作类型" prop="operType">
           <el-select v-model="form.operType" placeholder="请选择操作类型" style="width: 100%">
-            <el-option label="新增" value="新增" />
-            <el-option label="修改" value="修改" />
-            <el-option label="删除" value="删除" />
-            <el-option label="查询" value="查询" />
-            <el-option label="导出" value="导出" />
-            <el-option label="其他" value="其他" />
+            <el-option label="新增 (INSERT)" value="INSERT" />
+            <el-option label="修改 (UPDATE)" value="UPDATE" />
+            <el-option label="删除 (DELETE)" value="DELETE" />
+            <el-option label="查询 (QUERY)"  value="QUERY" />
+            <el-option label="导出 (EXPORT)" value="EXPORT" />
+            <el-option label="其他 (OTHER)"  value="OTHER" />
           </el-select>
         </el-form-item>
         <el-form-item label="操作人" prop="operUser">
@@ -183,6 +185,15 @@ function getFormRules(_isEdit: boolean): FormRules {
 }
 
 const rules = ref<FormRules>(getFormRules(false))
+
+/** operType 编码 → 中文 */
+function operTypeLabel(code: string): string {
+  const map: Record<string, string> = {
+    INSERT: '新增', UPDATE: '修改', DELETE: '删除',
+    QUERY: '查询', EXPORT: '导出', OTHER: '其他'
+  }
+  return map[code] || code || '-'
+}
 
 onMounted(() => {
   fetchList()
