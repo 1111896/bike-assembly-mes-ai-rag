@@ -7,13 +7,18 @@ import org.springframework.amqp.core.DirectExchange;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
 import org.springframework.amqp.support.converter.MessageConverter;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
  * RabbitMQ 配置：声明交换机、队列、绑定关系，配置 JSON 消息转换器。
+ * <p>
+ * 由 {@code app.rabbitmq.enabled} 控制是否加载。
+ * 设为 {@code false} 时，整个 MQ 基础设施不会被创建。
  */
 @Configuration
+@ConditionalOnProperty(name = "app.rabbitmq.enabled", havingValue = "true")
 public class RabbitMQConfiguration {
 
     // ==================== 交换机 ====================

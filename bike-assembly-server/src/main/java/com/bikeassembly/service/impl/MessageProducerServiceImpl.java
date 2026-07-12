@@ -10,14 +10,18 @@ import com.bikeassembly.service.MessageProducerService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 /**
  * 消息生产者服务实现。
+ * <p>
+ * 由 {@code app.rabbitmq.enabled} 控制是否加载。
  */
 @Service
 @Slf4j
 @RequiredArgsConstructor
+@ConditionalOnProperty(name = "app.rabbitmq.enabled", havingValue = "true")
 public class MessageProducerServiceImpl implements MessageProducerService {
 
     private final RabbitTemplate rabbitTemplate;

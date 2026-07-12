@@ -9,6 +9,7 @@ import com.bikeassembly.result.Result;
 import com.bikeassembly.service.MessageProducerService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -17,12 +18,15 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
- * 消息队列测试控制器。需要登录 token。
+ * 消息队列测试控制器。
+ * <p>
+ * 由 {@code app.rabbitmq.enabled} 控制是否加载。
  */
 @RestController
 @RequestMapping("/admin/message-test")
 @Slf4j
 @RequiredArgsConstructor
+@ConditionalOnProperty(name = "app.rabbitmq.enabled", havingValue = "true")
 public class MessageTestController {
 
     private final MessageProducerService messageProducerService;

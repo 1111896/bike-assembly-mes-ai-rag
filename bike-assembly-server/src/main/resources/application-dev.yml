@@ -1,3 +1,11 @@
+# ==================== 应用业务开关 ====================
+app:
+  rabbitmq:
+    # 开发环境 RabbitMQ 总开关
+    # true  → 启用消息队列，需本地运行 RabbitMQ（默认 localhost:5672）
+    # false → 完全禁用 MQ 基础设施，启动不依赖 RabbitMQ
+    enabled: true
+
 spring:
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
@@ -10,14 +18,15 @@ spring:
     username: ${RABBITMQ_USERNAME:guest}
     password: ${RABBITMQ_PASSWORD:guest}
     virtual-host: ${RABBITMQ_VHOST:/}
-    # 开发环境：RabbitMQ 不可用时不会阻塞启动
+    # 开发环境：监听器随 app.rabbitmq.enabled 一起生效
+    # 若 MQ 未启动，可将 app.rabbitmq.enabled 设为 false 跳过
     listener:
       simple:
-        auto-startup: false
+        auto-startup: true
 
 logging:
   level:
     com.bikeassembly.mapper: debug
-    # RabbitMQ 连接失败时降级为 WARN，减少 ERROR 日志噪音
+    # 当 app.rabbitmq.enabled=false 时 MQ 组件不加载，此配置仅作保底降级
     org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer: WARN
     org.springframework.amqp.rabbit.connection: WARN
