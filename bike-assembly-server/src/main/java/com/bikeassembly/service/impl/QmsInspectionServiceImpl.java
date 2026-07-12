@@ -6,17 +6,22 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.QmsInspectionDTO;
+import com.bikeassembly.dto.message.QualityMessageDTO;
 import com.bikeassembly.entity.QmsInspection;
 import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.ProWorkOrderMapper;
 import com.bikeassembly.mapper.QmsInspectionMapper;
 import com.bikeassembly.result.PageResult;
+import com.bikeassembly.service.MessageProducerService;
 import com.bikeassembly.service.QmsInspectionService;
 import com.bikeassembly.vo.QmsInspectionVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
 
 import java.util.List;
 
@@ -30,6 +35,8 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
     private QmsInspectionMapper qmsInspectionMapper;
     @Autowired
     private ProWorkOrderMapper proWorkOrderMapper;
+    @Autowired
+    private ObjectProvider<MessageProducerService> messageProducerProvider;
 
     @Override
     public QmsInspectionVO saveQmsInspection(QmsInspectionDTO dto) {
@@ -44,6 +51,9 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
         QmsInspection entity = toEntity(dto);
         qmsInspectionMapper.insert(entity);
         log.info("新增质检单成功：inspectionId={}, inspectionNo={}", entity.getInspectionId(), entity.getInspectionNo());
+
+        // 发送 RabbitMQ 质检消息（RabbitMQ 未启用时优雅降级）
+        sendQualityMessageSafely(entity);
 
         return toVO(entity);
     }
@@ -136,5 +146,33 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
         QmsInspectionVO vo = new QmsInspectionVO();
         BeanUtils.copyProperties(entity, vo);
         return vo;
+    }
+
+    /**
+     * 安全发送质检单创建消息。
+     * <p>
+     * 当 RabbitMQ 未启用（{@code app.rabbitmq.enabled=false}）时，
+     * {@code MessageProducerService} Bean 不存在，通过 {@code ObjectProvider} 优雅降级。
+     * 发送失败不影响主业务创建结果。
+     */
+    private void sendQualityMessageSafely(QmsInspection entity) {
+        try {
+            MessageProducerService producer = messageProducerProvider.getIfAvailable();
+            if (producer == null) {
+                log.debug("RabbitMQ 未启用，跳过质检消息发送：inspectionId={}", entity.getInspectionId());
+                return;
+            }
+            QualityMessageDTO message = QualityMessageDTO.builder()
+                    .inspectionId(entity.getInspectionId())
+                    .workOrderId(entity.getWorkOrderId())
+                    .result(entity.getResult())
+                    .eventType("QMS_INSPECTION_CREATED")
+                    .createTime(LocalDateTime.now())
+                    .build();
+            producer.sendQualityMessage(message);
+        } catch (Exception e) {
+            log.warn("质检消息发送失败（不影响主业务）：inspectionId={}, error={}",
+                    entity.getInspectionId(), e.getMessage(), e);
+        }
     }
 }
