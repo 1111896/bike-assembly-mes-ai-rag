@@ -6,16 +6,19 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.ProWorkOrderDTO;
+import com.bikeassembly.dto.message.WorkOrderMessageDTO;
 import com.bikeassembly.entity.ProWorkOrder;
 import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.BaseItemMapper;
 import com.bikeassembly.mapper.BaseWorkUnitMapper;
 import com.bikeassembly.mapper.ProWorkOrderMapper;
 import com.bikeassembly.result.PageResult;
+import com.bikeassembly.service.MessageProducerService;
 import com.bikeassembly.service.ProWorkOrderService;
 import com.bikeassembly.vo.ProWorkOrderVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -33,6 +36,8 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
     private BaseItemMapper baseItemMapper;
     @Autowired
     private BaseWorkUnitMapper baseWorkUnitMapper;
+    @Autowired
+    private ObjectProvider<MessageProducerService> messageProducerProvider;
 
     @Override
     public ProWorkOrderVO saveProWorkOrder(ProWorkOrderDTO dto) {
@@ -52,6 +57,9 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
         ProWorkOrder entity = toEntity(dto);
         proWorkOrderMapper.insert(entity);
         log.info("新增生产工单成功：workOrderId={}, workOrderNo={}", entity.getWorkOrderId(), entity.getWorkOrderNo());
+
+        // 发送 RabbitMQ 工单消息（RabbitMQ 未启用时优雅降级）
+        sendWorkOrderMessageSafely(entity);
 
         return toVO(entity);
     }
@@ -148,5 +156,34 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
         ProWorkOrderVO vo = new ProWorkOrderVO();
         BeanUtils.copyProperties(entity, vo);
         return vo;
+    }
+
+    /**
+     * 安全发送工单创建消息。
+     * <p>
+     * 当 RabbitMQ 未启用（{@code app.rabbitmq.enabled=false}）时，
+     * {@code MessageProducerService} Bean 不存在，通过 {@code ObjectProvider} 优雅降级。
+     * 发送失败不影响主业务创建结果。
+     */
+    private void sendWorkOrderMessageSafely(ProWorkOrder entity) {
+        try {
+            MessageProducerService producer = messageProducerProvider.getIfAvailable();
+            if (producer == null) {
+                log.debug("RabbitMQ 未启用，跳过工单消息发送：workOrderId={}", entity.getWorkOrderId());
+                return;
+            }
+            WorkOrderMessageDTO message = WorkOrderMessageDTO.builder()
+                    .workOrderId(entity.getWorkOrderId())
+                    .orderNo(entity.getOrderNo())
+                    .itemId(entity.getItemId())
+                    .planQty(entity.getPlanQty())
+                    .eventType("WORK_ORDER_CREATED")
+                    .createTime(entity.getCreateTime())
+                    .build();
+            producer.sendWorkOrderMessage(message);
+        } catch (Exception e) {
+            log.warn("工单消息发送失败（不影响主业务）：workOrderId={}, error={}",
+                    entity.getWorkOrderId(), e.getMessage(), e);
+        }
     }
 }
