@@ -48,7 +48,7 @@
       </template>
       <el-descriptions :column="2" border>
         <el-descriptions-item label="系统名称">自行车装配 MES 系统</el-descriptions-item>
-        <el-descriptions-item label="版本">v1.0.0</el-descriptions-item>
+        <el-descriptions-item label="版本">V2.3.0</el-descriptions-item>
         <el-descriptions-item label="技术栈">Spring Boot + Vue 3 + Element Plus</el-descriptions-item>
         <el-descriptions-item label="当前状态">
           <el-tag type="success">运行中</el-tag>

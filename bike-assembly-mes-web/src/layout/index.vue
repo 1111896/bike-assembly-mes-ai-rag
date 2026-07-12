@@ -2,7 +2,7 @@
   <div class="layout-container">
     <!-- 顶部栏 -->
     <header class="layout-header">
-      <div class="header-left">🚲 自行车装配 MES 系统</div>
+      <div class="header-left">🚲 自行车装配 MES 系统 <span style="font-size:12px;color:#909399;margin-left:8px">V2.3</span></div>
       <div class="header-right">
         <el-icon><User /></el-icon>
         <span>{{ nickname }}</span>

@@ -4,7 +4,7 @@
 
 **自行车组装 MES** 是一个面向自行车装配车间的制造执行管理系统（Manufacturing Execution System），覆盖从基础数据管理、生产工单下发、工序流转、质量检验、仓储库存、设备维护到安全安灯的全链路业务场景。
 
-系统采用前后端分离架构，后端为 Spring Boot 多模块 Maven 工程，前端为 Vue 3 + TypeScript 单页应用。当前版本为 **Version 1**，已完成全部模块的接口开发、参数校验、FK 预校验、异常处理和前端数据显示修复。
+系统采用前后端分离架构，后端为 Spring Boot 多模块 Maven 工程，前端为 Vue 3 + TypeScript 单页应用。当前版本为 **V2.3**，已完成全部模块的接口开发、参数校验、FK 预校验、异常处理、前端数据显示修复、分页改造和 5 大业务域 RabbitMQ 消息闭环。
 
 ### 已覆盖的业务域
 
@@ -418,7 +418,7 @@ docs/openapi.yaml
 
 ## 8. 关键修复说明
 
-以下是 Version 1 开发过程中修复的关键问题汇总：
+以下是 V2.3 开发过程中修复的关键问题汇总：
 
 ### 8.1 DTO Validation 体系建立
 
@@ -632,6 +632,6 @@ npm run dev
 
 ---
 
-**Version 1 · 2026-07-10**
+**V2.3 · 2026-07-12**
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
