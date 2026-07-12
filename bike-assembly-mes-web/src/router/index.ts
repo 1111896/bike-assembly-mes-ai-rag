@@ -141,7 +141,7 @@ const routes: RouteRecordRaw[] = [
         path: 'warehouse/inventory',
         name: 'WmsInventory',
         component: () => import('@/views/warehouse/inventory.vue'),
-        meta: { title: '库存管理', icon: 'Goods' }
+        meta: { title: '库存台账', icon: 'Goods' }
       },
       {
         path: 'warehouse/location',

@@ -108,6 +108,16 @@ export interface WmsInventory {
   lockedQty: number
   batchNo: string
   updateTime?: string
+  /** 物料编码（JOIN 展示字段） */
+  itemCode?: string
+  /** 物料名称（JOIN 展示字段） */
+  itemName?: string
+  /** 库位编码（JOIN 展示字段） */
+  locationCode?: string
+  /** 库位名称（JOIN 展示字段） */
+  locationName?: string
+  /** 物料单位（JOIN 展示字段） */
+  unit?: string
 }
 
 // ==================== 质检单 ====================

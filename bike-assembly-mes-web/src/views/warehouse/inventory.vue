@@ -1,5 +1,5 @@
 <template>
-  <PageContainer title="库存管理">
+  <PageContainer title="库存台账">
     <template #header>
       <el-button type="primary" @click="handleAdd">
         <el-icon><Plus /></el-icon> 新增库存记录
@@ -8,9 +8,9 @@
 
     <!-- 搜索栏 -->
     <div class="search-bar">
-      <el-input v-model="searchForm.itemCode" placeholder="物料编码" clearable />
-      <el-input v-model="searchForm.itemName" placeholder="物料名称" clearable />
-      <el-input v-model="searchForm.warehouseName" placeholder="仓库名称" clearable />
+      <el-input v-model="searchForm.itemCode" placeholder="物料编码" clearable style="width:150px" />
+      <el-input v-model="searchForm.itemName" placeholder="物料名称" clearable style="width:150px" />
+      <el-input v-model="searchForm.warehouseName" placeholder="库位名称" clearable style="width:150px" />
       <el-button type="primary" @click="handleSearch">查询</el-button>
       <el-button @click="resetSearch">重置</el-button>
     </div>
@@ -18,14 +18,36 @@
     <!-- 表格 -->
     <el-table :data="tableData" border stripe v-loading="loading" style="width: 100%">
       <el-table-column prop="inventoryId" label="ID" width="80" />
-      <el-table-column prop="itemId" label="物料ID" width="100" />
-      <el-table-column prop="locationId" label="库位ID" width="100" />
-      <el-table-column prop="qty" label="库存数量" width="100" />
-      <el-table-column prop="lockedQty" label="锁定数量" width="100" />
-      <el-table-column prop="batchNo" label="批次号" width="140" />
-      <el-table-column prop="updateTime" label="更新时间" width="180" />
-      <el-table-column label="操作" min-width="150" fixed="right">
+      <el-table-column label="物料" min-width="160">
         <template #default="{ row }">
+          <span v-if="row.itemCode">{{ row.itemCode }}</span>
+          <span v-else class="text-muted">ID:{{ row.itemId }}</span>
+          <span v-if="row.itemName" style="margin-left:4px;color:#909399">{{ row.itemName }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="库位" min-width="160">
+        <template #default="{ row }">
+          <span v-if="row.locationCode">{{ row.locationCode }}</span>
+          <span v-else class="text-muted">ID:{{ row.locationId }}</span>
+          <span v-if="row.locationName" style="margin-left:4px;color:#909399">{{ row.locationName }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column prop="qty" label="库存数量" width="110" />
+      <el-table-column prop="lockedQty" label="锁定数量" width="100" />
+      <el-table-column prop="batchNo" label="批次号" width="140">
+        <template #default="{ row }">
+          {{ row.batchNo || '-' }}
+        </template>
+      </el-table-column>
+      <el-table-column prop="unit" label="单位" width="70">
+        <template #default="{ row }">
+          {{ row.unit || '-' }}
+        </template>
+      </el-table-column>
+      <el-table-column prop="updateTime" label="更新时间" width="180" />
+      <el-table-column label="操作" min-width="200" fixed="right">
+        <template #default="{ row }">
+          <el-button type="primary" link size="small" @click="handleView(row)">详情</el-button>
           <el-button type="primary" link size="small" @click="handleEdit(row)">编辑</el-button>
           <el-popconfirm title="确定删除该库存记录吗？" @confirm="handleDelete(row.inventoryId!)">
             <template #reference>
@@ -36,7 +58,7 @@
       </el-table-column>
     </el-table>
 
-    <!-- V2.2 分页 -->
+    <!-- 分页 -->
     <div class="pagination-bar">
       <el-pagination
         v-model:current-page="query.page"
@@ -53,29 +75,94 @@
     <el-dialog
       v-model="dialogVisible"
       :title="isEdit ? '编辑库存' : '新增库存'"
-      width="520px"
+      width="540px"
       :close-on-click-modal="false"
     >
       <el-form ref="formRef" :model="form" :rules="rules" label-width="80px">
-        <el-form-item label="物料ID" prop="itemId">
-          <el-input-number v-model="form.itemId" :min="1" placeholder="请输入物料ID" style="width: 100%" />
+        <el-form-item label="物料" prop="itemId">
+          <el-select
+            v-model="form.itemId"
+            placeholder="请选择物料"
+            filterable
+            clearable
+            style="width: 100%"
+            :disabled="isEdit"
+          >
+            <el-option
+              v-for="m in materialOptions"
+              :key="m.itemId"
+              :label="`${m.itemCode} - ${m.itemName}`"
+              :value="m.itemId!"
+            />
+          </el-select>
         </el-form-item>
-        <el-form-item label="库位ID" prop="locationId">
-          <el-input-number v-model="form.locationId" :min="1" placeholder="请输入库位ID" style="width: 100%" />
+        <el-form-item label="库位" prop="locationId">
+          <el-select
+            v-model="form.locationId"
+            placeholder="请选择库位"
+            filterable
+            clearable
+            style="width: 100%"
+          >
+            <el-option
+              v-for="l in locationOptions"
+              :key="l.locationId"
+              :label="`${l.locationCode} - ${l.locationName}`"
+              :value="l.locationId!"
+            />
+          </el-select>
         </el-form-item>
         <el-form-item label="库存数量" prop="qty">
-          <el-input-number v-model="form.qty" :min="0" placeholder="请输入库存数量" style="width: 100%" />
+          <el-input-number
+            v-model="form.qty"
+            :min="0"
+            :precision="4"
+            :step="1"
+            placeholder="请输入库存数量"
+            style="width: 100%"
+          />
         </el-form-item>
         <el-form-item label="锁定数量" prop="lockedQty">
-          <el-input-number v-model="form.lockedQty" :min="0" placeholder="请输入锁定数量" style="width: 100%" />
+          <el-input-number
+            v-model="form.lockedQty"
+            :min="0"
+            :precision="4"
+            :step="1"
+            placeholder="请输入锁定数量"
+            style="width: 100%"
+          />
         </el-form-item>
         <el-form-item label="批次号" prop="batchNo">
-          <el-input v-model="form.batchNo" placeholder="请输入批次号" />
+          <el-input v-model="form.batchNo" placeholder="请输入批次号" maxlength="64" />
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
         <el-button type="primary" @click="handleSubmit" :loading="submitting">确定</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 查看详情对话框（只读） -->
+    <el-dialog
+      v-model="detailVisible"
+      title="库存详情"
+      width="540px"
+      :close-on-click-modal="false"
+    >
+      <el-descriptions v-if="detailRow" :column="2" border>
+        <el-descriptions-item label="ID">{{ detailRow.inventoryId }}</el-descriptions-item>
+        <el-descriptions-item label="物料编码">{{ detailRow.itemCode || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="物料名称">{{ detailRow.itemName || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="库位编码">{{ detailRow.locationCode || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="库位名称">{{ detailRow.locationName || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="单位">{{ detailRow.unit || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="库存数量">{{ detailRow.qty }}</el-descriptions-item>
+        <el-descriptions-item label="锁定数量">{{ detailRow.lockedQty }}</el-descriptions-item>
+        <el-descriptions-item label="批次号">{{ detailRow.batchNo || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="更新时间">{{ detailRow.updateTime || '-' }}</el-descriptions-item>
+      </el-descriptions>
+      <template #footer>
+        <el-button @click="detailVisible = false">关闭</el-button>
       </template>
     </el-dialog>
   </PageContainer>
@@ -86,22 +173,34 @@ import { reactive, ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
-import { getWmsInventoryList, createWmsInventory, updateWmsInventory, deleteWmsInventory } from '@/api/wmsInventory'
-import type { WmsInventory } from '@/types/api'
+import {
+  getWmsInventoryList,
+  createWmsInventory,
+  updateWmsInventory,
+  deleteWmsInventory
+} from '@/api/wmsInventory'
+import { getBaseItemList } from '@/api/baseItem'
+import { getWmsLocationList } from '@/api/wmsLocation'
+import type { WmsInventory, BaseItem, WmsLocation } from '@/types/api'
+
+// ==================== 响应式状态 ====================
 
 const tableData = ref<WmsInventory[]>([])
+const materialOptions = ref<BaseItem[]>([])
+const locationOptions = ref<WmsLocation[]>([])
 const loading = ref(false)
+const total = ref(0)
 const dialogVisible = ref(false)
 const isEdit = ref(false)
 const submitting = ref(false)
 const formRef = ref<FormInstance>()
 const editId = ref<number>()
-const total = ref(0)
 
-const query = reactive({
-  page: 1,
-  size: 15
-})
+// 详情对话框
+const detailVisible = ref(false)
+const detailRow = ref<WmsInventory | null>(null)
+
+const query = reactive({ page: 1, size: 15 })
 
 const searchForm = reactive({
   itemCode: '',
@@ -117,33 +216,76 @@ const form = reactive<WmsInventory>({
   batchNo: ''
 })
 
+// ==================== 表单校验规则 ====================
+
 const rules: FormRules = {
-  itemId: [{ required: true, message: '请选择物料', trigger: 'change' }],
-  locationId: [{ required: true, message: '请选择库位', trigger: 'change' }],
-  qty: [{ required: true, message: '请输入库存数量', trigger: 'change' }]
+  itemId: [
+    { required: true, message: '请选择物料', trigger: 'change' }
+  ],
+  locationId: [
+    { required: true, message: '请选择库位', trigger: 'change' }
+  ],
+  qty: [
+    { required: true, message: '请输入库存数量', trigger: 'change' }
+  ]
 }
+
+// ==================== 生命周期 ====================
 
 onMounted(() => {
   fetchList()
+  loadMaterialOptions()
+  loadLocationOptions()
 })
+
+// ==================== 数据获取 ====================
 
 async function fetchList() {
   loading.value = true
   try {
-    const res = await getWmsInventoryList({
-      itemCode: searchForm.itemCode || undefined,
-      itemName: searchForm.itemName || undefined,
-      warehouseName: searchForm.warehouseName || undefined,
-      page: query.page,
-      size: query.size
-    })
-    // V2.2: 后端返回 PageResult 包裹在 data 中
-    const data = res?.data || res
-    tableData.value = Array.isArray(data?.records) ? data.records : []
-    total.value = data?.total ?? 0
-  } catch { /* 已在 request 拦截器中处理 */ }
-  finally { loading.value = false }
+    const params: Record<string, unknown> = { page: query.page, size: query.size }
+    if (searchForm.itemCode) params.itemCode = searchForm.itemCode
+    if (searchForm.itemName) params.itemName = searchForm.itemName
+    if (searchForm.warehouseName) params.warehouseName = searchForm.warehouseName
+
+    const res = await getWmsInventoryList(params)
+    tableData.value = Array.isArray(res?.records) ? res.records : []
+    total.value = res?.total ?? 0
+  } catch {
+    // 错误已在 request 拦截器中统一处理
+  } finally {
+    loading.value = false
+  }
 }
+
+/** 加载物料下拉选项 */
+async function loadMaterialOptions() {
+  try {
+    const res = await getBaseItemList({ page: 1, size: 9999 })
+    materialOptions.value = Array.isArray(res?.records) ? res.records : []
+  } catch {
+    // 加载失败不影响主列表
+  }
+}
+
+/** 加载库位下拉选项 */
+async function loadLocationOptions() {
+  try {
+    const res = await getWmsLocationList({ page: 1, size: 9999 })
+    locationOptions.value = Array.isArray(res?.records) ? res.records : []
+  } catch {
+    // 加载失败不影响主列表
+  }
+}
+
+// ==================== 详情 ====================
+
+function handleView(row: WmsInventory) {
+  detailRow.value = row
+  detailVisible.value = true
+}
+
+// ==================== 搜索 ====================
 
 function handleSearch() {
   query.page = 1
@@ -154,8 +296,11 @@ function resetSearch() {
   searchForm.itemCode = ''
   searchForm.itemName = ''
   searchForm.warehouseName = ''
-  handleSearch()
+  query.page = 1
+  fetchList()
 }
+
+// ==================== 表单操作 ====================
 
 function resetForm() {
   form.itemId = undefined
@@ -163,6 +308,7 @@ function resetForm() {
   form.qty = 0
   form.lockedQty = 0
   form.batchNo = ''
+  formRef.value?.clearValidate()
 }
 
 function handleAdd() {
@@ -189,24 +335,39 @@ async function handleSubmit() {
 
   submitting.value = true
   try {
+    const payload = { ...form }
+
     if (isEdit.value && editId.value) {
-      await updateWmsInventory(editId.value, { ...form })
+      await updateWmsInventory(editId.value, payload)
       ElMessage.success('编辑成功')
     } else {
-      await createWmsInventory({ ...form })
+      await createWmsInventory(payload)
       ElMessage.success('新增成功')
     }
     dialogVisible.value = false
     fetchList()
-  } catch { /* 已在 request 拦截器中处理 */ }
-  finally { submitting.value = false }
+  } catch {
+    // 错误已在 request 拦截器中统一处理
+  } finally {
+    submitting.value = false
+  }
 }
+
+// ==================== 删除 ====================
 
 async function handleDelete(id: number) {
   try {
     await deleteWmsInventory(id)
     ElMessage.success('删除成功')
     fetchList()
-  } catch { /* 已在 request 拦截器中处理 */ }
+  } catch {
+    // 错误已在 request 拦截器中统一处理
+  }
 }
 </script>
+
+<style scoped>
+.text-muted {
+  color: #c0c4cc;
+}
+</style>

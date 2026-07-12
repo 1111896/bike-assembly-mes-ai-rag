@@ -132,7 +132,7 @@
             </template>
             <el-menu-item index="/warehouse/inventory">
               <el-icon><List /></el-icon>
-              <span>库存管理</span>
+              <span>库存台账</span>
             </el-menu-item>
             <el-menu-item index="/warehouse/location">
               <el-icon><Location /></el-icon>

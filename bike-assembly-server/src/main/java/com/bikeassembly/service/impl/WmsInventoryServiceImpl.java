@@ -97,17 +97,9 @@ public class WmsInventoryServiceImpl extends ServiceImpl<WmsInventoryMapper, Wms
     @Override
     public PageResult<WmsInventoryVO> listWmsInventories(String itemCode, String itemName, String warehouseName,
                                                           Long page, Long size) {
-        boolean hasFilter = (itemCode != null && !itemCode.isBlank())
-                || (itemName != null && !itemName.isBlank())
-                || (warehouseName != null && !warehouseName.isBlank());
-
-        IPage<WmsInventory> result;
-        if (hasFilter) {
-            result = wmsInventoryMapper.selectPageByCondition(
-                    new Page<>(page, size), itemCode, itemName, warehouseName);
-        } else {
-            result = wmsInventoryMapper.selectPage(new Page<>(page, size), null);
-        }
+        // V3：始终使用 JOIN 查询，确保 VO 包含物料编码/名称、库位编码/名称等关联展示字段
+        IPage<WmsInventory> result = wmsInventoryMapper.selectPageByCondition(
+                new Page<>(page, size), itemCode, itemName, warehouseName);
 
         List<WmsInventoryVO> records = result.getRecords()
                 .stream().map(this::toVO).toList();

@@ -37,4 +37,26 @@ public class WmsInventory implements Serializable {
     /** 更新时间 */
     @TableField("update_time")
     private LocalDateTime updateTime;
+
+    // ===== 以下为 JOIN 查询带入的展示字段（非数据库列） =====
+
+    /** 物料编码（关联 base_item.item_code） */
+    @TableField(exist = false)
+    private String itemCode;
+
+    /** 物料名称（关联 base_item.item_name） */
+    @TableField(exist = false)
+    private String itemName;
+
+    /** 库位编码（关联 wms_location.location_code） */
+    @TableField(exist = false)
+    private String locationCode;
+
+    /** 库位名称（关联 wms_location.location_name） */
+    @TableField(exist = false)
+    private String locationName;
+
+    /** 物料单位（关联 base_item.unit） */
+    @TableField(exist = false)
+    private String unit;
 }
