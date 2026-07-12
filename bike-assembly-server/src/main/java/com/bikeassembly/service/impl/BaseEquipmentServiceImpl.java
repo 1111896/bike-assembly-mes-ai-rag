@@ -6,17 +6,22 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.BaseEquipmentDTO;
+import com.bikeassembly.dto.message.EquipmentMessageDTO;
 import com.bikeassembly.entity.BaseEquipment;
 import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.BaseEquipmentMapper;
 import com.bikeassembly.mapper.BaseWorkUnitMapper;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.BaseEquipmentService;
+import com.bikeassembly.service.MessageProducerService;
 import com.bikeassembly.vo.BaseEquipmentVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
 
 import java.util.List;
 
@@ -31,6 +36,8 @@ public class BaseEquipmentServiceImpl extends ServiceImpl<BaseEquipmentMapper, B
 
     @Autowired
     private BaseWorkUnitMapper baseWorkUnitMapper;
+    @Autowired
+    private ObjectProvider<MessageProducerService> messageProducerProvider;
 
     @Override
     public BaseEquipmentVO saveEquipment(BaseEquipmentDTO dto) {
@@ -42,6 +49,9 @@ public class BaseEquipmentServiceImpl extends ServiceImpl<BaseEquipmentMapper, B
         BaseEquipment entity = toEntity(dto);
         baseEquipmentMapper.insert(entity);
         log.info("新增设备成功：equipmentId={}, equipmentCode={}", entity.getEquipmentId(), entity.getEquipmentCode());
+
+        // 发送 RabbitMQ 设备消息（RabbitMQ 未启用时优雅降级）
+        sendEquipmentMessageSafely(entity);
 
         return toVO(entity);
     }
@@ -132,5 +142,34 @@ public class BaseEquipmentServiceImpl extends ServiceImpl<BaseEquipmentMapper, B
         BaseEquipmentVO vo = new BaseEquipmentVO();
         BeanUtils.copyProperties(entity, vo);
         return vo;
+    }
+
+    /**
+     * 安全发送设备创建消息。
+     * <p>
+     * 当 RabbitMQ 未启用（{@code app.rabbitmq.enabled=false}）时，
+     * {@code MessageProducerService} Bean 不存在，通过 {@code ObjectProvider} 优雅降级。
+     * 发送失败不影响主业务创建结果。
+     */
+    private void sendEquipmentMessageSafely(BaseEquipment entity) {
+        try {
+            MessageProducerService producer = messageProducerProvider.getIfAvailable();
+            if (producer == null) {
+                log.debug("RabbitMQ 未启用，跳过设备消息发送：equipmentId={}, equipmentCode={}",
+                        entity.getEquipmentId(), entity.getEquipmentCode());
+                return;
+            }
+            EquipmentMessageDTO message = EquipmentMessageDTO.builder()
+                    .equipmentId(entity.getEquipmentId())
+                    .equipmentCode(entity.getEquipmentCode())
+                    .eventType("EQUIPMENT_CREATED")
+                    .createTime(entity.getCreateTime() != null
+                            ? entity.getCreateTime() : LocalDateTime.now())
+                    .build();
+            producer.sendEquipmentMessage(message);
+        } catch (Exception e) {
+            log.warn("设备消息发送失败（不影响主业务）：equipmentId={}, equipmentCode={}, error={}",
+                    entity.getEquipmentId(), entity.getEquipmentCode(), e.getMessage(), e);
+        }
     }
 }
