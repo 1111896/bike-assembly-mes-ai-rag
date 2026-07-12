@@ -14,7 +14,9 @@ public interface WmsStockDocService extends IService<WmsStockDoc> {
 
     WmsStockDocVO getWmsStockDocById(Long id);
 
-    PageResult<WmsStockDocVO> listWmsStockDocs(Long page, Long size);
+    PageResult<WmsStockDocVO> listWmsStockDocs(Long page, Long size,
+                                                String docNo, String docType,
+                                                String status, String keyword);
 
     void deleteWmsStockDoc(Long id);
 }

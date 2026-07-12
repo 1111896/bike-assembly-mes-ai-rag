@@ -30,8 +30,13 @@ public class WmsStockDocController {
 
     @GetMapping("/list")
     public Result<PageResult<WmsStockDocVO>> list(@RequestParam(defaultValue = "1") Long page,
-                                                    @RequestParam(defaultValue = "15") Long size) {
-        PageResult<WmsStockDocVO> pageResult = wmsStockDocService.listWmsStockDocs(page, size);
+                                                    @RequestParam(defaultValue = "15") Long size,
+                                                    @RequestParam(required = false) String docNo,
+                                                    @RequestParam(required = false) String docType,
+                                                    @RequestParam(required = false) String status,
+                                                    @RequestParam(required = false) String keyword) {
+        PageResult<WmsStockDocVO> pageResult = wmsStockDocService.listWmsStockDocs(page, size,
+                docNo, docType, status, keyword);
         return Result.success(pageResult);
     }
 

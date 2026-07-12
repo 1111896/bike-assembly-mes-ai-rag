@@ -128,19 +128,19 @@
           <el-sub-menu index="warehouse">
             <template #title>
               <el-icon><Goods /></el-icon>
-              <span>仓储库存</span>
+              <span>仓储管理</span>
             </template>
-            <el-menu-item index="/warehouse/inventory">
-              <el-icon><List /></el-icon>
-              <span>库存台账</span>
-            </el-menu-item>
             <el-menu-item index="/warehouse/location">
               <el-icon><Location /></el-icon>
               <span>库位管理</span>
             </el-menu-item>
+            <el-menu-item index="/warehouse/inventory">
+              <el-icon><List /></el-icon>
+              <span>库存台账</span>
+            </el-menu-item>
             <el-menu-item index="/warehouse/stock-doc">
               <el-icon><Tickets /></el-icon>
-              <span>库存单据</span>
+              <span>出入库单</span>
             </el-menu-item>
           </el-sub-menu>
 

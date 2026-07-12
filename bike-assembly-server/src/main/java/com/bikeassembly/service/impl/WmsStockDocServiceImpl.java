@@ -72,9 +72,12 @@ public class WmsStockDocServiceImpl extends ServiceImpl<WmsStockDocMapper, WmsSt
     }
 
     @Override
-    public PageResult<WmsStockDocVO> listWmsStockDocs(Long page, Long size) {
+    public PageResult<WmsStockDocVO> listWmsStockDocs(Long page, Long size,
+                                                       String docNo, String docType,
+                                                       String status, String keyword) {
         Page<WmsStockDoc> pageParam = new Page<>(page, size);
-        IPage<WmsStockDoc> pageResult = wmsStockDocMapper.selectPage(pageParam, null);
+        IPage<WmsStockDoc> pageResult = wmsStockDocMapper.selectPageByCondition(
+                pageParam, docNo, docType, status, keyword);
         List<WmsStockDocVO> records = pageResult.getRecords().stream()
                 .map(this::toVO)
                 .collect(Collectors.toList());

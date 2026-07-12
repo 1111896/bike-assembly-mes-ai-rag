@@ -136,13 +136,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/production/safetyTraining.vue'),
         meta: { title: '安全培训', icon: 'School' }
       },
-      // 仓储库存
-      {
-        path: 'warehouse/inventory',
-        name: 'WmsInventory',
-        component: () => import('@/views/warehouse/inventory.vue'),
-        meta: { title: '库存台账', icon: 'Goods' }
-      },
+      // 仓储管理
       {
         path: 'warehouse/location',
         name: 'WmsLocation',
@@ -150,10 +144,16 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '库位管理', icon: 'Location' }
       },
       {
+        path: 'warehouse/inventory',
+        name: 'WmsInventory',
+        component: () => import('@/views/warehouse/inventory.vue'),
+        meta: { title: '库存台账', icon: 'Goods' }
+      },
+      {
         path: 'warehouse/stock-doc',
         name: 'WmsStockDoc',
         component: () => import('@/views/warehouse/stockDoc.vue'),
-        meta: { title: '库存单据', icon: 'Tickets' }
+        meta: { title: '出入库单', icon: 'Tickets' }
       },
       // 质量管理
       {

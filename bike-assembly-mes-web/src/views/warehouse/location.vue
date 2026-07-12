@@ -39,8 +39,9 @@
         </template>
       </el-table-column>
       <el-table-column prop="createTime" label="创建时间" width="180" />
-      <el-table-column label="操作" min-width="150" fixed="right">
+      <el-table-column label="操作" min-width="200" fixed="right">
         <template #default="{ row }">
+          <el-button type="primary" link size="small" @click="handleView(row)">详情</el-button>
           <el-button type="primary" link size="small" @click="handleEdit(row)">编辑</el-button>
           <el-popconfirm title="确定删除该库位吗？" @confirm="handleDelete(row.locationId!)">
             <template #reference>
@@ -113,6 +114,31 @@
         <el-button type="primary" @click="handleSubmit" :loading="submitting">确定</el-button>
       </template>
     </el-dialog>
+
+    <!-- 查看详情对话框（只读） -->
+    <el-dialog
+      v-model="detailVisible"
+      title="库位详情"
+      width="520px"
+      :close-on-click-modal="false"
+    >
+      <el-descriptions v-if="detailRow" :column="2" border>
+        <el-descriptions-item label="ID">{{ detailRow.locationId }}</el-descriptions-item>
+        <el-descriptions-item label="位置编码">{{ detailRow.locationCode }}</el-descriptions-item>
+        <el-descriptions-item label="位置名称">{{ detailRow.locationName }}</el-descriptions-item>
+        <el-descriptions-item label="父级库位">{{ parentLocationLabel(detailRow.parentId) }}</el-descriptions-item>
+        <el-descriptions-item label="位置类型">{{ locationTypeLabel(detailRow.locationType) }}</el-descriptions-item>
+        <el-descriptions-item label="状态">
+          <el-tag :type="detailRow.status === '0' ? 'success' : 'danger'" size="small">
+            {{ detailRow.status === '0' ? '启用' : '禁用' }}
+          </el-tag>
+        </el-descriptions-item>
+        <el-descriptions-item label="创建时间" :span="2">{{ detailRow.createTime || '-' }}</el-descriptions-item>
+      </el-descriptions>
+      <template #footer>
+        <el-button @click="detailVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </PageContainer>
 </template>
 
@@ -140,6 +166,10 @@ const isEdit = ref(false)
 const submitting = ref(false)
 const formRef = ref<FormInstance>()
 const editId = ref<number>()
+
+// 详情对话框
+const detailVisible = ref(false)
+const detailRow = ref<WmsLocation | null>(null)
 
 const query = reactive({ page: 1, size: 15 })
 
@@ -245,6 +275,13 @@ async function fetchAllLocations() {
   } catch {
     // 加载失败不影响主列表功能
   }
+}
+
+// ==================== 详情 ====================
+
+function handleView(row: WmsLocation) {
+  detailRow.value = row
+  detailVisible.value = true
 }
 
 // ==================== 搜索 ====================

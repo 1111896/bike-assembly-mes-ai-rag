@@ -74,7 +74,7 @@
     <!-- 新增/编辑对话框 -->
     <el-dialog
       v-model="dialogVisible"
-      :title="isEdit ? '编辑库存' : '新增库存'"
+      :title="isEdit ? '编辑库存记录' : '新增库存记录'"
       width="540px"
       :close-on-click-modal="false"
     >
