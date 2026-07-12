@@ -4,7 +4,7 @@
 
 **自行车组装 MES** 是一个面向自行车装配车间的制造执行管理系统（Manufacturing Execution System），覆盖从基础数据管理、生产工单下发、工序流转、质量检验、仓储库存、设备维护到安全安灯的全链路业务场景。
 
-系统采用前后端分离架构，后端为 Spring Boot 多模块 Maven 工程，前端为 Vue 3 + TypeScript 单页应用。当前版本为 **V2.3**，已完成全部模块的接口开发、参数校验、FK 预校验、异常处理、前端数据显示修复、分页改造和 5 大业务域 RabbitMQ 消息闭环。
+系统采用前后端分离架构，后端为 Spring Boot 多模块 Maven 工程，前端为 Vue 3 + TypeScript 单页应用。当前版本为 **V3.1**，已完成全部模块的接口开发、参数校验、FK 预校验、异常处理、前端数据显示修复、分页改造、仓储管理前端三页面完整实现和 5 大业务域 RabbitMQ 消息闭环。
 
 ### 已覆盖的业务域
 
@@ -166,9 +166,11 @@ bike-assembly-mes/
 
 | 模块 | 后端 Controller | 前端页面 | 说明 |
 |------|----------------|----------|------|
-| 库位 | `WmsLocationController` | （待补充） | 仓储位置定义 |
-| 库存 | `WmsInventoryController` | `views/production/workOrder.vue`（内嵌） | 库存台账（物料、库位、批次、数量） |
-| 出入库单 | `WmsStockDocController` | （待补充） | 库存单据主表（单据类型、关联物料/库位、数量） |
+| 库位管理 | `WmsLocationController` | `views/warehouse/location.vue` | 库位 CRUD、父级层级、类型与状态编码 |
+| 库存台账 | `WmsInventoryController` | `views/warehouse/inventory.vue` | 库存 CRUD、物料/库位下拉关联、服务端搜索、详情 |
+| 出入库单 | `WmsStockDocController` | `views/warehouse/stockDoc.vue` | 单据 CRUD、结构化明细表单、服务端搜索、详情 |
+
+> V3.1 新增：仓储管理三页面均已独立实现，菜单统一归入"仓储管理"分组，顺序为库位管理 → 库存台账 → 出入库单。
 
 ### 4.5 设备管理
 
@@ -514,11 +516,9 @@ mysql -u root -p bike_assembly_mes < sql/dev-clean-demo-data.sql
 
 ### 10.1 分页支持
 
-当前所有 `/list` 接口均为全量返回（`Result<List<XxxVO>>`），尚未实现分页。`PageResult` 类已预留但未接入 Controller。
+所有 `/list` 接口均已实现 MyBatis-Plus 分页，返回 `PageResult<T>`（含 records、total、current、size、pages）。前端 `el-pagination` 组件已统一接入。
 
-后续计划：
-- 为高频列表接口增加分页参数（page / size）
-- 接入 MyBatis-Plus 分页插件
+仓储模块三页面分页均已实现服务端分页或带筛选的客户端过滤。
 
 ### 10.2 状态流转逻辑
 
@@ -532,8 +532,6 @@ mysql -u root -p bike_assembly_mes < sql/dev-clean-demo-data.sql
 - `sys-menu`（菜单管理）
 - `sys-oper-log`（操作日志查看）
 - `sys-user`（用户管理页面已存在，CRUD 功能待完善）
-- `wms-location`（库位管理）
-- `wms-stock-doc`（出入库单）
 - `qms-defect`（不合格品）
 
 ### 10.4 消息队列集成
@@ -554,11 +552,10 @@ RabbitMQ 基础设施已配置（5 个队列 + 5 个 Listener + DirectExchange�
 
 | 优先级 | 事项 |
 |:--:|------|
-| 🔴 高 | 核心列表接口分页 |
-| 🔴 高 | 补充缺失的前端页面（角色、菜单、库位等） |
+| 🔴 高 | 补充缺失的前端页面（角色、菜单、操作日志） |
 | 🟡 中 | 状态流转逻辑 |
 | 🟡 中 | 动态菜单路由 |
-| 🟡 中 | PageResult 清理或接入 |
+| 🟡 中 | 仓储管理服务端搜索（库位列表当前为客户端筛选） |
 | 🟢 低 | RabbitMQ 开启并端到端测试 |
 | 🟢 低 | 积木报表（JimuReport）完整集成 |
 
@@ -632,6 +629,6 @@ npm run dev
 
 ---
 
-**V2.3 · 2026-07-12**
+**V3.1 · 2026-07-12**
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
