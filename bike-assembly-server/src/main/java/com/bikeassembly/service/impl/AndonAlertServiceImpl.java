@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.dto.AndonAlertDTO;
+import com.bikeassembly.dto.message.AndonMessageDTO;
 import com.bikeassembly.entity.AndonAlert;
 import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.result.PageResult;
@@ -13,9 +14,11 @@ import com.bikeassembly.mapper.AndonAlertMapper;
 import com.bikeassembly.mapper.BaseEquipmentMapper;
 import com.bikeassembly.mapper.BaseWorkUnitMapper;
 import com.bikeassembly.service.AndonAlertService;
+import com.bikeassembly.service.MessageProducerService;
 import com.bikeassembly.vo.AndonAlertVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -32,6 +35,8 @@ public class AndonAlertServiceImpl extends ServiceImpl<AndonAlertMapper, AndonAl
     private BaseEquipmentMapper baseEquipmentMapper;
     @Autowired
     private BaseWorkUnitMapper baseWorkUnitMapper;
+    @Autowired
+    private ObjectProvider<MessageProducerService> messageProducerProvider;
 
     @Override
     public AndonAlertVO saveAndonAlert(AndonAlertDTO dto) {
@@ -50,7 +55,38 @@ public class AndonAlertServiceImpl extends ServiceImpl<AndonAlertMapper, AndonAl
         andonAlertMapper.insert(entity);
         log.info("新增安灯告警成功：alertId={}", entity.getAlertId());
 
+        // 发送 RabbitMQ 消息（RabbitMQ 未启用时优雅降级）
+        sendAndonMessageSafely(entity);
+
         return toVO(entity);
+    }
+
+    /**
+     * 安全发送安灯告警消息。
+     * <p>
+     * 当 RabbitMQ 未启用（{@code app.rabbitmq.enabled=false}）时，
+     * {@code MessageProducerService} Bean 不存在，通过 {@code ObjectProvider} 优雅降级。
+     * 发送失败不影响主业务创建结果。
+     */
+    private void sendAndonMessageSafely(AndonAlert entity) {
+        try {
+            MessageProducerService producer = messageProducerProvider.getIfAvailable();
+            if (producer == null) {
+                log.debug("RabbitMQ 未启用，跳过安灯消息发送：alertId={}", entity.getAlertId());
+                return;
+            }
+            AndonMessageDTO message = AndonMessageDTO.builder()
+                    .alertId(entity.getAlertId())
+                    .alertType(entity.getAlertType())
+                    .level(entity.getAlertLevel())
+                    .eventType("ALERT_CREATED")
+                    .createTime(entity.getCreateTime())
+                    .build();
+            producer.sendAndonMessage(message);
+        } catch (Exception e) {
+            log.warn("安灯消息发送失败（不影响主业务）：alertId={}, error={}",
+                    entity.getAlertId(), e.getMessage(), e);
+        }
     }
 
     @Override
