@@ -52,3 +52,12 @@ skills-lock.json
 package.json
 package-lock.json
 
+# uni-app miniapp
+bike-assembly-mes-miniapp/node_modules/
+bike-assembly-mes-miniapp/dist/
+bike-assembly-mes-miniapp/unpackage/
+
+# local environment
+bike-assembly-mes-miniapp/.env.local
+bike-assembly-mes-miniapp/.env.*.local
+
