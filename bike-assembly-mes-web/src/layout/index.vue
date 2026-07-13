@@ -28,6 +28,11 @@
             <span>首页</span>
           </el-menu-item>
 
+
+          <el-menu-item index="/ai/chat">
+            <el-icon><MagicStick /></el-icon>
+            <span>AI 助手</span>
+          </el-menu-item>
           <el-sub-menu index="system">
             <template #title>
               <el-icon><Setting /></el-icon>

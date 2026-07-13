@@ -19,6 +19,14 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/dashboard/index.vue'),
         meta: { title: '首页', icon: 'HomeFilled' }
       },
+
+      // AI 助手
+      {
+        path: 'ai/chat',
+        name: 'AiChat',
+        component: () => import('@/views/ai/chat.vue'),
+        meta: { title: 'AI 助手', icon: 'Cpu' }
+      },
       // 系统管理
       {
         path: 'system/user',
