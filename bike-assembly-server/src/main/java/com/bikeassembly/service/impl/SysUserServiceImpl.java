@@ -77,13 +77,18 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         // 4. 生成 JWT token
         String token = jwtUtil.createToken(user.getUserId());
 
-        // 5. 返回 UserLoginVO
+        // 5. 返回 UserLoginVO（含权限码和数据范围）
+        List<String> permissions = new ArrayList<>(permissionService.getUserPermissions(user.getUserId()));
+        String dataScope = permissionService.getUserDataScope(user.getUserId());
+
         return UserLoginVO.builder()
                 .id(user.getUserId())
                 .username(user.getUsername())
                 .nickname(user.getNickname())
                 .roleId(user.getRoleId())
                 .token(token)
+                .permissions(permissions)
+                .dataScope(dataScope)
                 .build();
     }
 

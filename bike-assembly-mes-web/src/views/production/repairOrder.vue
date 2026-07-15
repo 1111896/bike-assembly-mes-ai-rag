@@ -215,7 +215,7 @@ async function fetchList() {
     const res = await getEqmRepairOrderList({ page: query.page, size: query.size })
     const allData: EqmRepairOrder[] = Array.isArray(res?.records) ? res.records : []
     total.value = res?.total ?? 0
-    // 前端本地筛选（仅作用于当前页；服务端筛选后续 V2.4 再做）
+    // 前端本地筛选（仅作用于当前页；服务端筛选后续版本再做）
     const user = searchForm.reportUser.trim().toLowerCase()
     const st = searchForm.status.trim().toLowerCase()
     tableData.value = allData.filter(item => {

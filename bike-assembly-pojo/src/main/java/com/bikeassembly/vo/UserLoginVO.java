@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.io.Serializable;
+import java.util.List;
 
 @Data
 @Builder
@@ -24,4 +25,8 @@ public class UserLoginVO implements Serializable {
     private Long roleId;
 
     private String token;
+
+    private List<String> permissions;
+
+    private String dataScope;
 }

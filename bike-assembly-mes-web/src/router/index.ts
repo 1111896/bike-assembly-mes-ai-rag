@@ -1,7 +1,11 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import Layout from '@/layout/index.vue'
+import { usePermissionStore } from '@/stores/permission'
+import { useUserStore } from '@/stores/user'
 
-const routes: RouteRecordRaw[] = [
+// ==================== 静态基础路由 ====================
+
+const staticRoutes: RouteRecordRaw[] = [
   {
     path: '/login',
     name: 'Login',
@@ -9,227 +13,122 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '登录', noAuth: true }
   },
   {
+    path: '/403',
+    name: 'Forbidden',
+    component: () => import('@/views/error/403.vue').catch(() => ({
+      render() { /* fallback */ },
+      template: '<div style="text-align:center;padding:100px 0"><h1>403</h1><p>没有权限访问此页面</p></div>'
+    })),
+    meta: { title: '403', noAuth: true }
+  },
+  {
+    path: '/404',
+    name: 'NotFound',
+    component: () => import('@/views/error/404.vue').catch(() => ({
+      render() { /* fallback */ },
+      template: '<div style="text-align:center;padding:100px 0"><h1>404</h1><p>页面不存在</p></div>'
+    })),
+    meta: { title: '404', noAuth: true }
+  },
+  {
     path: '/',
     component: Layout,
-    redirect: '/dashboard',
-    children: [
-      {
-        path: 'dashboard',
-        name: 'Dashboard',
-        component: () => import('@/views/dashboard/index.vue'),
-        meta: { title: '首页', icon: 'HomeFilled' }
-      },
-      // 系统管理
-      {
-        path: 'system/user',
-        name: 'SystemUser',
-        component: () => import('@/views/system/user.vue'),
-        meta: { title: '用户管理', icon: 'User' }
-      },
-      {
-        path: 'system/config',
-        name: 'SystemConfig',
-        component: () => import('@/views/system/config.vue'),
-        meta: { title: '参数配置', icon: 'Setting' }
-      },
-      {
-        path: 'system/role',
-        name: 'SystemRole',
-        component: () => import('@/views/system/role.vue'),
-        meta: { title: '角色管理', icon: 'UserFilled' }
-      },
-      {
-        path: 'system/menu',
-        name: 'SystemMenu',
-        component: () => import('@/views/system/menu.vue'),
-        meta: { title: '菜单管理', icon: 'Menu' }
-      },
-      {
-        path: 'system/oper-log',
-        name: 'SystemOperLog',
-        component: () => import('@/views/system/operLog.vue'),
-        meta: { title: '操作日志', icon: 'Notebook' }
-      },
-      {
-        path: 'system/erp-sync-log',
-        name: 'SystemErpSyncLog',
-        component: () => import('@/views/system/erpSyncLog.vue'),
-        meta: { title: 'ERP 同步日志', icon: 'Refresh' }
-      },
-      // 基础数据
-      {
-        path: 'base/item',
-        name: 'BaseItem',
-        component: () => import('@/views/base/item.vue'),
-        meta: { title: '物料管理', icon: 'Box' }
-      },
-      {
-        path: 'base/equipment',
-        name: 'BaseEquipment',
-        component: () => import('@/views/base/equipment.vue'),
-        meta: { title: '设备台账', icon: 'Monitor' }
-      },
-      {
-        path: 'base/process',
-        name: 'BaseProcess',
-        component: () => import('@/views/base/process.vue'),
-        meta: { title: '工序管理', icon: 'SetUp' }
-      },
-      {
-        path: 'base/work-unit',
-        name: 'BaseWorkUnit',
-        component: () => import('@/views/base/workUnit.vue'),
-        meta: { title: '工作单元', icon: 'Grid' }
-      },
-      {
-        path: 'base/bom',
-        name: 'BaseBom',
-        component: () => import('@/views/base/bom.vue'),
-        meta: { title: 'BOM 管理', icon: 'Files' }
-      },
-      {
-        path: 'base/route',
-        name: 'BaseRoute',
-        component: () => import('@/views/base/route.vue'),
-        meta: { title: '工艺路线', icon: 'Share' }
-      },
-      // 生产执行
-      {
-        path: 'production/work-order',
-        name: 'ProWorkOrder',
-        component: () => import('@/views/production/workOrder.vue'),
-        meta: { title: '工单管理', icon: 'Document' }
-      },
-      {
-        path: 'production/work-process',
-        name: 'ProWorkProcess',
-        component: () => import('@/views/production/workProcess.vue'),
-        meta: { title: '生产工序', icon: 'Connection' }
-      },
-      {
-        path: 'production/andon-alert',
-        name: 'AndonAlert',
-        component: () => import('@/views/production/andonAlert.vue'),
-        meta: { title: '安灯告警管理', icon: 'Bell' }
-      },
-      {
-        path: 'production/maintenance',
-        name: 'EqmMaintenance',
-        component: () => import('@/views/production/maintenance.vue'),
-        meta: { title: '设备保养', icon: 'Tool' }
-      },
-      {
-        path: 'production/repair-order',
-        name: 'EqmRepairOrder',
-        component: () => import('@/views/production/repairOrder.vue'),
-        meta: { title: '设备维修工单', icon: 'Wrench' }
-      },
-      {
-        path: 'production/safety-event',
-        name: 'SafSafetyEvent',
-        component: () => import('@/views/production/safetyEvent.vue'),
-        meta: { title: '安全事件', icon: 'WarningFilled' }
-      },
-      {
-        path: 'production/safety-training',
-        name: 'SafTraining',
-        component: () => import('@/views/production/safetyTraining.vue'),
-        meta: { title: '安全培训', icon: 'School' }
-      },
-      // 仓储管理
-      {
-        path: 'warehouse/location',
-        name: 'WmsLocation',
-        component: () => import('@/views/warehouse/location.vue'),
-        meta: { title: '库位管理', icon: 'Location' }
-      },
-      {
-        path: 'warehouse/inventory',
-        name: 'WmsInventory',
-        component: () => import('@/views/warehouse/inventory.vue'),
-        meta: { title: '库存台账', icon: 'Goods' }
-      },
-      {
-        path: 'warehouse/stock-doc',
-        name: 'WmsStockDoc',
-        component: () => import('@/views/warehouse/stockDoc.vue'),
-        meta: { title: '出入库单', icon: 'Tickets' }
-      },
-      // 质量管理
-      {
-        path: 'quality/inspection',
-        name: 'QmsInspection',
-        component: () => import('@/views/quality/inspection.vue'),
-        meta: { title: '质检单', icon: 'Checked' }
-      },
-      {
-        path: 'quality/defect',
-        name: 'QmsDefect',
-        component: () => import('@/views/quality/defect.vue'),
-        meta: { title: '缺陷管理', icon: 'Warning' }
-      },
-      {
-        path: 'quality/inspection-item',
-        name: 'QmsInspectionItem',
-        component: () => import('@/views/quality/inspectionItem.vue'),
-        meta: { title: '质检项管理', icon: 'List' }
-      },
-      // 报表中心
-      {
-        path: 'report/work-order',
-        name: 'ReportWorkOrder',
-        component: () => import('@/views/report/workOrder.vue'),
-        meta: { title: '生产工单报表', icon: 'Document' }
-      },
-      {
-        path: 'report/inventory',
-        name: 'ReportInventory',
-        component: () => import('@/views/report/inventory.vue'),
-        meta: { title: '库存报表', icon: 'Goods' }
-      },
-      {
-        path: 'report/quality',
-        name: 'ReportQuality',
-        component: () => import('@/views/report/quality.vue'),
-        meta: { title: '质量检验报表', icon: 'Checked' }
-      },
-      {
-        path: 'report/equipment-repair',
-        name: 'ReportEquipmentRepair',
-        component: () => import('@/views/report/equipmentRepair.vue'),
-        meta: { title: '设备维修报表', icon: 'Monitor' }
-      },
-      {
-        path: 'report/andon',
-        name: 'ReportAndon',
-        component: () => import('@/views/report/andon.vue'),
-        meta: { title: '安灯告警报表', icon: 'Warning' }
-      }
-    ]
+    name: 'Layout',
+    children: []
+  },
+  // 全局兜底
+  {
+    path: '/:pathMatch(.*)*',
+    redirect: '/404'
   }
 ]
 
 const router = createRouter({
   history: createWebHistory(),
-  routes
+  routes: staticRoutes
 })
 
-// 路由守卫
-router.beforeEach((to, _from, next) => {
+// ==================== 路由守卫 ====================
+
+const WHITE_LIST = ['/login', '/403', '/404']
+
+router.beforeEach(async (to) => {
   const token = localStorage.getItem('token')
 
-  // 登录页：已有 token → 跳转首页
+  // ===== 1. 访问登录页 =====
   if (to.path === '/login') {
-    if (token) return next('/dashboard')
-    return next()
+    if (token) {
+      return { path: '/' }
+    }
+    return true
   }
 
-  // 其他页面：无 token → 跳转登录
-  if (!to.meta.noAuth && !token) {
-    return next('/login')
+  // ===== 2. 白名单页面放行 =====
+  if (WHITE_LIST.some((p) => to.path.startsWith(p))) {
+    return true
   }
 
-  next()
+  // ===== 3. 无 Token → 跳转登录 =====
+  if (!token) {
+    return { path: '/login', query: { redirect: to.fullPath } }
+  }
+
+  // ===== 4. 有 Token 但动态路由未加载 =====
+  const permissionStore = usePermissionStore()
+  const userStore = useUserStore()
+
+  if (!permissionStore.routesLoaded) {
+    try {
+      console.log('[Router Guard] 开始加载动态菜单...')
+      await permissionStore.loadPermissions()
+      console.log('[Router Guard] 菜单数据条数:', permissionStore.menuTree.length)
+
+      permissionStore.generateRoutes(router.addRoute.bind(router))
+      console.log('[Router Guard] 动态路由注册完成, 总路由数:', router.getRoutes().length)
+
+      // 如果用户没有任何菜单权限 → 403
+      if (permissionStore.menuTree.length === 0) {
+        console.warn('[Router Guard] 当前用户无菜单权限，跳转 403')
+        return { path: '/403', replace: true }
+      }
+
+      // 根路径 → 跳转到首个可访问页面
+      if (to.path === '/') {
+        const firstRoute = permissionStore.getFirstAccessibleRoute()
+        console.log('[Router Guard] 首个可访问页面:', firstRoute)
+        if (firstRoute) {
+          return { path: firstRoute, replace: true }
+        }
+        return { path: '/403', replace: true }
+      }
+
+      // 非根路径 → 重新进入
+      console.log('[Router Guard] 重新进入:', to.path)
+      return { path: to.path, query: to.query, replace: true }
+    } catch (error: any) {
+      console.error('[Router Guard] 加载失败:', error?.response?.status, error?.message)
+      userStore.logout()
+      permissionStore.resetPermission()
+
+      if (error?.response?.status === 401 || error?.code === 'ERR_NETWORK') {
+        return { path: '/login', query: { redirect: to.fullPath }, replace: true }
+      }
+      // 通用失败：回登录页
+      return { path: '/login', replace: true }
+    }
+  }
+
+  // ===== 5. 路由已加载 → 正常放行 =====
+  if (to.path === '/') {
+    const firstRoute = permissionStore.getFirstAccessibleRoute()
+    console.log('[Router Guard] 已登录, 根路径→', firstRoute)
+    if (firstRoute) {
+      return { path: firstRoute, replace: true }
+    }
+    return { path: '/403', replace: true }
+  }
+
+  return true
 })
 
 export default router

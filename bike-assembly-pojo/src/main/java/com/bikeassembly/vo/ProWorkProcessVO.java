@@ -33,6 +33,14 @@ public class ProWorkProcessVO implements Serializable {
     private String qcResult;
     /** 状态 */
     private String status;
+    /** 乐观锁版本号 */
+    private Integer version;
+    /** 工序顺序号 */
+    private Integer stepSeq;
+    /** 返工次数 */
+    private Integer reworkCount;
+    /** 质检备注 */
+    private String qcResultNote;
     /** 创建时间 */
     private LocalDateTime createTime;
 }

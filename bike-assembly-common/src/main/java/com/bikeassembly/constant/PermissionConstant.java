@@ -55,6 +55,23 @@ public final class PermissionConstant {
     public static final String ADMIN_PERMISSION_MANAGE = "admin:permission:manage";
     public static final String ADMIN_WORK_ORDER_ASSIGN = "admin:work-order:assign";
 
+    // ==================== 管理端状态机 ====================
+    public static final String ADMIN_WORK_ORDER_RELEASE = "admin:work-order:release";
+    public static final String ADMIN_WORK_ORDER_PAUSE = "admin:work-order:pause";
+    public static final String ADMIN_WORK_ORDER_RESUME = "admin:work-order:resume";
+    public static final String ADMIN_WORK_ORDER_CANCEL = "admin:work-order:cancel";
+    public static final String ADMIN_WORK_ORDER_CLOSE = "admin:work-order:close";
+    public static final String ADMIN_WORK_PROCESS_SKIP = "admin:work-process:skip";
+    public static final String ADMIN_WORK_PROCESS_CANCEL = "admin:work-process:cancel";
+    public static final String ADMIN_WORK_PROCESS_QC_PASS = "admin:work-process:qc-pass";
+    public static final String ADMIN_WORK_PROCESS_QC_FAIL = "admin:work-process:qc-fail";
+    public static final String ADMIN_WORK_PROCESS_REWORK = "admin:work-process:rework";
+
+    // ==================== 小程序状态机 ====================
+    public static final String APP_WORK_PROCESS_REPORT = "app:work-process:report";
+    public static final String APP_WORK_PROCESS_REWORK_START = "app:work-process:rework-start";
+    public static final String APP_WORK_PROCESS_REWORK_COMPLETE = "app:work-process:rework-complete";
+
     /** 通配权限：管理员拥有全部权限 */
     public static final String WILDCARD = "*:*:*";
 }

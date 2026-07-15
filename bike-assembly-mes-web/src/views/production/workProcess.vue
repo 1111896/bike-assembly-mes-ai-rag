@@ -50,8 +50,8 @@
       </el-table-column>
       <el-table-column prop="status" label="状态" width="100">
         <template #default="{ row }">
-          <el-tag :type="row.status === '0' ? 'success' : 'danger'" size="small">
-            {{ row.status === '0' ? '启用' : '禁用' }}
+          <el-tag :type="processStatusTagType(row.status)" size="small">
+            {{ processStatusLabel(row.status) }}
           </el-tag>
         </template>
       </el-table-column>
@@ -152,10 +152,18 @@
           </el-select>
         </el-form-item>
         <el-form-item label="状态" prop="status">
-          <el-radio-group v-model="form.status">
-            <el-radio value="0">启用</el-radio>
-            <el-radio value="1">禁用</el-radio>
-          </el-radio-group>
+          <el-select v-model="form.status" placeholder="请选择状态" style="width: 100%">
+            <el-option label="待开始" value="0" />
+            <el-option label="进行中" value="1" />
+            <el-option label="已完成" value="2" />
+            <el-option label="待检" value="3" />
+            <el-option label="检验合格" value="4" />
+            <el-option label="检验不合格" value="5" />
+            <el-option label="返工中" value="6" />
+            <el-option label="已跳过" value="7" />
+            <el-option label="已取消" value="8" />
+            <el-option label="可开工" value="9" />
+          </el-select>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -232,7 +240,7 @@ async function fetchList() {
     const res = await getProWorkProcessList({ page: query.page, size: query.size })
     const allData: ProWorkProcess[] = Array.isArray(res?.records) ? res.records : []
     total.value = res?.total ?? 0
-    // 前端本地筛选（仅作用于当前页；服务端筛选后续 V2.4 再做）
+    // 前端本地筛选（仅作用于当前页；服务端筛选后续版本再做）
     const op = searchForm.operator.trim().toLowerCase()
     const qc = searchForm.qcResult.trim().toLowerCase()
     tableData.value = allData.filter(item => {
@@ -265,6 +273,26 @@ function qcResultLabel(code: string): string {
     '3': '待复检'
   }
   return map[code] || code
+}
+
+/** 工序状态编码 → 中文展示 */
+function processStatusLabel(status: string): string {
+  const map: Record<string, string> = {
+    '0': '待开始', '1': '进行中', '2': '已完成',
+    '3': '待检', '4': '检验合格', '5': '检验不合格',
+    '6': '返工中', '7': '已跳过', '8': '已取消', '9': '可开工'
+  }
+  return map[status] || status
+}
+
+/** 工序状态 → Element Tag type */
+function processStatusTagType(status: string): 'info' | 'warning' | 'success' | 'danger' | '' {
+  const map: Record<string, 'info' | 'warning' | 'success' | 'danger' | ''> = {
+    '0': 'info', '1': '', '2': 'success', '3': 'warning',
+    '4': 'success', '5': 'danger', '6': 'warning',
+    '7': 'info', '8': 'danger', '9': ''
+  }
+  return map[status] || 'info'
 }
 
 function resetForm() {

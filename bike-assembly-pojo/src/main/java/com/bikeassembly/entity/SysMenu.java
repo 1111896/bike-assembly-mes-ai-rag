@@ -26,6 +26,21 @@ public class SysMenu implements Serializable {
     /** 路由路径 */
     @TableField("path")
     private String path;
+    /** 前端组件路径 */
+    @TableField("component")
+    private String component;
+    /** 菜单图标 */
+    @TableField("icon")
+    private String icon;
+    /** 是否可见 */
+    @TableField("visible")
+    private String visible;
+    /** 是否缓存 */
+    @TableField("keep_alive")
+    private String keepAlive;
+    /** 目录默认跳转路径 */
+    @TableField("redirect")
+    private String redirect;
     /** 权限标识 */
     @TableField("perms")
     private String perms;

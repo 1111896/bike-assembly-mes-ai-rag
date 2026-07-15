@@ -33,6 +33,12 @@ public class GlobalExceptionHandler {
         return Result.error(ex.getCode(), ex.getMessage());
     }
 
+    @ExceptionHandler(StateMachineException.class)
+    public Result<Void> handleStateMachineException(StateMachineException ex) {
+        log.warn("状态机异常：{}", ex.getMessage());
+        return Result.error(ex.getMessage());
+    }
+
     // ==================== 参数校验异常 ====================
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

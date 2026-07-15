@@ -52,6 +52,16 @@ public class ProWorkOrder implements Serializable {
     /** 工单状态 */
     @TableField("status")
     private String status;
+    /** 乐观锁版本号 */
+    @TableField("version")
+    @com.baomidou.mybatisplus.annotation.Version
+    private Integer version;
+    /** 实际开始时间 */
+    @TableField("actual_start_time")
+    private LocalDateTime actualStartTime;
+    /** 实际完工时间 */
+    @TableField("actual_end_time")
+    private LocalDateTime actualEndTime;
     /** 创建时间 */
     @TableField("create_time")
     private LocalDateTime createTime;

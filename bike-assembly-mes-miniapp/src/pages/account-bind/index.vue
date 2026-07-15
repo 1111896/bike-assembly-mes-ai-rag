@@ -1,7 +1,9 @@
 <template>
   <view class="bind-page">
     <view class="bind-header">
-      <text class="bind-icon">🔗</text>
+      <view class="bind-icon-wrap">
+        <image class="bind-icon-img" src="/static/icons/wechat.svg" mode="aspectFit" />
+      </view>
       <text class="bind-title">微信账号绑定</text>
       <text class="bind-subtitle">首次登录需要绑定已有账号或注册新账号</text>
     </view>
@@ -32,7 +34,7 @@
           class="form-input"
           v-model="existingForm.username"
           placeholder="请输入已有账号用户名"
-          placeholder-style="color: #b0b8c1"
+          placeholder-style="color: #c9cdd4"
         />
       </view>
 
@@ -44,11 +46,22 @@
             v-model="existingForm.password"
             :type="showExistingPwd ? 'text' : 'password'"
             placeholder="请输入密码"
-            placeholder-style="color: #b0b8c1"
+            placeholder-style="color: #c9cdd4"
           />
-          <text class="password-toggle" @click="showExistingPwd = !showExistingPwd">
-            {{ showExistingPwd ? '🙈' : '👁' }}
-          </text>
+          <view class="password-toggle" @click="showExistingPwd = !showExistingPwd">
+            <image
+              v-if="showExistingPwd"
+              class="eye-icon"
+              src="/static/icons/eye-open.svg"
+              mode="aspectFit"
+            />
+            <image
+              v-else
+              class="eye-icon"
+              src="/static/icons/eye-closed.svg"
+              mode="aspectFit"
+            />
+          </view>
         </view>
       </view>
 
@@ -72,7 +85,7 @@
           class="form-input"
           v-model="newForm.nickname"
           placeholder="请输入您的姓名或昵称"
-          placeholder-style="color: #b0b8c1"
+          placeholder-style="color: #c9cdd4"
         />
       </view>
 
@@ -139,14 +152,12 @@ const newForm = reactive({
 
 /** 页面入口守卫 + 加载角色数据 */
 onLoad(() => {
-  // 从 storage 加载微信登录时返回的角色列表
   const rolesJson = uni.getStorageSync('wxAvailableRoles') || '[]'
   try {
     availableRoles.value = JSON.parse(rolesJson)
   } catch {
     availableRoles.value = []
   }
-  // 设置默认角色
   if (availableRoles.value.length > 0) {
     newForm.roleId = availableRoles.value[0].roleId
   }
@@ -179,9 +190,8 @@ async function handleBindExisting(): Promise<void> {
 
   submitting.value = true
   try {
-    // 使用 temp token 鉴权
     const tempToken = uni.getStorageSync('wxTempToken')
-    uni.setStorageSync('token', tempToken) // request 层会读取此 key 作为请求头
+    uni.setStorageSync('token', tempToken)
 
     const res: WxBindResponse = await wxBindApi({
       bindType: 'existing',
@@ -189,10 +199,8 @@ async function handleBindExisting(): Promise<void> {
       password: existingForm.password,
     })
 
-    // 绑定成功
     await onBindSuccess(res)
   } catch {
-    // request 层已展示错误
     uni.removeStorageSync('token')
   } finally {
     submitting.value = false
@@ -212,7 +220,6 @@ async function handleBindNew(): Promise<void> {
 
   submitting.value = true
   try {
-    // 使用 temp token 鉴权
     const tempToken = uni.getStorageSync('wxTempToken')
     uni.setStorageSync('token', tempToken)
 
@@ -222,7 +229,6 @@ async function handleBindNew(): Promise<void> {
       roleId: newForm.roleId,
     })
 
-    // 注册成功
     await onBindSuccess(res)
   } catch {
     uni.removeStorageSync('token')
@@ -233,7 +239,6 @@ async function handleBindNew(): Promise<void> {
 
 /** 绑定/注册成功后的统一处理 */
 async function onBindSuccess(res: WxBindResponse): Promise<void> {
-  // 保存用户信息和正式 token
   userStore.login({
     id: res.userId,
     username: res.username,
@@ -244,10 +249,8 @@ async function onBindSuccess(res: WxBindResponse): Promise<void> {
     dataScope: res.dataScope,
   })
 
-  // 获取用户权限信息
   await userStore.refreshProfile()
 
-  // 清理临时数据
   uni.removeStorageSync('wxTempToken')
   uni.removeStorageSync('wxUserId')
   uni.removeStorageSync('wxAvailableRoles')
@@ -273,42 +276,56 @@ function handleBackToLogin(): void {
   flex-direction: column;
   align-items: center;
   min-height: 100vh;
-  background: #f0f2f5;
-  padding: 60rpx 60rpx 0;
+  background: #f5f7fa;
+  padding: 60rpx 40rpx 0;
 }
 
+/* ========== 头部 ========== */
 .bind-header {
   display: flex;
   flex-direction: column;
   align-items: center;
-  margin-bottom: 48rpx;
+  margin-bottom: 40rpx;
 }
 
-.bind-icon {
-  font-size: 80rpx;
-  margin-bottom: 20rpx;
+.bind-icon-wrap {
+  width: 100rpx;
+  height: 100rpx;
+  border-radius: 24rpx;
+  background: #f0faf4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 24rpx;
+}
+
+.bind-icon-img {
+  width: 56rpx;
+  height: 56rpx;
 }
 
 .bind-title {
-  font-size: 40rpx;
+  font-size: 36rpx;
   font-weight: 700;
-  color: #1a2332;
+  color: #1d2129;
 }
 
 .bind-subtitle {
   font-size: 26rpx;
-  color: #8492a6;
+  color: #86909c;
   margin-top: 12rpx;
   text-align: center;
+  line-height: 1.5;
 }
 
+/* ========== Tab 切换 ========== */
 .bind-tabs {
   width: 100%;
   display: flex;
-  background: #e8ecf1;
+  background: #e5e6eb;
   border-radius: 12rpx;
   padding: 6rpx;
-  margin-bottom: 40rpx;
+  margin-bottom: 32rpx;
 }
 
 .tab-item {
@@ -317,9 +334,9 @@ function handleBackToLogin(): void {
   padding: 18rpx 0;
   font-size: 28rpx;
   font-weight: 500;
-  color: #606a78;
+  color: #4e5969;
   border-radius: 10rpx;
-  transition: background 0.2s;
+  transition: all 0.2s ease;
 }
 
 .tab-item--active {
@@ -329,37 +346,38 @@ function handleBackToLogin(): void {
   box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.06);
 }
 
+/* ========== 表单卡片 ========== */
 .bind-form {
   width: 100%;
   background: #ffffff;
-  border-radius: 16rpx;
-  padding: 48rpx 40rpx;
-  box-shadow: 0 4rpx 24rpx rgba(0, 0, 0, 0.06);
+  border-radius: 24rpx;
+  padding: 40rpx 36rpx;
+  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.04);
 }
 
 .form-item {
-  margin-bottom: 36rpx;
+  margin-bottom: 28rpx;
 }
 
 .form-label {
   display: block;
   font-size: 28rpx;
   font-weight: 600;
-  color: #3c4a5c;
-  margin-bottom: 16rpx;
+  color: #1d2129;
+  margin-bottom: 14rpx;
 }
 
 .form-input {
   width: 100%;
   height: 88rpx;
   background: #f7f8fa;
-  border-radius: 12rpx;
-  padding: 0 28rpx;
-  font-size: 30rpx;
-  color: #1a2332;
+  border-radius: 16rpx;
+  padding: 0 24rpx;
+  font-size: 28rpx;
+  color: #1d2129;
   box-sizing: border-box;
   border: 2rpx solid transparent;
-  transition: border-color 0.2s;
+  transition: all 0.2s ease;
 }
 
 .form-input:focus {
@@ -373,27 +391,36 @@ function handleBackToLogin(): void {
 }
 
 .password-wrapper .form-input {
-  padding-right: 88rpx;
+  padding-right: 80rpx;
 }
 
 .password-toggle {
   position: absolute;
-  right: 20rpx;
+  right: 8rpx;
   top: 50%;
   transform: translateY(-50%);
-  font-size: 40rpx;
-  line-height: 1;
+  width: 56rpx;
+  height: 56rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   z-index: 2;
+}
+
+.eye-icon {
+  width: 36rpx;
+  height: 36rpx;
+  opacity: 0.4;
 }
 
 .form-picker {
   width: 100%;
   height: 88rpx;
   background: #f7f8fa;
-  border-radius: 12rpx;
-  padding: 0 28rpx;
-  font-size: 30rpx;
-  color: #1a2332;
+  border-radius: 16rpx;
+  padding: 0 24rpx;
+  font-size: 28rpx;
+  color: #1d2129;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -401,31 +428,28 @@ function handleBackToLogin(): void {
 }
 
 .picker-placeholder {
-  color: #b0b8c1;
+  color: #c9cdd4;
 }
 
 .picker-arrow {
-  font-size: 44rpx;
-  color: #b0b8c1;
+  font-size: 40rpx;
+  color: #c9cdd4;
   font-weight: 300;
   transform: rotate(90deg);
 }
 
+/* ========== 按钮 ========== */
 .bind-btn {
   width: 100%;
-  height: 92rpx;
-  line-height: 92rpx;
+  height: 88rpx;
+  line-height: 88rpx;
   background: #2d63ff;
   color: #ffffff;
-  font-size: 32rpx;
+  font-size: 30rpx;
   font-weight: 600;
-  border-radius: 12rpx;
+  border-radius: 16rpx;
   border: none;
-  margin-top: 20rpx;
-}
-
-.bind-btn::after {
-  border: none;
+  margin-top: 16rpx;
 }
 
 .bind-btn:active {
@@ -435,12 +459,13 @@ function handleBackToLogin(): void {
 .form-hint {
   display: block;
   font-size: 24rpx;
-  color: #b0b8c1;
+  color: #c9cdd4;
   text-align: center;
   margin-top: 24rpx;
   line-height: 1.6;
 }
 
+/* ========== 底部 ========== */
 .bind-footer {
   margin-top: 48rpx;
   padding-bottom: 60rpx;

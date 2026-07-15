@@ -56,14 +56,16 @@
     <!-- 加载失败 -->
     <view v-else-if="loadError" class="state-box">
       <text class="state-text state-text--error">{{ loadError }}</text>
-      <button class="state-retry-btn" @click="fetchData">重新加载</button>
+      <view class="state-retry-btn" hover-class="state-retry-btn--hover" @click="fetchData">
+        <text class="retry-text">重新加载</text>
+      </view>
     </view>
 
     <!-- 空数据 -->
     <view v-else-if="filteredList.length === 0" class="state-box">
-      <text class="state-icon">🔩</text>
-      <text class="state-text">暂无维修工单</text>
-      <text class="state-sub">点击下方按钮提交报修</text>
+      <image class="empty-img" src="/static/icons/empty-box.svg" mode="aspectFit" />
+      <text class="empty-title">暂无维修工单</text>
+      <text class="empty-desc">点击下方按钮提交报修</text>
     </view>
 
     <!-- 维修单列表 -->
@@ -74,7 +76,6 @@
         class="repair-card"
         :class="'card--' + repair.status"
       >
-        <!-- 头部 -->
         <view class="card-header">
           <view class="header-left">
             <text class="equipment-name">{{ getEquipmentName(repair.equipmentId) }}</text>
@@ -85,13 +86,11 @@
           </text>
         </view>
 
-        <!-- 故障描述 -->
         <view class="fault-block">
           <text class="fault-label">故障描述</text>
           <text class="fault-desc">{{ repair.faultDesc }}</text>
         </view>
 
-        <!-- 信息 -->
         <view class="card-body">
           <view class="info-row">
             <text class="info-label">报修人</text>
@@ -115,7 +114,6 @@
           </view>
         </view>
 
-        <!-- 操作按钮 -->
         <view class="card-actions" v-if="repair.status !== '2' && hasPermission('app:repair:handle')">
           <button
             v-if="repair.status === '0'"
@@ -136,8 +134,8 @@
     </view>
 
     <!-- 底部报修按钮 -->
-    <view v-if="hasPermission('app:repair:create')" class="bottom-bar">
-      <button class="create-btn" @click="openCreateForm">+ 提交报修</button>
+    <view v-if="hasPermission('app:repair:create')" class="bottom-fixed-bar">
+      <button class="create-btn create-btn--danger" @click="openCreateForm">+ 提交报修</button>
     </view>
 
     <!-- ========== 新建报修弹窗 ========== -->
@@ -148,7 +146,6 @@
           <text class="modal-close" @click="showCreateForm = false">✕</text>
         </view>
         <view class="modal-body">
-          <!-- 设备 -->
           <view class="form-item">
             <text class="form-label">设备 <text class="form-required">*</text></text>
             <picker
@@ -162,21 +159,20 @@
               </view>
             </picker>
           </view>
-          <!-- 故障描述 -->
           <view class="form-item">
             <text class="form-label">故障描述 <text class="form-required">*</text></text>
             <textarea
               class="form-textarea"
               v-model="createForm.faultDesc"
               placeholder="请详细描述设备故障现象"
-              placeholder-style="color: #b0b8c1"
+              placeholder-style="color: #c9cdd4"
               :maxlength="255"
             />
           </view>
         </view>
         <view class="modal-footer">
           <button class="modal-btn modal-btn--cancel" @click="showCreateForm = false">取消</button>
-          <button class="modal-btn modal-btn--confirm" :disabled="submitting || !canCreate" @click="submitCreate">
+          <button class="modal-btn modal-btn--danger" :disabled="submitting || !canCreate" @click="submitCreate">
             {{ submitting ? '提交中...' : '确认提交' }}
           </button>
         </view>
@@ -201,7 +197,7 @@
               class="form-textarea"
               v-model="finishForm.resultDesc"
               placeholder="请填写维修处理结果"
-              placeholder-style="color: #b0b8c1"
+              placeholder-style="color: #c9cdd4"
               :maxlength="255"
             />
           </view>
@@ -229,8 +225,6 @@ import type { EqmRepairOrderVO } from '@/types/repair'
 import type { BaseEquipmentVO } from '@/types/reference'
 
 const userStore = useUserStore()
-
-// ==================== 数据状态 ====================
 
 const loading = ref(false)
 const loadError = ref('')
@@ -260,8 +254,6 @@ const statusFilters = [
   { label: '已完成', value: '2' },
 ]
 
-// ==================== 弹窗状态 ====================
-
 const showCreateForm = ref(false)
 const showFinishForm = ref(false)
 const finishingRepair = ref<EqmRepairOrderVO | null>(null)
@@ -274,8 +266,6 @@ const createForm = reactive({
 const finishForm = reactive({
   resultDesc: '',
 })
-
-// ==================== 计算属性 ====================
 
 const summary = computed(() => {
   const total = repairList.value.length
@@ -304,8 +294,6 @@ const canCreate = computed(() => {
   return createForm.equipmentId > 0 && createForm.faultDesc.trim().length > 0
 })
 
-// ==================== 生命周期 ====================
-
 onShow(() => {
   if (!userStore.isLoggedIn) {
     uni.reLaunch({ url: '/pages/login/index' })
@@ -322,8 +310,6 @@ onShow(() => {
 onPullDownRefresh(() => {
   fetchData().finally(() => uni.stopPullDownRefresh())
 })
-
-// ==================== 数据加载 ====================
 
 async function fetchData(): Promise<void> {
   loading.value = true
@@ -342,8 +328,6 @@ async function fetchData(): Promise<void> {
   }
 }
 
-// ==================== 名称解析 ====================
-
 function getEquipmentName(equipmentId: number): string {
   const e = equipmentRefs.value.find((e) => e.equipmentId === equipmentId)
   return e ? e.equipmentName : `设备#${equipmentId}`
@@ -353,8 +337,6 @@ function formatTime(s: string | null): string {
   if (!s) return '—'
   return s.substring(0, 16).replace('T', ' ')
 }
-
-// ==================== 操作：接单维修 ====================
 
 async function handleStartRepair(repair: EqmRepairOrderVO): Promise<void> {
   uni.showModal({
@@ -368,15 +350,13 @@ async function handleStartRepair(repair: EqmRepairOrderVO): Promise<void> {
         uni.showToast({ title: '已接单', icon: 'success' })
         await fetchData()
       } catch {
-        // 错误已由 request 层展示
+        // error handled by request layer
       } finally {
         submitting.value = false
       }
     },
   })
 }
-
-// ==================== 弹窗：维修完成 ====================
 
 function openFinishForm(repair: EqmRepairOrderVO): void {
   finishingRepair.value = repair
@@ -399,13 +379,11 @@ async function submitFinish(): Promise<void> {
     finishingRepair.value = null
     await fetchData()
   } catch {
-    // 错误已由 request 层展示
+    // error handled by request layer
   } finally {
     submitting.value = false
   }
 }
-
-// ==================== 弹窗：提交报修 ====================
 
 function openCreateForm(): void {
   createForm.equipmentId = 0
@@ -426,7 +404,7 @@ async function submitCreate(): Promise<void> {
     showCreateForm.value = false
     await fetchData()
   } catch {
-    // 错误已由 request 层展示
+    // error handled by request layer
   } finally {
     submitting.value = false
   }
@@ -436,17 +414,17 @@ async function submitCreate(): Promise<void> {
 <style scoped>
 .repair-page {
   min-height: 100vh;
-  background: #f0f2f5;
+  background: #f5f7fa;
   padding-bottom: 120rpx;
 }
 
-/* ===== 摘要栏 ===== */
+/* ========== 摘要栏 ========== */
 .summary-bar {
   display: flex;
   background: #ffffff;
   padding: 24rpx 20rpx;
   justify-content: space-around;
-  margin-bottom: 4rpx;
+  margin-bottom: 0;
 }
 
 .summary-item {
@@ -458,24 +436,23 @@ async function submitCreate(): Promise<void> {
 .summary-num {
   font-size: 40rpx;
   font-weight: 700;
-  color: #1a2332;
+  color: #1d2129;
 }
 
-.summary-num--pending { color: #e74c3c; }
-.summary-num--processing { color: #f39c12; }
-.summary-num--done { color: #27ae60; }
+.summary-num--pending { color: #f53f3f; }
+.summary-num--processing { color: #ff7d00; }
+.summary-num--done { color: #00b42a; }
 
 .summary-label {
-  font-size: 22rpx;
-  color: #8492a6;
-  margin-top: 2rpx;
+  font-size: 24rpx;
+  color: #86909c;
+  margin-top: 4rpx;
 }
 
-/* ===== 筛选栏 ===== */
+/* ========== 筛选栏 ========== */
 .filter-bar {
   background: #ffffff;
-  padding: 16rpx 24rpx 20rpx;
-  margin-bottom: 4rpx;
+  padding: 12rpx 28rpx 20rpx;
 }
 
 .status-scroll {
@@ -489,11 +466,12 @@ async function submitCreate(): Promise<void> {
   height: 56rpx;
   padding: 0 24rpx;
   font-size: 26rpx;
-  color: #3c4a5c;
-  background: #f0f2f5;
+  color: #4e5969;
+  background: #f2f3f5;
   border-radius: 28rpx;
   margin-right: 12rpx;
   flex-shrink: 0;
+  transition: all 0.2s ease;
 }
 
 .filter-tag--active {
@@ -501,49 +479,72 @@ async function submitCreate(): Promise<void> {
   background: #2d63ff;
 }
 
-/* ===== 通用状态 ===== */
+/* ========== 通用状态 ========== */
 .state-box {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 120rpx 40rpx;
+  padding: 140rpx 40rpx;
 }
 
-.state-icon { font-size: 80rpx; margin-bottom: 24rpx; }
+.empty-img {
+  width: 120rpx;
+  height: 120rpx;
+  opacity: 0.25;
+  margin-bottom: 24rpx;
+}
 
-.state-text { font-size: 28rpx; color: #8492a6; }
+.empty-title {
+  font-size: 28rpx;
+  font-weight: 500;
+  color: #4e5969;
+  margin-bottom: 10rpx;
+}
 
-.state-text--error { color: #e74c3c; margin-bottom: 24rpx; }
+.empty-desc {
+  font-size: 24rpx;
+  color: #86909c;
+}
 
-.state-sub { font-size: 24rpx; color: #b0b8c1; margin-top: 12rpx; }
+.state-text { font-size: 28rpx; color: #86909c; }
+
+.state-text--error { color: #f53f3f; margin-bottom: 24rpx; }
 
 .state-retry-btn {
-  width: 200rpx;
-  height: 64rpx;
-  line-height: 64rpx;
-  font-size: 26rpx;
-  color: #2d63ff;
+  width: 220rpx;
+  height: 72rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   background: #ffffff;
-  border: 2rpx solid #2d63ff;
-  border-radius: 32rpx;
+  border: 1rpx solid #2d63ff;
+  border-radius: 16rpx;
 }
 
-/* ===== 维修单列表 ===== */
-.repair-list { padding: 20rpx 24rpx; }
+.state-retry-btn--hover { background: #e8f3ff; }
+
+.retry-text {
+  font-size: 26rpx;
+  color: #2d63ff;
+  font-weight: 500;
+}
+
+/* ========== 维修单列表 ========== */
+.repair-list { padding: 16rpx 28rpx; }
 
 .repair-card {
   background: #ffffff;
-  border-radius: 12rpx;
+  border-radius: 20rpx;
   padding: 28rpx;
-  margin-bottom: 20rpx;
-  box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.04);
-  border-left: 6rpx solid #8492a6;
+  margin-bottom: 16rpx;
+  border: 1rpx solid #eef0f5;
+  border-left: 4rpx solid #86909c;
 }
 
-.card--0 { border-left-color: #e74c3c; }
-.card--1 { border-left-color: #f39c12; }
-.card--2 { border-left-color: #27ae60; }
+.card--0 { border-left-color: #f53f3f; }
+.card--1 { border-left-color: #ff7d00; }
+.card--2 { border-left-color: #00b42a; }
 
 .card-header {
   display: flex;
@@ -561,44 +562,45 @@ async function submitCreate(): Promise<void> {
 .equipment-name {
   font-size: 30rpx;
   font-weight: 600;
-  color: #1a2332;
+  color: #1d2129;
 }
 
 .repair-id {
   font-size: 24rpx;
-  color: #8492a6;
+  color: #86909c;
   margin-top: 4rpx;
 }
 
 .status-tag {
-  font-size: 24rpx;
-  padding: 6rpx 16rpx;
+  font-size: 22rpx;
+  padding: 6rpx 14rpx;
   border-radius: 8rpx;
   font-weight: 500;
 }
 
-.repair--pending { color: #e74c3c; background: #fdedec; }
-.repair--processing { color: #f39c12; background: #fef9e7; }
-.repair--done { color: #27ae60; background: #eafaf1; }
+.repair--pending { color: #f53f3f; background: #fef0f0; }
+.repair--processing { color: #ff7d00; background: #fff7ed; }
+.repair--done { color: #00b42a; background: #e8f8ec; }
 
 /* 故障块 */
 .fault-block {
-  background: #fef9e7;
-  border-radius: 8rpx;
+  background: #fff7ed;
+  border-radius: 12rpx;
   padding: 16rpx 20rpx;
   margin-bottom: 16rpx;
 }
 
 .fault-label {
   font-size: 22rpx;
-  color: #f39c12;
+  color: #ff7d00;
   display: block;
   margin-bottom: 6rpx;
+  font-weight: 500;
 }
 
 .fault-desc {
   font-size: 28rpx;
-  color: #1a2332;
+  color: #1d2129;
   line-height: 1.5;
 }
 
@@ -616,16 +618,16 @@ async function submitCreate(): Promise<void> {
 
 .info-label {
   font-size: 24rpx;
-  color: #8492a6;
+  color: #86909c;
 }
 
 .info-value {
   font-size: 24rpx;
-  color: #3c4a5c;
+  color: #4e5969;
 }
 
 .info-value--result {
-  color: #27ae60;
+  color: #00b42a;
   font-weight: 500;
 }
 
@@ -636,7 +638,7 @@ async function submitCreate(): Promise<void> {
   gap: 16rpx;
   margin-top: 20rpx;
   padding-top: 20rpx;
-  border-top: 1rpx solid #f0f2f5;
+  border-top: 1rpx solid #f2f3f5;
 }
 
 .action-btn {
@@ -644,50 +646,53 @@ async function submitCreate(): Promise<void> {
   line-height: 60rpx;
   padding: 0 28rpx;
   font-size: 26rpx;
-  border-radius: 30rpx;
+  border-radius: 16rpx;
   border: none;
+  font-weight: 500;
 }
-
-.action-btn::after { border: none; }
 
 .action-btn--start {
   color: #ffffff;
-  background: #f39c12;
+  background: #ff7d00;
 }
 
 .action-btn--done {
   color: #ffffff;
-  background: #27ae60;
+  background: #00b42a;
 }
 
-/* ===== 底部报修按钮 ===== */
-.bottom-bar {
+.action-btn:active { opacity: 0.85; }
+
+/* ========== 底部报修按钮 ========== */
+.bottom-fixed-bar {
   position: fixed;
   bottom: 0;
   left: 0;
   right: 0;
-  padding: 20rpx 32rpx;
+  padding: 20rpx 28rpx;
   padding-bottom: calc(20rpx + env(safe-area-inset-bottom));
   background: #ffffff;
-  box-shadow: 0 -2rpx 16rpx rgba(0, 0, 0, 0.04);
+  box-shadow: 0 -2rpx 12rpx rgba(0, 0, 0, 0.04);
 }
 
 .create-btn {
   width: 100%;
   height: 88rpx;
   line-height: 88rpx;
-  background: #e74c3c;
   color: #ffffff;
   font-size: 30rpx;
   font-weight: 600;
-  border-radius: 12rpx;
+  border-radius: 16rpx;
   border: none;
 }
 
-.create-btn::after { border: none; }
+.create-btn--danger {
+  background: #f53f3f;
+}
+
 .create-btn:active { opacity: 0.85; }
 
-/* ===== 弹窗 ===== */
+/* ========== 弹窗 ========== */
 .modal-mask {
   position: fixed;
   top: 0; left: 0; right: 0; bottom: 0;
@@ -700,7 +705,7 @@ async function submitCreate(): Promise<void> {
 .modal-panel {
   width: 100%;
   background: #ffffff;
-  border-radius: 24rpx 24rpx 0 0;
+  border-radius: 28rpx 28rpx 0 0;
   max-height: 85vh;
   display: flex;
   flex-direction: column;
@@ -712,12 +717,21 @@ async function submitCreate(): Promise<void> {
   justify-content: space-between;
   align-items: center;
   padding: 32rpx;
-  border-bottom: 1rpx solid #f0f2f5;
+  border-bottom: 1rpx solid #f2f3f5;
   flex-shrink: 0;
 }
 
-.modal-title { font-size: 32rpx; font-weight: 600; color: #1a2332; }
-.modal-close { font-size: 40rpx; color: #b0b8c1; padding: 8rpx; }
+.modal-title { font-size: 32rpx; font-weight: 600; color: #1d2129; }
+.modal-close {
+  font-size: 32rpx;
+  color: #c9cdd4;
+  padding: 8rpx;
+  width: 48rpx;
+  height: 48rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 
 .modal-body {
   padding: 28rpx 32rpx;
@@ -725,49 +739,51 @@ async function submitCreate(): Promise<void> {
 
 .modal-footer {
   display: flex;
-  gap: 20rpx;
+  gap: 16rpx;
   padding: 24rpx 32rpx;
-  border-top: 1rpx solid #f0f2f5;
+  border-top: 1rpx solid #f2f3f5;
   flex-shrink: 0;
 }
 
 .modal-btn {
   flex: 1;
-  height: 80rpx;
-  line-height: 80rpx;
+  height: 88rpx;
+  line-height: 88rpx;
   font-size: 28rpx;
-  border-radius: 12rpx;
+  font-weight: 500;
+  border-radius: 16rpx;
   border: none;
+  text-align: center;
 }
 
-.modal-btn::after { border: none; }
+.modal-btn--cancel { background: #f2f3f5; color: #4e5969; }
+.modal-btn--confirm { background: #2d63ff; color: #ffffff; }
+.modal-btn--danger { background: #f53f3f; color: #ffffff; }
+.modal-btn--confirm[disabled],
+.modal-btn--danger[disabled] { opacity: 0.5; }
 
-.modal-btn--cancel { background: #f0f2f5; color: #3c4a5c; }
-.modal-btn--confirm { background: #e74c3c; color: #ffffff; }
-.modal-btn--confirm[disabled] { opacity: 0.5; }
-
-/* ===== 表单 ===== */
+/* ========== 表单 ========== */
 .form-item { margin-bottom: 24rpx; }
 
 .form-label {
   display: block;
   font-size: 28rpx;
   font-weight: 600;
-  color: #3c4a5c;
-  margin-bottom: 16rpx;
+  color: #1d2129;
+  margin-bottom: 14rpx;
 }
 
-.form-required { color: #e74c3c; }
+.form-required { color: #f53f3f; }
 
 .form-picker {
   width: 100%;
-  height: 80rpx;
-  line-height: 80rpx;
+  height: 88rpx;
+  line-height: 88rpx;
   background: #f7f8fa;
-  border-radius: 10rpx;
+  border-radius: 16rpx;
   padding: 0 24rpx;
   font-size: 28rpx;
-  color: #1a2332;
+  color: #1d2129;
   box-sizing: border-box;
 }
 
@@ -775,17 +791,17 @@ async function submitCreate(): Promise<void> {
   width: 100%;
   min-height: 160rpx;
   background: #f7f8fa;
-  border-radius: 10rpx;
+  border-radius: 16rpx;
   padding: 20rpx 24rpx;
   font-size: 28rpx;
-  color: #1a2332;
+  color: #1d2129;
   box-sizing: border-box;
 }
 
 .form-readonly {
   display: block;
   font-size: 28rpx;
-  color: #8492a6;
+  color: #86909c;
   padding: 20rpx 0;
 }
 </style>

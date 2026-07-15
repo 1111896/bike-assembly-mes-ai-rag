@@ -8,12 +8,16 @@ import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.dto.QmsInspectionDTO;
 import com.bikeassembly.dto.message.QualityMessageDTO;
+import com.bikeassembly.entity.ProWorkProcess;
 import com.bikeassembly.entity.QmsInspection;
+import com.bikeassembly.enums.WorkProcessStatus;
 import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.ProWorkOrderMapper;
+import com.bikeassembly.mapper.ProWorkProcessMapper;
 import com.bikeassembly.mapper.QmsInspectionMapper;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.MessageProducerService;
+import com.bikeassembly.service.ProWorkProcessService;
 import com.bikeassembly.service.QmsInspectionService;
 import com.bikeassembly.vo.QmsInspectionVO;
 import lombok.extern.slf4j.Slf4j;
@@ -35,6 +39,10 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
     private QmsInspectionMapper qmsInspectionMapper;
     @Autowired
     private ProWorkOrderMapper proWorkOrderMapper;
+    @Autowired
+    private ProWorkProcessMapper proWorkProcessMapper;
+    @Autowired
+    private ProWorkProcessService proWorkProcessService;
     @Autowired
     private ObjectProvider<MessageProducerService> messageProducerProvider;
 
@@ -121,8 +129,45 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
         qmsInspectionMapper.updateById(entity);
         log.info("确认质检单成功：inspectionId={}, inspectorUserId={}", id, currentUserId);
 
+        // ====== 联动工序状态机 ======
+        trySyncProcessStatus(existing);
+
         QmsInspection updated = qmsInspectionMapper.selectById(id);
         return toVO(updated);
+    }
+
+    /**
+     * 质检确认后联动更新对应工序的流转状态。
+     */
+    private void trySyncProcessStatus(QmsInspection inspection) {
+        if (inspection.getWorkOrderId() == null || inspection.getProcessId() == null) {
+            return;
+        }
+        // 查找对应工单+工序、处于待检状态的工序流转记录
+        ProWorkProcess process = proWorkProcessMapper.selectOne(
+                new LambdaQueryWrapper<ProWorkProcess>()
+                        .eq(ProWorkProcess::getWorkOrderId, inspection.getWorkOrderId())
+                        .eq(ProWorkProcess::getProcessId, inspection.getProcessId())
+                        .eq(ProWorkProcess::getStatus, WorkProcessStatus.WAIT_INSPECTION.getCode())
+                        .last("LIMIT 1"));
+        if (process == null) {
+            log.debug("未找到待检状态的工序流转记录：workOrderId={}, processId={}",
+                    inspection.getWorkOrderId(), inspection.getProcessId());
+            return;
+        }
+        // 根据检验结果联动工序
+        String result = inspection.getResult();
+        if ("P".equalsIgnoreCase(result) || "1".equals(result) || "合格".equals(result)) {
+            proWorkProcessService.qcPass(process.getProcessRecordId(),
+                    "质检单[" + inspection.getInspectionNo() + "]确认通过");
+            log.info("质检单确认联动工序质检通过：inspectionId={}, processRecordId={}",
+                    inspection.getInspectionId(), process.getProcessRecordId());
+        } else if ("F".equalsIgnoreCase(result) || "2".equals(result) || "不合格".equals(result)) {
+            proWorkProcessService.qcFail(process.getProcessRecordId(),
+                    "质检单[" + inspection.getInspectionNo() + "]确认不合格");
+            log.info("质检单确认联动工序质检不合格：inspectionId={}, processRecordId={}",
+                    inspection.getInspectionId(), process.getProcessRecordId());
+        }
     }
 
     @Override

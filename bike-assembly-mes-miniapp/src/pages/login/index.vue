@@ -1,37 +1,55 @@
 <template>
   <view class="login-page">
-    <view class="login-header">
-      <text class="login-icon">🚲</text>
-      <text class="login-title">自行车组装 MES</text>
-      <text class="login-subtitle">生产执行系统 · 移动作业端</text>
+    <!-- 顶部品牌区域 -->
+    <view class="brand-area">
+      <view class="logo-wrapper">
+        <image class="logo-img" src="/static/logo.png" mode="aspectFit" />
+      </view>
+      <text class="app-name">自行车组装 MES</text>
+      <text class="app-desc">生产执行系统 · 移动作业端</text>
     </view>
 
-    <view class="login-form">
+    <!-- 登录卡片 -->
+    <view class="login-card">
+      <!-- 账号密码登录 -->
       <view class="form-item">
-        <text class="form-label">用户名</text>
-        <input
-          class="form-input"
-          v-model="form.username"
-          placeholder="请输入用户名"
-          placeholder-style="color: #b0b8c1"
-          :disabled="submitting"
-        />
+        <view class="input-wrapper">
+          <image class="input-icon" src="/static/icons/profile.svg" mode="aspectFit" />
+          <input
+            class="form-input"
+            v-model="form.username"
+            placeholder="请输入用户名"
+            placeholder-style="color: #c9cdd4"
+            :disabled="submitting"
+          />
+        </view>
       </view>
 
       <view class="form-item">
-        <text class="form-label">密码</text>
-        <view class="password-wrapper">
+        <view class="input-wrapper">
+          <image class="input-icon" src="/static/icons/lock.svg" mode="aspectFit" />
           <input
             class="form-input"
             v-model="form.password"
             :type="showPassword ? 'text' : 'password'"
             placeholder="请输入密码"
-            placeholder-style="color: #b0b8c1"
+            placeholder-style="color: #c9cdd4"
             :disabled="submitting"
           />
-          <text class="password-toggle" @click="showPassword = !showPassword">
-            {{ showPassword ? '🙈' : '👁' }}
-          </text>
+          <view class="password-eye" @click="showPassword = !showPassword">
+            <image
+              v-if="showPassword"
+              class="eye-icon"
+              src="/static/icons/eye-open.svg"
+              mode="aspectFit"
+            />
+            <image
+              v-else
+              class="eye-icon"
+              src="/static/icons/eye-closed.svg"
+              mode="aspectFit"
+            />
+          </view>
         </view>
       </view>
 
@@ -46,8 +64,10 @@
       </button>
 
       <!-- 微信登录分隔线 -->
-      <view class="login-divider">
-        <text class="divider-text">或</text>
+      <view class="divider">
+        <view class="divider-line" />
+        <text class="divider-text">其他登录方式</text>
+        <view class="divider-line" />
       </view>
 
       <!-- 微信一键登录按钮 -->
@@ -57,13 +77,20 @@
         :disabled="submitting"
         @click="handleWxLogin"
       >
-        <text class="wechat-btn-icon">💬</text>
+        <image class="wechat-icon" src="/static/icons/wechat.svg" mode="aspectFit" />
         微信一键登录
       </button>
     </view>
 
+    <!-- 底部信息 -->
     <view class="login-footer">
-      <text class="footer-text">Bike Assembly MES v1.0</text>
+      <text class="footer-text">登录即表示同意</text>
+      <text class="footer-link">《用户服务协议》</text>
+      <text class="footer-text">和</text>
+      <text class="footer-link">《隐私政策》</text>
+    </view>
+    <view class="version-info">
+      <text class="version-text">Bike Assembly MES v1.0</text>
     </view>
   </view>
 </template>
@@ -92,7 +119,6 @@ onShow(() => {
 })
 
 async function handleLogin(): Promise<void> {
-  // 表单空校验
   if (!form.username.trim()) {
     uni.showToast({ title: '请输入用户名', icon: 'none' })
     return
@@ -109,7 +135,6 @@ async function handleLogin(): Promise<void> {
       password: form.password,
     })
 
-    // 登录成功：保存状态
     const userInfo = {
       id: data.id,
       username: data.username,
@@ -119,11 +144,10 @@ async function handleLogin(): Promise<void> {
     }
     userStore.login(userInfo)
 
-    // 获取用户权限信息
     try {
       await userStore.refreshProfile()
     } catch {
-      // 权限刷新失败不阻塞登录，首页会再次尝试
+      // 权限刷新失败不阻塞登录
     }
 
     uni.showToast({ title: '登录成功', icon: 'success', duration: 1000 })
@@ -131,7 +155,7 @@ async function handleLogin(): Promise<void> {
       uni.reLaunch({ url: '/pages/home/index' })
     }, 1000)
   } catch {
-    // 错误信息已由 request 层统一展示，此处仅确保状态恢复
+    // 错误信息已由 request 层统一展示
   } finally {
     submitting.value = false
   }
@@ -141,14 +165,10 @@ async function handleLogin(): Promise<void> {
 async function handleWxLogin(): Promise<void> {
   submitting.value = true
   try {
-    // 1. 调用微信登录获取临时 code
     const loginRes = await uni.login({ provider: 'weixin' })
-
-    // 2. 调用后端微信登录接口
     const res: WxLoginResponse = await wxLoginApi({ code: loginRes.code })
 
     if (res.status === 1) {
-      // 完整登录成功
       userStore.login({
         id: res.userId!,
         username: res.username!,
@@ -156,18 +176,16 @@ async function handleWxLogin(): Promise<void> {
         roleId: res.roleId!,
         token: res.token!,
       })
-      // 获取用户权限信息
       try {
         await userStore.refreshProfile()
       } catch {
-        // 权限刷新失败不阻塞登录，首页会再次尝试
+        // 权限刷新失败不阻塞登录
       }
       uni.showToast({ title: '登录成功', icon: 'success', duration: 1000 })
       setTimeout(() => {
         uni.reLaunch({ url: '/pages/home/index' })
       }, 1000)
     } else {
-      // 需要绑定或选择角色，跳转到绑定页
       uni.setStorageSync('wxTempToken', res.tempToken)
       uni.setStorageSync('wxUserId', res.userId)
       uni.setStorageSync('wxAvailableRoles', JSON.stringify(res.availableRoles || []))
@@ -186,174 +204,209 @@ async function handleWxLogin(): Promise<void> {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   min-height: 100vh;
-  background: #f0f2f5;
-  padding: 0 60rpx;
+  background: #f5f7fa;
+  padding: 0 56rpx;
+  box-sizing: border-box;
 }
 
-.login-header {
+/* ========== 品牌区域 ========== */
+.brand-area {
   display: flex;
   flex-direction: column;
   align-items: center;
-  margin-bottom: 80rpx;
+  margin-top: 160rpx;
+  margin-bottom: 56rpx;
 }
 
-.login-icon {
-  font-size: 96rpx;
-  margin-bottom: 24rpx;
+.logo-wrapper {
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: 28rpx;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8rpx 32rpx rgba(45, 99, 255, 0.1);
+  margin-bottom: 28rpx;
 }
 
-.login-title {
-  font-size: 44rpx;
+.logo-img {
+  width: 72rpx;
+  height: 72rpx;
+}
+
+.app-name {
+  font-size: 40rpx;
   font-weight: 700;
-  color: #1a2332;
-  letter-spacing: 4rpx;
+  color: #1d2129;
+  letter-spacing: 2rpx;
 }
 
-.login-subtitle {
+.app-desc {
   font-size: 26rpx;
-  color: #8492a6;
-  margin-top: 16rpx;
+  color: #86909c;
+  margin-top: 12rpx;
+  letter-spacing: 1rpx;
 }
 
-.login-form {
+/* ========== 登录卡片 ========== */
+.login-card {
   width: 100%;
   background: #ffffff;
-  border-radius: 16rpx;
-  padding: 48rpx 40rpx;
-  box-shadow: 0 4rpx 24rpx rgba(0, 0, 0, 0.06);
+  border-radius: 24rpx;
+  padding: 48rpx 36rpx 40rpx;
+  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.04);
+  box-sizing: border-box;
 }
 
 .form-item {
-  margin-bottom: 36rpx;
+  margin-bottom: 24rpx;
 }
 
-.form-label {
-  display: block;
-  font-size: 28rpx;
-  font-weight: 600;
-  color: #3c4a5c;
-  margin-bottom: 16rpx;
-}
-
-.form-input {
-  width: 100%;
-  height: 88rpx;
+.input-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
   background: #f7f8fa;
-  border-radius: 12rpx;
-  padding: 0 28rpx;
-  font-size: 30rpx;
-  color: #1a2332;
-  box-sizing: border-box;
+  border-radius: 16rpx;
   border: 2rpx solid transparent;
-  transition: border-color 0.2s;
+  transition: all 0.2s ease;
+  overflow: hidden;
 }
 
-.form-input:focus {
+.input-wrapper:focus-within {
   border-color: #2d63ff;
   background: #ffffff;
 }
 
-.password-wrapper {
-  position: relative;
-  width: 100%;
+.input-icon {
+  width: 36rpx;
+  height: 36rpx;
+  margin-left: 24rpx;
+  flex-shrink: 0;
+  opacity: 0.4;
 }
 
-.password-wrapper .form-input {
-  padding-right: 88rpx;
+.form-input {
+  flex: 1;
+  height: 96rpx;
+  padding: 0 20rpx;
+  font-size: 30rpx;
+  color: #1d2129;
+  background: transparent;
 }
 
-.password-toggle {
-  position: absolute;
-  right: 20rpx;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 40rpx;
-  line-height: 1;
-  z-index: 2;
+.password-eye {
+  width: 64rpx;
+  height: 96rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
+.eye-icon {
+  width: 36rpx;
+  height: 36rpx;
+  opacity: 0.4;
+}
+
+/* ========== 登录按钮 ========== */
 .login-btn {
   width: 100%;
-  height: 92rpx;
-  line-height: 92rpx;
+  height: 96rpx;
+  line-height: 96rpx;
   background: #2d63ff;
   color: #ffffff;
   font-size: 32rpx;
   font-weight: 600;
-  border-radius: 12rpx;
+  border-radius: 16rpx;
   border: none;
   margin-top: 20rpx;
-}
-
-.login-btn::after {
-  border: none;
+  transition: all 0.2s ease;
 }
 
 .login-btn:active {
-  opacity: 0.85;
+  opacity: 0.88;
+  transform: scale(0.985);
 }
 
 .login-btn--loading {
-  opacity: 0.7;
+  opacity: 0.72;
 }
 
-.login-divider {
+/* ========== 分隔线 ========== */
+.divider {
   display: flex;
   align-items: center;
-  justify-content: center;
-  margin: 36rpx 0;
+  margin: 36rpx 0 28rpx;
 }
 
-.login-divider::before,
-.login-divider::after {
-  content: '';
+.divider-line {
   flex: 1;
   height: 1rpx;
-  background: #e5e9ef;
+  background: #e5e6eb;
 }
 
 .divider-text {
   padding: 0 24rpx;
-  font-size: 26rpx;
-  color: #8492a6;
+  font-size: 24rpx;
+  color: #c9cdd4;
 }
 
+/* ========== 微信登录按钮 ========== */
 .wechat-btn {
   width: 100%;
-  height: 92rpx;
-  line-height: 92rpx;
-  background: #07C160;
-  color: #ffffff;
-  font-size: 32rpx;
+  height: 96rpx;
+  line-height: 96rpx;
+  background: #f0faf4;
+  color: #07c160;
+  font-size: 30rpx;
   font-weight: 600;
-  border-radius: 12rpx;
-  border: none;
+  border-radius: 16rpx;
+  border: 1rpx solid #d4f0de;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-.wechat-btn::after {
-  border: none;
-}
-
 .wechat-btn:active {
-  opacity: 0.85;
+  background: #e3f5e8;
 }
 
-.wechat-btn-icon {
-  font-size: 36rpx;
+.wechat-icon {
+  width: 38rpx;
+  height: 38rpx;
   margin-right: 12rpx;
 }
 
+/* ========== 底部 ========== */
 .login-footer {
-  margin-top: 64rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 48rpx;
 }
 
 .footer-text {
-  font-size: 24rpx;
-  color: #b0b8c1;
+  font-size: 22rpx;
+  color: #c9cdd4;
+}
+
+.footer-link {
+  font-size: 22rpx;
+  color: #2d63ff;
+}
+
+.version-info {
+  margin-top: 16rpx;
+  margin-bottom: 64rpx;
+}
+
+.version-text {
+  font-size: 22rpx;
+  color: #c9cdd4;
 }
 </style>

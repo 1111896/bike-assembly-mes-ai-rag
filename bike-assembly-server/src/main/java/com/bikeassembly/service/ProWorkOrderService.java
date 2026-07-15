@@ -29,4 +29,21 @@ public interface ProWorkOrderService extends IService<ProWorkOrder> {
 
     /** 获取启用的用户列表（用于执行人选择） */
     java.util.List<com.bikeassembly.vo.SimpleUserVO> getActiveUsersForAssignment();
+
+    // ==================== 状态机操作 ====================
+
+    /** 下达工单：CREATED → RELEASED */
+    ProWorkOrderVO releaseWorkOrder(Long workOrderId);
+
+    /** 暂停工单：IN_PROGRESS → PAUSED */
+    ProWorkOrderVO pauseWorkOrder(Long workOrderId);
+
+    /** 恢复工单：PAUSED → IN_PROGRESS */
+    ProWorkOrderVO resumeWorkOrder(Long workOrderId);
+
+    /** 关闭工单：COMPLETED → CLOSED */
+    ProWorkOrderVO closeWorkOrder(Long workOrderId);
+
+    /** 取消工单：CREATED 或 RELEASED → CANCELLED */
+    ProWorkOrderVO cancelWorkOrder(Long workOrderId, String remark);
 }

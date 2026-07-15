@@ -16,7 +16,7 @@
       </view>
     </view>
 
-    <!-- 数据范围筛选（仅全部数据权限可见） -->
+    <!-- 数据范围筛选 -->
     <view v-if="hasAllDataScope()" class="filter-bar scope-bar">
       <scroll-view scroll-x class="filter-scroll">
         <view
@@ -65,14 +65,16 @@
     <!-- 加载失败 -->
     <view v-else-if="loadError" class="state-box">
       <text class="state-text state-text--error">{{ loadError }}</text>
-      <button class="state-retry-btn" @click="fetchData">重新加载</button>
+      <view class="state-retry-btn" hover-class="state-retry-btn--hover" @click="fetchData">
+        <text class="retry-text">重新加载</text>
+      </view>
     </view>
 
     <!-- 空数据 -->
     <view v-else-if="filteredList.length === 0" class="state-box">
-      <text class="state-icon">🔧</text>
-      <text class="state-text">暂无工序报工记录</text>
-      <text class="state-sub">点击下方按钮新建报工</text>
+      <image class="empty-img" src="/static/icons/empty-box.svg" mode="aspectFit" />
+      <text class="empty-title">暂无工序报工记录</text>
+      <text class="empty-desc">点击下方按钮新建报工</text>
     </view>
 
     <!-- 工序记录列表 -->
@@ -82,7 +84,6 @@
         :key="proc.processRecordId"
         class="process-card"
       >
-        <!-- 头部：工序名 + 状态 -->
         <view class="card-header">
           <view class="header-left">
             <text class="process-name">{{ getProcessName(proc.processId) }}</text>
@@ -93,7 +94,6 @@
           </text>
         </view>
 
-        <!-- 信息行 -->
         <view class="card-body">
           <view class="info-row">
             <text class="info-label">操作人</text>
@@ -121,28 +121,52 @@
           </view>
         </view>
 
-        <!-- 操作按钮 -->
         <view class="card-actions" v-if="proc.status !== '2' && hasPermission('app:work-process:create')">
+          <!-- 可开工 → 开始工作 -->
           <button
-            v-if="proc.status === '0'"
+            v-if="proc.status === '9'"
             class="action-btn action-btn--start"
             @click="handleStartWork(proc)"
           >
             开始工作
           </button>
+          <!-- 进行中 → 报工(待检) + 报工(完成) -->
+          <template v-if="proc.status === '1'">
+            <button
+              class="action-btn action-btn--qc"
+              @click="openCompleteForm(proc, 'qc')"
+            >
+              报工(待检)
+            </button>
+            <button
+              class="action-btn action-btn--complete"
+              @click="openCompleteForm(proc, 'done')"
+            >
+              报工(完成)
+            </button>
+          </template>
+          <!-- 检验不合格 → 发起返工 -->
           <button
-            v-if="proc.status === '1'"
-            class="action-btn action-btn--complete"
-            @click="openCompleteForm(proc)"
+            v-if="proc.status === '5'"
+            class="action-btn action-btn--rework"
+            @click="handleReworkStart(proc)"
           >
-            完成报工
+            发起返工
+          </button>
+          <!-- 返工中 → 返工完成 -->
+          <button
+            v-if="proc.status === '6'"
+            class="action-btn action-btn--rework"
+            @click="openReworkCompleteForm(proc)"
+          >
+            返工完成(报工)
           </button>
         </view>
       </view>
     </view>
 
     <!-- 底部新建按钮 -->
-    <view v-if="hasPermission('app:work-process:create')" class="bottom-bar">
+    <view v-if="hasPermission('app:work-process:create')" class="bottom-fixed-bar">
       <button class="create-btn" @click="openCreateForm">+ 新建工序报工</button>
     </view>
 
@@ -154,7 +178,6 @@
           <text class="modal-close" @click="showCreateForm = false">✕</text>
         </view>
         <view class="modal-body">
-          <!-- 选择工单 -->
           <view class="form-item">
             <text class="form-label">工单 <text class="form-required">*</text></text>
             <picker
@@ -168,7 +191,6 @@
               </view>
             </picker>
           </view>
-          <!-- 选择工序 -->
           <view class="form-item">
             <text class="form-label">工序 <text class="form-required">*</text></text>
             <picker
@@ -182,7 +204,6 @@
               </view>
             </picker>
           </view>
-          <!-- 选择设备 -->
           <view class="form-item">
             <text class="form-label">设备</text>
             <picker
@@ -219,7 +240,6 @@
               {{ getProcessName(completingProc?.processId || 0) }} · {{ getWorkOrderNo(completingProc?.workOrderId || 0) }}
             </text>
           </view>
-          <!-- 报工数量 -->
           <view class="form-item">
             <text class="form-label">报工数量 <text class="form-required">*</text></text>
             <input
@@ -227,10 +247,9 @@
               v-model="completeForm.reportQty"
               type="digit"
               placeholder="请输入报工数量"
-              placeholder-style="color: #b0b8c1"
+              placeholder-style="color: #c9cdd4"
             />
           </view>
-          <!-- 质检结果 -->
           <view class="form-item">
             <text class="form-label">质检结果</text>
             <view class="qc-options">
@@ -262,7 +281,11 @@ import { computed, reactive, ref } from 'vue'
 import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
 import { useUserStore } from '@/stores/user'
 import { hasPermission, hasAllDataScope } from '@/utils/permission'
-import { getWorkProcessListApi, createWorkProcessApi, updateWorkProcessApi } from '@/api/workProcess'
+import {
+  getWorkProcessListApi, createWorkProcessApi, updateWorkProcessApi,
+  startWorkProcessApi, reportWorkProcessApi, reportCompleteWorkProcessApi,
+  reworkStartWorkProcessApi, reworkCompleteWorkProcessApi,
+} from '@/api/workProcess'
 import { getWorkOrderListApi } from '@/api/workOrder'
 import { getBaseProcessListApi, getBaseEquipmentListApi } from '@/api/reference'
 import { getWorkProcessStatusLabel, getQcResultLabel } from '@/types/workProcess'
@@ -271,8 +294,6 @@ import type { WorkOrderVO } from '@/types/workOrder'
 import type { BaseProcessVO, BaseEquipmentVO } from '@/types/reference'
 
 const userStore = useUserStore()
-
-// ==================== 数据状态 ====================
 
 const loading = ref(false)
 const loadError = ref('')
@@ -294,12 +315,14 @@ const scopeFilters = [
 
 const statusFilters = [
   { label: '全部', value: '' },
-  { label: '待开始', value: '0' },
+  { label: '可开工', value: '9' },
   { label: '进行中', value: '1' },
+  { label: '待检', value: '3' },
   { label: '已完成', value: '2' },
+  { label: '检验合格', value: '4' },
+  { label: '检验不合格', value: '5' },
+  { label: '返工中', value: '6' },
 ]
-
-// ==================== 弹窗状态 ====================
 
 const showCreateForm = ref(false)
 const showCompleteForm = ref(false)
@@ -322,8 +345,6 @@ const qcOptions = [
   { label: '待检', value: '0' },
 ]
 
-// ==================== 计算属性 ====================
-
 const summary = computed(() => {
   const total = processList.value.length
   const inProgress = processList.value.filter((p) => p.status === '1').length
@@ -339,7 +360,6 @@ const filteredList = computed(() => {
   if (filterStatus.value !== '') {
     list = list.filter((p) => p.status === filterStatus.value)
   }
-  // 按创建时间降序
   return [...list].sort((a, b) => {
     if (a.createTime && b.createTime) return b.createTime.localeCompare(a.createTime)
     return 0
@@ -367,8 +387,6 @@ const equipmentOptions = computed(() => [
   ...equipmentRefs.value.map((e) => ({ label: e.equipmentName, value: e.equipmentId })),
 ])
 
-// ==================== 生命周期 ====================
-
 onShow(() => {
   if (!userStore.isLoggedIn) {
     uni.reLaunch({ url: '/pages/login/index' })
@@ -385,8 +403,6 @@ onShow(() => {
 onPullDownRefresh(() => {
   fetchData().finally(() => uni.stopPullDownRefresh())
 })
-
-// ==================== 数据加载 ====================
 
 async function fetchData(): Promise<void> {
   loading.value = true
@@ -409,8 +425,6 @@ async function fetchData(): Promise<void> {
   }
 }
 
-// ==================== 名称解析 ====================
-
 function getWorkOrderNo(workOrderId: number): string {
   const wo = workOrderList.value.find((w) => w.workOrderId === workOrderId)
   return wo ? wo.workOrderNo : `工单#${workOrderId}`
@@ -432,14 +446,10 @@ function formatTime(s: string | null): string {
   return s.substring(0, 16).replace('T', ' ')
 }
 
-// ==================== 筛选 ====================
-
 function onWorkOrderFilter(e: { detail: { value: number } }): void {
   const idx = e.detail.value
   filterWorkOrderId.value = idx >= 0 ? workOrderOptions.value[idx]?.value ?? 0 : 0
 }
-
-// ==================== 操作：开始工作 ====================
 
 async function handleStartWork(proc: WorkProcessVO): Promise<void> {
   uni.showModal({
@@ -449,14 +459,11 @@ async function handleStartWork(proc: WorkProcessVO): Promise<void> {
       if (!res.confirm) return
       submitting.value = true
       try {
-        await updateWorkProcessApi(proc.processRecordId, {
-          status: '1',
-          startTime: new Date().toISOString(),
-        })
+        await startWorkProcessApi(proc.processRecordId)
         uni.showToast({ title: '已开始', icon: 'success' })
         await fetchData()
       } catch {
-        // 错误已由 request 层展示
+        // error handled by request layer
       } finally {
         submitting.value = false
       }
@@ -464,9 +471,45 @@ async function handleStartWork(proc: WorkProcessVO): Promise<void> {
   })
 }
 
-// ==================== 弹窗：新建报工 ====================
+/** 完成模式：'qc'=报工送检, 'done'=报工完成 */
+const completeMode = ref<'qc' | 'done'>('done')
 
-/** picker 选择器回调类型 */
+function openCompleteForm(proc: WorkProcessVO, mode: 'qc' | 'done' = 'done'): void {
+  completingProc.value = proc
+  completeForm.reportQty = ''
+  completeForm.qcResult = mode === 'qc' ? '0' : '1'
+  completeMode.value = mode
+  showCompleteForm.value = true
+}
+
+async function handleReworkStart(proc: WorkProcessVO): Promise<void> {
+  uni.showModal({
+    title: '发起返工',
+    content: `确认对工序「${getProcessName(proc.processId)}」发起返工？`,
+    success: async (res) => {
+      if (!res.confirm) return
+      submitting.value = true
+      try {
+        await reworkStartWorkProcessApi(proc.processRecordId)
+        uni.showToast({ title: '返工已发起', icon: 'success' })
+        await fetchData()
+      } catch {
+        // error handled by request layer
+      } finally {
+        submitting.value = false
+      }
+    },
+  })
+}
+
+function openReworkCompleteForm(proc: WorkProcessVO): void {
+  completingProc.value = proc
+  completeForm.reportQty = ''
+  completeForm.qcResult = '3' // 待复检
+  completeMode.value = 'qc'
+  showCompleteForm.value = true
+}
+
 type PickerChangeEvent = { detail: { value: number } }
 
 function onWorkOrderChange(e: PickerChangeEvent): void {
@@ -510,19 +553,10 @@ async function submitCreate(): Promise<void> {
     showCreateForm.value = false
     await fetchData()
   } catch {
-    // 错误已由 request 层展示
+    // error handled by request layer
   } finally {
     submitting.value = false
   }
-}
-
-// ==================== 弹窗：完成报工 ====================
-
-function openCompleteForm(proc: WorkProcessVO): void {
-  completingProc.value = proc
-  completeForm.reportQty = ''
-  completeForm.qcResult = '1'
-  showCompleteForm.value = true
 }
 
 async function submitComplete(): Promise<void> {
@@ -534,18 +568,21 @@ async function submitComplete(): Promise<void> {
 
   submitting.value = true
   try {
-    await updateWorkProcessApi(completingProc.value.processRecordId, {
-      status: '2',
-      endTime: new Date().toISOString(),
-      reportQty: Number(completeForm.reportQty),
-      qcResult: completeForm.qcResult,
-    })
-    uni.showToast({ title: '报工完成', icon: 'success' })
+    const reportQty = Number(completeForm.reportQty)
+    if (completeMode.value === 'qc') {
+      // 报工并送检
+      await reportWorkProcessApi(completingProc.value.processRecordId, reportQty)
+      uni.showToast({ title: '已报工送检', icon: 'success' })
+    } else {
+      // 报工完成（无需质检）
+      await reportCompleteWorkProcessApi(completingProc.value.processRecordId, reportQty)
+      uni.showToast({ title: '报工完成', icon: 'success' })
+    }
     showCompleteForm.value = false
     completingProc.value = null
     await fetchData()
   } catch {
-    // 错误已由 request 层展示
+    // error handled by request layer
   } finally {
     submitting.value = false
   }
@@ -555,17 +592,17 @@ async function submitComplete(): Promise<void> {
 <style scoped>
 .wp-page {
   min-height: 100vh;
-  background: #f0f2f5;
+  background: #f5f7fa;
   padding-bottom: 120rpx;
 }
 
-/* ===== 摘要栏 ===== */
+/* ========== 摘要栏 ========== */
 .summary-bar {
   display: flex;
   background: #ffffff;
-  padding: 28rpx 32rpx;
+  padding: 24rpx 28rpx;
   justify-content: space-around;
-  margin-bottom: 4rpx;
+  margin-bottom: 0;
 }
 
 .summary-item {
@@ -575,28 +612,27 @@ async function submitComplete(): Promise<void> {
 }
 
 .summary-num {
-  font-size: 44rpx;
+  font-size: 40rpx;
   font-weight: 700;
-  color: #1a2332;
+  color: #1d2129;
 }
 
 .summary-num--active { color: #2d63ff; }
-.summary-num--done { color: #27ae60; }
+.summary-num--done { color: #00b42a; }
 
 .summary-label {
   font-size: 24rpx;
-  color: #8492a6;
+  color: #86909c;
   margin-top: 4rpx;
 }
 
-/* ===== 筛选栏 ===== */
+/* ========== 筛选栏 ========== */
 .filter-bar {
   background: #ffffff;
-  padding: 16rpx 24rpx 20rpx;
+  padding: 12rpx 28rpx 20rpx;
   display: flex;
   align-items: center;
   gap: 12rpx;
-  margin-bottom: 4rpx;
 }
 
 .filter-picker {
@@ -614,11 +650,12 @@ async function submitComplete(): Promise<void> {
   height: 56rpx;
   padding: 0 24rpx;
   font-size: 26rpx;
-  color: #3c4a5c;
-  background: #f0f2f5;
+  color: #4e5969;
+  background: #f2f3f5;
   border-radius: 28rpx;
   margin-right: 12rpx;
   flex-shrink: 0;
+  transition: all 0.2s ease;
 }
 
 .filter-tag--active {
@@ -626,55 +663,76 @@ async function submitComplete(): Promise<void> {
   background: #2d63ff;
 }
 
-/* ===== 通用状态 ===== */
+/* ========== 通用状态 ========== */
 .state-box {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 120rpx 40rpx;
+  padding: 140rpx 40rpx;
 }
 
-.state-icon { font-size: 80rpx; margin-bottom: 24rpx; }
-
-.state-text {
-  font-size: 28rpx;
-  color: #8492a6;
-}
-
-.state-text--error {
-  color: #e74c3c;
+.empty-img {
+  width: 120rpx;
+  height: 120rpx;
+  opacity: 0.25;
   margin-bottom: 24rpx;
 }
 
-.state-sub {
+.empty-title {
+  font-size: 28rpx;
+  font-weight: 500;
+  color: #4e5969;
+  margin-bottom: 10rpx;
+}
+
+.empty-desc {
   font-size: 24rpx;
-  color: #b0b8c1;
-  margin-top: 12rpx;
+  color: #86909c;
+}
+
+.state-text {
+  font-size: 28rpx;
+  color: #86909c;
+}
+
+.state-text--error {
+  color: #f53f3f;
+  margin-bottom: 24rpx;
 }
 
 .state-retry-btn {
-  width: 200rpx;
-  height: 64rpx;
-  line-height: 64rpx;
-  font-size: 26rpx;
-  color: #2d63ff;
+  width: 220rpx;
+  height: 72rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   background: #ffffff;
-  border: 2rpx solid #2d63ff;
-  border-radius: 32rpx;
+  border: 1rpx solid #2d63ff;
+  border-radius: 16rpx;
 }
 
-/* ===== 工序列表 ===== */
+.state-retry-btn--hover {
+  background: #e8f3ff;
+}
+
+.retry-text {
+  font-size: 26rpx;
+  color: #2d63ff;
+  font-weight: 500;
+}
+
+/* ========== 工序列表 ========== */
 .process-list {
-  padding: 20rpx 24rpx;
+  padding: 16rpx 28rpx;
 }
 
 .process-card {
   background: #ffffff;
-  border-radius: 12rpx;
+  border-radius: 20rpx;
   padding: 28rpx;
-  margin-bottom: 20rpx;
-  box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.04);
+  margin-bottom: 16rpx;
+  border: 1rpx solid #eef0f5;
 }
 
 .card-header {
@@ -692,32 +750,39 @@ async function submitComplete(): Promise<void> {
 .process-name {
   font-size: 30rpx;
   font-weight: 600;
-  color: #1a2332;
+  color: #1d2129;
 }
 
 .wo-no {
   font-size: 24rpx;
-  color: #8492a6;
+  color: #86909c;
   margin-top: 6rpx;
 }
 
 /* 状态标签 */
 .status-tag {
-  font-size: 24rpx;
-  padding: 6rpx 16rpx;
+  font-size: 22rpx;
+  padding: 6rpx 14rpx;
   border-radius: 8rpx;
   font-weight: 500;
   flex-shrink: 0;
 }
 
-.status--0 { color: #f39c12; background: #fef9e7; }
-.status--1 { color: #2d63ff; background: #eaf0ff; }
-.status--2 { color: #27ae60; background: #eafaf1; }
+.status--0 { color: #86909c; background: #f2f3f5; }
+.status--1 { color: #2d63ff; background: #e8f3ff; }
+.status--2 { color: #00b42a; background: #e8f8ec; }
+.status--3 { color: #ff7d00; background: #fff7ed; }
+.status--4 { color: #00b42a; background: #e8f8ec; }
+.status--5 { color: #f53f3f; background: #ffeceb; }
+.status--6 { color: #ff7d00; background: #fff3ed; }
+.status--7 { color: #86909c; background: #f2f3f5; }
+.status--8 { color: #86909c; background: #f2f3f5; }
+.status--9 { color: #2d63ff; background: #e8f3ff; }
 
 .card-body {
   display: flex;
   flex-direction: column;
-  gap: 12rpx;
+  gap: 10rpx;
 }
 
 .info-row {
@@ -728,17 +793,17 @@ async function submitComplete(): Promise<void> {
 
 .info-label {
   font-size: 24rpx;
-  color: #8492a6;
+  color: #86909c;
 }
 
 .info-value {
   font-size: 24rpx;
-  color: #3c4a5c;
+  color: #4e5969;
 }
 
-.qc--1 { color: #27ae60; }
-.qc--2 { color: #e74c3c; }
-.qc--0 { color: #f39c12; }
+.qc--1 { color: #00b42a; font-weight: 500; }
+.qc--2 { color: #f53f3f; font-weight: 500; }
+.qc--0 { color: #ff7d00; font-weight: 500; }
 
 /* 操作按钮 */
 .card-actions {
@@ -747,7 +812,7 @@ async function submitComplete(): Promise<void> {
   gap: 16rpx;
   margin-top: 20rpx;
   padding-top: 20rpx;
-  border-top: 1rpx solid #f0f2f5;
+  border-top: 1rpx solid #f2f3f5;
 }
 
 .action-btn {
@@ -755,11 +820,10 @@ async function submitComplete(): Promise<void> {
   line-height: 60rpx;
   padding: 0 28rpx;
   font-size: 26rpx;
-  border-radius: 30rpx;
+  border-radius: 16rpx;
   border: none;
+  font-weight: 500;
 }
-
-.action-btn::after { border: none; }
 
 .action-btn--start {
   color: #ffffff;
@@ -768,19 +832,23 @@ async function submitComplete(): Promise<void> {
 
 .action-btn--complete {
   color: #ffffff;
-  background: #27ae60;
+  background: #00b42a;
 }
 
-/* ===== 底部新建按钮 ===== */
-.bottom-bar {
+.action-btn:active {
+  opacity: 0.85;
+}
+
+/* ========== 底部新建按钮 ========== */
+.bottom-fixed-bar {
   position: fixed;
   bottom: 0;
   left: 0;
   right: 0;
-  padding: 20rpx 32rpx;
+  padding: 20rpx 28rpx;
   padding-bottom: calc(20rpx + env(safe-area-inset-bottom));
   background: #ffffff;
-  box-shadow: 0 -2rpx 16rpx rgba(0, 0, 0, 0.04);
+  box-shadow: 0 -2rpx 12rpx rgba(0, 0, 0, 0.04);
 }
 
 .create-btn {
@@ -791,15 +859,13 @@ async function submitComplete(): Promise<void> {
   color: #ffffff;
   font-size: 30rpx;
   font-weight: 600;
-  border-radius: 12rpx;
+  border-radius: 16rpx;
   border: none;
 }
 
-.create-btn::after { border: none; }
-
 .create-btn:active { opacity: 0.85; }
 
-/* ===== 弹窗 ===== */
+/* ========== 弹窗 ========== */
 .modal-mask {
   position: fixed;
   top: 0;
@@ -815,7 +881,7 @@ async function submitComplete(): Promise<void> {
 .modal-panel {
   width: 100%;
   background: #ffffff;
-  border-radius: 24rpx 24rpx 0 0;
+  border-radius: 28rpx 28rpx 0 0;
   max-height: 80vh;
   overflow-y: auto;
   padding-bottom: env(safe-area-inset-bottom);
@@ -826,19 +892,24 @@ async function submitComplete(): Promise<void> {
   justify-content: space-between;
   align-items: center;
   padding: 32rpx;
-  border-bottom: 1rpx solid #f0f2f5;
+  border-bottom: 1rpx solid #f2f3f5;
 }
 
 .modal-title {
   font-size: 32rpx;
   font-weight: 600;
-  color: #1a2332;
+  color: #1d2129;
 }
 
 .modal-close {
-  font-size: 40rpx;
-  color: #b0b8c1;
+  font-size: 32rpx;
+  color: #c9cdd4;
   padding: 8rpx;
+  width: 48rpx;
+  height: 48rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .modal-body {
@@ -847,25 +918,25 @@ async function submitComplete(): Promise<void> {
 
 .modal-footer {
   display: flex;
-  gap: 20rpx;
+  gap: 16rpx;
   padding: 24rpx 32rpx;
-  border-top: 1rpx solid #f0f2f5;
+  border-top: 1rpx solid #f2f3f5;
 }
 
 .modal-btn {
   flex: 1;
-  height: 80rpx;
-  line-height: 80rpx;
+  height: 88rpx;
+  line-height: 88rpx;
   font-size: 28rpx;
-  border-radius: 12rpx;
+  font-weight: 500;
+  border-radius: 16rpx;
   border: none;
+  text-align: center;
 }
 
-.modal-btn::after { border: none; }
-
 .modal-btn--cancel {
-  background: #f0f2f5;
-  color: #3c4a5c;
+  background: #f2f3f5;
+  color: #4e5969;
 }
 
 .modal-btn--confirm {
@@ -877,66 +948,68 @@ async function submitComplete(): Promise<void> {
   opacity: 0.5;
 }
 
-/* ===== 表单 ===== */
+/* ========== 表单 ========== */
 .form-item {
-  margin-bottom: 28rpx;
+  margin-bottom: 24rpx;
 }
 
 .form-label {
   display: block;
   font-size: 28rpx;
   font-weight: 600;
-  color: #3c4a5c;
-  margin-bottom: 16rpx;
+  color: #1d2129;
+  margin-bottom: 14rpx;
 }
 
 .form-required {
-  color: #e74c3c;
+  color: #f53f3f;
 }
 
 .form-picker {
   width: 100%;
-  height: 80rpx;
-  line-height: 80rpx;
+  height: 88rpx;
+  line-height: 88rpx;
   background: #f7f8fa;
-  border-radius: 10rpx;
+  border-radius: 16rpx;
   padding: 0 24rpx;
   font-size: 28rpx;
-  color: #1a2332;
+  color: #1d2129;
   box-sizing: border-box;
 }
 
 .form-input {
   width: 100%;
-  height: 80rpx;
+  height: 88rpx;
   background: #f7f8fa;
-  border-radius: 10rpx;
+  border-radius: 16rpx;
   padding: 0 24rpx;
   font-size: 28rpx;
-  color: #1a2332;
+  color: #1d2129;
   box-sizing: border-box;
 }
 
 .qc-options {
   display: flex;
-  gap: 20rpx;
+  gap: 16rpx;
 }
 
 .qc-option {
   flex: 1;
-  height: 72rpx;
-  line-height: 72rpx;
+  height: 64rpx;
+  line-height: 64rpx;
   text-align: center;
   font-size: 26rpx;
-  color: #3c4a5c;
-  background: #f0f2f5;
-  border-radius: 10rpx;
+  color: #4e5969;
+  background: #f2f3f5;
+  border-radius: 16rpx;
   border: 2rpx solid transparent;
+  transition: all 0.2s ease;
 }
 
 .qc-option--active {
   color: #2d63ff;
-  background: #eaf0ff;
+  background: #e8f3ff;
   border-color: #2d63ff;
+  font-weight: 600;
 }
 </style>

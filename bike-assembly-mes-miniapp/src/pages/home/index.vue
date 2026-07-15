@@ -1,116 +1,154 @@
 <template>
   <view class="home-page">
-    <!-- 顶部栏 -->
-    <view class="top-bar">
-      <view class="top-bar-left">
-        <text class="top-bar-title">自行车组装 MES</text>
+    <!-- 顶部欢迎区域 -->
+    <view class="header-area">
+      <view class="header-content">
+        <text class="greeting-text">{{ greetingText }}</text>
+        <view class="user-row">
+          <text class="user-name">{{ userStore.nickname || userStore.username || '用户' }}</text>
+          <view class="scope-tag" :class="hasAllDataScope() ? 'scope-all' : 'scope-self'">
+            <view class="scope-dot" />
+            <text>{{ hasAllDataScope() ? '全部数据' : '我的数据' }}</text>
+          </view>
+        </view>
+        <text class="welcome-subtitle">自行车组装生产执行系统</text>
       </view>
-      <view class="top-bar-right">
-        <text class="top-bar-user">{{ userStore.nickname }}</text>
+      <!-- 装饰圆 -->
+      <view class="deco-circle deco-1" />
+      <view class="deco-circle deco-2" />
+    </view>
+
+    <!-- 功能区域 -->
+    <view class="section-area">
+      <view class="section-header">
+        <view class="section-title-bar" />
+        <text class="section-title">常用功能</text>
+      </view>
+
+      <!-- 功能卡片 3x2 网格 -->
+      <view class="func-grid">
+        <view
+          v-for="item in menuItems"
+          :key="item.key"
+          class="func-card"
+          hover-class="func-card--hover"
+          :hover-stay-time="60"
+          @click="onMenuClick(item)"
+        >
+          <view class="func-icon-wrap" :style="{ backgroundColor: item.iconBg }">
+            <image class="func-icon" :src="item.iconSrc" mode="aspectFit" />
+          </view>
+          <view class="func-info">
+            <text class="func-title">{{ item.title }}</text>
+            <text class="func-desc">{{ item.desc }}</text>
+          </view>
+        </view>
+
+        <!-- 无权限提示 -->
+        <view v-if="menuItems.length === 0 && allMenuItems.length > 0" class="empty-state">
+          <image class="empty-state-icon" src="/static/icons/lock.svg" mode="aspectFit" />
+          <text class="empty-state-title">暂无可用功能</text>
+          <text class="empty-state-desc">您的账号尚未分配操作权限，请联系管理员</text>
+        </view>
       </view>
     </view>
 
-    <!-- 欢迎区 -->
-    <view class="welcome-section">
-      <text class="welcome-text">👋 欢迎，{{ userStore.nickname }}</text>
-      <text class="welcome-sub">
-        今日工作，安全第一
-        <text v-if="hasAllDataScope()" class="scope-badge">🔓 全部数据</text>
-        <text v-else class="scope-badge scope-mine">🔒 我的数据</text>
-      </text>
-    </view>
+    <!-- 底部安全占位 -->
+    <view class="bottom-placeholder" />
 
-    <!-- 功能入口 -->
-    <view class="menu-grid">
-      <view
-        v-for="item in menuItems"
-        :key="item.key"
-        class="menu-card"
-        @click="onMenuClick(item)"
-      >
-        <text class="menu-icon">{{ item.icon }}</text>
-        <text class="menu-title">{{ item.title }}</text>
-        <text class="menu-desc">{{ item.desc }}</text>
-      </view>
-
-      <!-- 无权限提示：所有菜单都被过滤掉了 -->
-      <view v-if="menuItems.length === 0 && allMenuItems.length > 0" class="empty-menu">
-        <text class="empty-menu-icon">🔒</text>
-        <text class="empty-menu-text">暂无可用功能</text>
-        <text class="empty-menu-desc">您的账号尚未分配操作权限，请联系管理员</text>
-      </view>
-    </view>
-
-    <!-- 退出登录 -->
-    <view class="logout-section">
-      <button class="logout-btn" @click="handleLogout">退出登录</button>
-    </view>
+    <!-- 自定义底部导航栏 -->
+    <TabBar />
   </view>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { onShow, onHide } from '@dcloudio/uni-app'
 import { useUserStore } from '@/stores/user'
+import { updateActiveTab } from '@/stores/tabBar'
 import { hasPermission, hasAllDataScope } from '@/utils/permission'
+import TabBar from '@/components/tab-bar/index.vue'
 
 const userStore = useUserStore()
 
-/** 上次刷新时间，用于防重复刷新 */
 let lastRefreshTime = 0
-const REFRESH_INTERVAL = 60_000 // 60 秒内不重复刷新
+const REFRESH_INTERVAL = 60_000
+
+/** 问候语 */
+const greetingText = computed(() => {
+  const hour = new Date().getHours()
+  if (hour < 6) return '夜深了，注意休息'
+  if (hour < 9) return '早上好'
+  if (hour < 12) return '上午好'
+  if (hour < 14) return '中午好'
+  if (hour < 18) return '下午好'
+  return '晚上好'
+})
 
 /** 功能入口数据 */
 interface MenuItem {
   key: string
-  icon: string
+  iconSrc: string
+  iconBg: string
   title: string
   desc: string
   permission: string
 }
 
+const iconBasePath = '/static/icons/'
+
 const allMenuItems: MenuItem[] = [
-  { key: 'workOrder', icon: '📋', title: '我的工单', desc: '查看与处理生产工单', permission: 'app:work-order:view' },
-  { key: 'workProcess', icon: '🔧', title: '工序报工', desc: '生产工序进度上报', permission: 'app:work-process:view' },
-  { key: 'inspection', icon: '✅', title: '质量检验', desc: '质检结果录入与查询', permission: 'app:inspection:view' },
-  { key: 'andon', icon: '🚨', title: '安灯告警', desc: '异常事件快速上报', permission: 'app:andon:view' },
-  { key: 'repair', icon: '🔩', title: '设备报修', desc: '设备故障报修处理', permission: 'app:repair:view' },
-  { key: 'inventory', icon: '📦', title: '库存查询', desc: '物料库存实时查询', permission: 'app:inventory:view' },
+  {
+    key: 'workOrder', iconSrc: iconBasePath + 'work-order.svg', iconBg: '#eef2ff',
+    title: '我的工单', desc: '查看与处理生产工单', permission: 'app:work-order:view',
+  },
+  {
+    key: 'workProcess', iconSrc: iconBasePath + 'work-process.svg', iconBg: '#eff6ff',
+    title: '工序报工', desc: '生产工序进度上报', permission: 'app:work-process:view',
+  },
+  {
+    key: 'inspection', iconSrc: iconBasePath + 'inspection.svg', iconBg: '#f0faf4',
+    title: '质量检验', desc: '质检结果录入与查询', permission: 'app:inspection:view',
+  },
+  {
+    key: 'andon', iconSrc: iconBasePath + 'andon.svg', iconBg: '#fff7ed',
+    title: '安灯告警', desc: '异常事件快速上报', permission: 'app:andon:view',
+  },
+  {
+    key: 'repair', iconSrc: iconBasePath + 'repair.svg', iconBg: '#f3f0ff',
+    title: '设备报修', desc: '设备故障报修处理', permission: 'app:repair:view',
+  },
+  {
+    key: 'inventory', iconSrc: iconBasePath + 'inventory.svg', iconBg: '#fef3f2',
+    title: '库存查询', desc: '物料库存实时查询', permission: 'app:inventory:view',
+  },
 ]
 
-/** 按当前用户权限过滤后的功能入口 */
 const menuItems = computed<MenuItem[]>(() =>
   allMenuItems.filter((item) => hasPermission(item.permission)),
 )
 
-/**
- * 每次进入首页时校验登录状态并刷新权限。
- * 使用时间窗口防止频繁重复请求。
- */
 onShow(async () => {
+  updateActiveTab()
   if (!userStore.isLoggedIn) {
     uni.reLaunch({ url: '/pages/login/index' })
     return
   }
-  // 从前台恢复时刷新权限（避免频繁请求）
   const now = Date.now()
   if (now - lastRefreshTime > REFRESH_INTERVAL) {
     lastRefreshTime = now
     try {
       await userStore.refreshProfile()
     } catch {
-      // 权限刷新失败：菜单可能为空，但已由 hasPermission 的 undefined check 兜底
       uni.showToast({ title: '权限信息加载失败，部分功能可能不可用', icon: 'none', duration: 2000 })
     }
   }
 })
 
-/** 记录隐藏时间，用于前台恢复判断 */
 onHide(() => {
-  lastRefreshTime = 0 // 下次 onShow 立即刷新
+  lastRefreshTime = 0
 })
 
-/** 点击功能入口 */
 function onMenuClick(item: MenuItem): void {
   const routeMap: Record<string, string> = {
     workOrder: '/pages/work-order/index',
@@ -128,181 +166,234 @@ function onMenuClick(item: MenuItem): void {
     uni.showToast({ title: `${item.title} — 功能开发中`, icon: 'none' })
   }
 }
-
-/** 退出登录 */
-function handleLogout(): void {
-  uni.showModal({
-    title: '退出登录',
-    content: '确定要退出当前账号吗？',
-    success: (res) => {
-      if (res.confirm) {
-        userStore.logout()
-        uni.reLaunch({ url: '/pages/login/index' })
-      }
-    },
-  })
-}
 </script>
 
 <style scoped>
 .home-page {
   min-height: 100vh;
-  background: #f0f2f5;
+  background: #f5f7fa;
+  padding-bottom: constant(safe-area-inset-bottom);
   padding-bottom: env(safe-area-inset-bottom);
 }
 
-/* 顶部栏 */
-.top-bar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+/* ========== 顶部欢迎区域 ========== */
+.header-area {
+  position: relative;
   background: #2d63ff;
-  padding: 0 32rpx;
-  height: 96rpx;
-  /* 适配状态栏 */
-  padding-top: env(safe-area-inset-top, 0);
+  padding: 0 32rpx 56rpx;
+  padding-top: calc(env(safe-area-inset-top, 0rpx) + 24rpx);
+  overflow: hidden;
 }
 
-.top-bar-left {
+.header-content {
+  position: relative;
+  z-index: 2;
+}
+
+.greeting-text {
+  font-size: 26rpx;
+  color: rgba(255, 255, 255, 0.75);
+  letter-spacing: 1rpx;
+}
+
+.user-row {
   display: flex;
   align-items: center;
-}
-
-.top-bar-title {
-  font-size: 34rpx;
-  font-weight: 700;
-  color: #ffffff;
-}
-
-.top-bar-user {
-  font-size: 26rpx;
-  color: rgba(255, 255, 255, 0.9);
-}
-
-/* 欢迎区 */
-.welcome-section {
-  background: #2d63ff;
-  padding: 24rpx 32rpx 40rpx;
-}
-
-.welcome-text {
-  font-size: 36rpx;
-  font-weight: 600;
-  color: #ffffff;
-}
-
-.welcome-sub {
-  display: block;
-  font-size: 26rpx;
-  color: rgba(255, 255, 255, 0.7);
   margin-top: 12rpx;
 }
 
-.scope-badge {
-  display: inline-block;
-  margin-left: 16rpx;
-  font-size: 22rpx;
-  background: rgba(255, 255, 255, 0.2);
-  padding: 4rpx 12rpx;
-  border-radius: 8rpx;
+.user-name {
+  font-size: 40rpx;
+  font-weight: 700;
   color: #ffffff;
+  letter-spacing: 2rpx;
+  line-height: 1.3;
 }
 
-.scope-mine {
-  background: rgba(255, 255, 255, 0.15);
+.scope-tag {
+  display: flex;
+  align-items: center;
+  margin-left: 16rpx;
+  padding: 6rpx 16rpx;
+  border-radius: 20rpx;
+  font-size: 22rpx;
+  color: #ffffff;
+  flex-shrink: 0;
 }
 
-/* 功能入口网格 */
-.menu-grid {
+.scope-all {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.scope-self {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.scope-dot {
+  width: 10rpx;
+  height: 10rpx;
+  border-radius: 50%;
+  background: #ffffff;
+  margin-right: 8rpx;
+  flex-shrink: 0;
+}
+
+.welcome-subtitle {
+  display: block;
+  font-size: 24rpx;
+  color: rgba(255, 255, 255, 0.6);
+  margin-top: 16rpx;
+  letter-spacing: 1rpx;
+}
+
+/* 装饰圆形 */
+.deco-circle {
+  position: absolute;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.05);
+  pointer-events: none;
+}
+
+.deco-1 {
+  width: 220rpx;
+  height: 220rpx;
+  top: -70rpx;
+  right: -50rpx;
+}
+
+.deco-2 {
+  width: 140rpx;
+  height: 140rpx;
+  bottom: 32rpx;
+  right: 32rpx;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+/* ========== 功能区域 ========== */
+.section-area {
+  padding: 0 28rpx;
+  margin-top: -20rpx;
+  position: relative;
+  z-index: 3;
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  padding: 36rpx 4rpx 20rpx;
+}
+
+.section-title-bar {
+  width: 6rpx;
+  height: 28rpx;
+  background: #2d63ff;
+  border-radius: 3rpx;
+  margin-right: 14rpx;
+  flex-shrink: 0;
+}
+
+.section-title {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #1d2129;
+}
+
+/* 3列2行 功能网格 */
+.func-grid {
   display: flex;
   flex-wrap: wrap;
-  padding: 32rpx 20rpx;
-  justify-content: space-between;
+  gap: 16rpx;
 }
 
-.menu-card {
-  width: calc(50% - 20rpx);
+.func-card {
+  width: calc((100% - 32rpx) / 3);
   background: #ffffff;
-  border-radius: 16rpx;
-  padding: 36rpx 28rpx;
-  margin-bottom: 24rpx;
-  box-shadow: 0 2rpx 16rpx rgba(0, 0, 0, 0.04);
-  box-sizing: border-box;
+  border-radius: 20rpx;
+  padding: 28rpx 12rpx 24rpx;
   display: flex;
   flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  border: 1rpx solid #eef0f5;
+  transition: all 0.15s ease;
 }
 
-.menu-card:active {
-  background: #f7f8fa;
+.func-card--hover {
+  background: #f8f9fc;
+  transform: scale(0.96);
 }
 
-.menu-icon {
-  font-size: 52rpx;
+.func-icon-wrap {
+  width: 84rpx;
+  height: 84rpx;
+  border-radius: 20rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   margin-bottom: 16rpx;
 }
 
-.menu-title {
-  font-size: 30rpx;
+.func-icon {
+  width: 44rpx;
+  height: 44rpx;
+}
+
+.func-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.func-title {
+  font-size: 26rpx;
   font-weight: 600;
-  color: #1a2332;
-  margin-bottom: 8rpx;
+  color: #1d2129;
+  text-align: center;
+  line-height: 1.3;
 }
 
-.menu-desc {
-  font-size: 24rpx;
-  color: #8492a6;
-  line-height: 1.5;
+.func-desc {
+  font-size: 20rpx;
+  color: #86909c;
+  margin-top: 6rpx;
+  text-align: center;
+  line-height: 1.4;
 }
 
-/* 无权限提示 */
-.empty-menu {
+/* ========== 无权限空状态 ========== */
+.empty-state {
   width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 60rpx 0;
+  padding: 80rpx 0;
 }
 
-.empty-menu-icon {
-  font-size: 80rpx;
-  margin-bottom: 20rpx;
+.empty-state-icon {
+  width: 80rpx;
+  height: 80rpx;
+  opacity: 0.25;
+  margin-bottom: 24rpx;
 }
 
-.empty-menu-text {
-  font-size: 30rpx;
+.empty-state-title {
+  font-size: 28rpx;
   font-weight: 600;
-  color: #3c4a5c;
-  margin-bottom: 12rpx;
+  color: #4e5969;
+  margin-bottom: 10rpx;
 }
 
-.empty-menu-desc {
+.empty-state-desc {
   font-size: 24rpx;
-  color: #8492a6;
+  color: #86909c;
   text-align: center;
   padding: 0 40rpx;
+  line-height: 1.5;
 }
 
-/* 退出登录 */
-.logout-section {
-  padding: 32rpx 40rpx;
-}
-
-.logout-btn {
-  width: 100%;
-  height: 88rpx;
-  line-height: 88rpx;
-  background: #ffffff;
-  color: #e74c3c;
-  font-size: 30rpx;
-  border-radius: 12rpx;
-  border: 2rpx solid #e74c3c;
-}
-
-.logout-btn::after {
-  border: none;
-}
-
-.logout-btn:active {
-  background: #fef0ef;
+/* ========== 底部安全占位 ========== */
+.bottom-placeholder {
+  height: calc(120rpx + env(safe-area-inset-bottom, 0rpx));
 }
 </style>

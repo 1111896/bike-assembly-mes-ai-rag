@@ -28,6 +28,14 @@ export interface WorkProcessVO {
   status: string
   /** 创建时间 */
   createTime: string
+  /** 乐观锁版本号 */
+  version?: number
+  /** 工序顺序号 */
+  stepSeq?: number
+  /** 返工次数 */
+  reworkCount?: number
+  /** 质检备注 */
+  qcResultNote?: string | null
 }
 
 /** 工序报工请求 DTO - 对应 com.bikeassembly.dto.ProWorkProcessDTO */
@@ -46,19 +54,26 @@ export interface WorkProcessDTO {
   endTime?: string
   /** 报工数量 */
   reportQty?: number
-  /** 质检结果（CHAR(1): 0=待检 1=合格 2=不合格） */
+  /** 质检结果（CHAR(1): 0=待检 1=合格 2=不合格 3=待复检） */
   qcResult?: string
-  /** 状态（CHAR(1): 0=待开始 1=进行中 2=已完成） */
+  /** 状态（CHAR(1)） */
   status?: string
 }
 
 /**
- * 工序流转状态编码 → 中文标签映射
+ * 工序流转状态编码 → 中文标签映射（V3.3 状态机扩展）
  */
 export const WORK_PROCESS_STATUS_MAP: Record<string, string> = {
   '0': '待开始',
   '1': '进行中',
   '2': '已完成',
+  '3': '待检',
+  '4': '检验合格',
+  '5': '检验不合格',
+  '6': '返工中',
+  '7': '已跳过',
+  '8': '已取消',
+  '9': '可开工',
 }
 
 /** 获取工序流转状态中文标签 */
@@ -73,6 +88,7 @@ export const QC_RESULT_MAP: Record<string, string> = {
   '0': '待检',
   '1': '合格',
   '2': '不合格',
+  '3': '待复检',
 }
 
 /** 获取质检结果中文标签 */

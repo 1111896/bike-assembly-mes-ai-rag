@@ -1,6 +1,7 @@
 package com.bikeassembly.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
@@ -9,17 +10,21 @@ import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.dto.ProWorkOrderDTO;
 import com.bikeassembly.dto.message.WorkOrderMessageDTO;
 import com.bikeassembly.entity.ProWorkOrder;
+import com.bikeassembly.entity.SysRole;
+import com.bikeassembly.entity.SysUser;
+import com.bikeassembly.enums.StatusTransitionValidator;
+import com.bikeassembly.enums.WorkOrderStatus;
 import com.bikeassembly.exception.BaseException;
+import com.bikeassembly.exception.StateMachineException;
 import com.bikeassembly.mapper.BaseItemMapper;
 import com.bikeassembly.mapper.BaseWorkUnitMapper;
 import com.bikeassembly.mapper.ProWorkOrderMapper;
-import com.bikeassembly.mapper.SysUserMapper;
 import com.bikeassembly.mapper.SysRoleMapper;
+import com.bikeassembly.mapper.SysUserMapper;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.MessageProducerService;
 import com.bikeassembly.service.ProWorkOrderService;
-import com.bikeassembly.entity.SysUser;
-import com.bikeassembly.entity.SysRole;
+import com.bikeassembly.service.StatusTransitionLogService;
 import com.bikeassembly.vo.ProWorkOrderVO;
 import com.bikeassembly.vo.SimpleUserVO;
 import lombok.extern.slf4j.Slf4j;
@@ -29,6 +34,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -49,32 +55,33 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
     private SysRoleMapper sysRoleMapper;
     @Autowired
     private ObjectProvider<MessageProducerService> messageProducerProvider;
+    @Autowired
+    private StatusTransitionLogService statusTransitionLogService;
 
-    /** 工单状态常量 */
-    private static final String ORDER_CLOSED = "2";
+    // ==================== 基础 CRUD ====================
 
     @Override
     public ProWorkOrderVO saveProWorkOrder(ProWorkOrderDTO dto) {
         checkWorkOrderNoUnique(dto.getWorkOrderNo(), null);
 
-        // FK 预校验：物料
         if (dto.getItemId() != null
                 && baseItemMapper.selectById(dto.getItemId()) == null) {
             throw new BaseException("物料不存在");
         }
-        // FK 预校验：工作单元
         if (dto.getWorkUnitId() != null
                 && baseWorkUnitMapper.selectById(dto.getWorkUnitId()) == null) {
             throw new BaseException("工作单元不存在");
         }
 
         ProWorkOrder entity = toEntity(dto);
+        // 新创建的工单默认为 CREATED
+        if (entity.getStatus() == null) {
+            entity.setStatus(WorkOrderStatus.CREATED.getCode());
+        }
         proWorkOrderMapper.insert(entity);
         log.info("新增生产工单成功：workOrderId={}, workOrderNo={}", entity.getWorkOrderId(), entity.getWorkOrderNo());
 
-        // 发送 RabbitMQ 工单消息（RabbitMQ 未启用时优雅降级）
         sendWorkOrderMessageSafely(entity);
-
         return toVO(entity);
     }
 
@@ -87,12 +94,10 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
 
         checkWorkOrderNoUnique(dto.getWorkOrderNo(), id);
 
-        // FK 预校验：物料
         if (dto.getItemId() != null
                 && baseItemMapper.selectById(dto.getItemId()) == null) {
             throw new BaseException("物料不存在");
         }
-        // FK 预校验：工作单元
         if (dto.getWorkUnitId() != null
                 && baseWorkUnitMapper.selectById(dto.getWorkUnitId()) == null) {
             throw new BaseException("工作单元不存在");
@@ -100,6 +105,7 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
 
         ProWorkOrder entity = toEntity(dto);
         entity.setWorkOrderId(id);
+        entity.setVersion(existing.getVersion());
         proWorkOrderMapper.updateById(entity);
         log.info("修改生产工单成功：workOrderId={}", id);
 
@@ -118,7 +124,6 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
 
     @Override
     public PageResult<ProWorkOrderVO> listProWorkOrders(Long page, Long size, String orderNo, String productName, String scope) {
-        // dataScope=ALL 的用户（管理员等），mine 等同于 all
         boolean isMine = "mine".equals(scope) && !"ALL".equals(BaseContext.getCurrentDataScope());
         boolean hasFilter = (orderNo != null && !orderNo.isBlank())
                 || (productName != null && !productName.isBlank())
@@ -157,6 +162,8 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
         log.info("删除生产工单成功：workOrderId={}", id);
     }
 
+    // ==================== 执行人指派 ====================
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ProWorkOrderVO assignAssignee(Long workOrderId, Long userId) {
@@ -164,15 +171,14 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
         if (existing == null) {
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
         }
-        // 已关闭工单不能重新指派
-        if (ORDER_CLOSED.equals(existing.getStatus())) {
-            throw new BaseException("已关闭的工单不可指派执行人");
+        WorkOrderStatus status = WorkOrderStatus.fromCode(existing.getStatus());
+        if (status.isTerminal()) {
+            throw new BaseException("已" + status.getLabel() + "的工单不可指派执行人");
         }
         if (existing.getAssigneeUserId() != null) {
             throw new BaseException("该工单已指派执行人，请使用更换操作");
         }
 
-        // 校验目标用户是否可用
         SysUser user = sysUserMapper.selectById(userId);
         if (user == null) {
             throw new BaseException("用户不存在");
@@ -184,6 +190,7 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
         ProWorkOrder entity = new ProWorkOrder();
         entity.setWorkOrderId(workOrderId);
         entity.setAssigneeUserId(userId);
+        entity.setVersion(existing.getVersion());
         proWorkOrderMapper.updateById(entity);
         log.info("指派执行人成功：workOrderId={}, assigneeUserId={}", workOrderId, userId);
 
@@ -198,8 +205,9 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
         if (existing == null) {
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
         }
-        if (ORDER_CLOSED.equals(existing.getStatus())) {
-            throw new BaseException("已关闭的工单不可更换执行人");
+        WorkOrderStatus status = WorkOrderStatus.fromCode(existing.getStatus());
+        if (status.isTerminal()) {
+            throw new BaseException("已" + status.getLabel() + "的工单不可更换执行人");
         }
 
         SysUser user = sysUserMapper.selectById(userId);
@@ -214,8 +222,10 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
         ProWorkOrder entity = new ProWorkOrder();
         entity.setWorkOrderId(workOrderId);
         entity.setAssigneeUserId(userId);
+        entity.setVersion(existing.getVersion());
         proWorkOrderMapper.updateById(entity);
-        log.info("更换执行人成功：workOrderId={}, oldAssigneeUserId={}, newAssigneeUserId={}", workOrderId, oldAssigneeUserId, userId);
+        log.info("更换执行人成功：workOrderId={}, oldAssigneeUserId={}, newAssigneeUserId={}",
+                workOrderId, oldAssigneeUserId, userId);
 
         ProWorkOrder updated = proWorkOrderMapper.selectById(workOrderId);
         return toVO(updated);
@@ -228,13 +238,15 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
         if (existing == null) {
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
         }
-        if (ORDER_CLOSED.equals(existing.getStatus())) {
-            throw new BaseException("已关闭的工单不可取消指派");
+        WorkOrderStatus status = WorkOrderStatus.fromCode(existing.getStatus());
+        if (status.isTerminal()) {
+            throw new BaseException("已" + status.getLabel() + "的工单不可取消指派");
         }
 
         ProWorkOrder entity = new ProWorkOrder();
         entity.setWorkOrderId(workOrderId);
         entity.setAssigneeUserId(null);
+        entity.setVersion(existing.getVersion());
         proWorkOrderMapper.updateById(entity);
         log.info("取消指派成功：workOrderId={}, oldAssigneeUserId={}", workOrderId, existing.getAssigneeUserId());
 
@@ -264,6 +276,190 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
         return result;
     }
 
+    // ==================== 状态机操作 ====================
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public ProWorkOrderVO releaseWorkOrder(Long workOrderId) {
+        ProWorkOrder existing = getByIdOrThrow(workOrderId);
+        WorkOrderStatus currentStatus = WorkOrderStatus.fromCode(existing.getStatus());
+
+        requireWorkOrderTransition(currentStatus, WorkOrderStatus.RELEASED, workOrderId);
+
+        optimisticUpdateStatus(workOrderId, existing.getVersion(), WorkOrderStatus.RELEASED.getCode());
+
+        statusTransitionLogService.logTransition("WORK_ORDER", workOrderId,
+                currentStatus.getCode(), WorkOrderStatus.RELEASED.getCode(), "release", null);
+
+        log.info("下达工单成功：workOrderId={}", workOrderId);
+        return getByIdAsVO(workOrderId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public ProWorkOrderVO pauseWorkOrder(Long workOrderId) {
+        ProWorkOrder existing = getByIdOrThrow(workOrderId);
+        WorkOrderStatus currentStatus = WorkOrderStatus.fromCode(existing.getStatus());
+
+        requireWorkOrderTransition(currentStatus, WorkOrderStatus.PAUSED, workOrderId);
+
+        optimisticUpdateStatus(workOrderId, existing.getVersion(), WorkOrderStatus.PAUSED.getCode());
+
+        statusTransitionLogService.logTransition("WORK_ORDER", workOrderId,
+                currentStatus.getCode(), WorkOrderStatus.PAUSED.getCode(), "pause", null);
+
+        log.info("暂停工单成功：workOrderId={}", workOrderId);
+        return getByIdAsVO(workOrderId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public ProWorkOrderVO resumeWorkOrder(Long workOrderId) {
+        ProWorkOrder existing = getByIdOrThrow(workOrderId);
+        WorkOrderStatus currentStatus = WorkOrderStatus.fromCode(existing.getStatus());
+
+        requireWorkOrderTransition(currentStatus, WorkOrderStatus.IN_PROGRESS, workOrderId);
+
+        optimisticUpdateStatus(workOrderId, existing.getVersion(), WorkOrderStatus.IN_PROGRESS.getCode());
+
+        statusTransitionLogService.logTransition("WORK_ORDER", workOrderId,
+                currentStatus.getCode(), WorkOrderStatus.IN_PROGRESS.getCode(), "resume", null);
+
+        log.info("恢复工单成功：workOrderId={}", workOrderId);
+        return getByIdAsVO(workOrderId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public ProWorkOrderVO closeWorkOrder(Long workOrderId) {
+        ProWorkOrder existing = getByIdOrThrow(workOrderId);
+        WorkOrderStatus currentStatus = WorkOrderStatus.fromCode(existing.getStatus());
+
+        requireWorkOrderTransition(currentStatus, WorkOrderStatus.CLOSED, workOrderId);
+
+        optimisticUpdateStatus(workOrderId, existing.getVersion(), WorkOrderStatus.CLOSED.getCode());
+
+        statusTransitionLogService.logTransition("WORK_ORDER", workOrderId,
+                currentStatus.getCode(), WorkOrderStatus.CLOSED.getCode(), "close", null);
+
+        log.info("关闭工单成功：workOrderId={}", workOrderId);
+        return getByIdAsVO(workOrderId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public ProWorkOrderVO cancelWorkOrder(Long workOrderId, String remark) {
+        ProWorkOrder existing = getByIdOrThrow(workOrderId);
+        WorkOrderStatus currentStatus = WorkOrderStatus.fromCode(existing.getStatus());
+
+        // cancel 允许从 CREATED 或 RELEASED 取消
+        if (currentStatus != WorkOrderStatus.CREATED && currentStatus != WorkOrderStatus.RELEASED) {
+            throw new StateMachineException(
+                    String.format("工单[%d]当前状态为[%s]，只有已创建或已下达的工单可以取消",
+                            workOrderId, currentStatus.getLabel()));
+        }
+
+        optimisticUpdateStatus(workOrderId, existing.getVersion(), WorkOrderStatus.CANCELLED.getCode());
+
+        statusTransitionLogService.logTransition("WORK_ORDER", workOrderId,
+                currentStatus.getCode(), WorkOrderStatus.CANCELLED.getCode(), "cancel", remark);
+
+        log.info("取消工单成功：workOrderId={}, remark={}", workOrderId, remark);
+        return getByIdAsVO(workOrderId);
+    }
+
+    // ==================== 自动流转（由工序 Service 调用） ====================
+
+    /**
+     * 首道工序开工时，自动将工单状态从 RELEASED 转为 IN_PROGRESS。
+     * 此方法由 ProWorkProcessServiceImpl 在工序 start 成功后调用。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void onFirstProcessStarted(Long workOrderId) {
+        ProWorkOrder existing = proWorkOrderMapper.selectById(workOrderId);
+        if (existing == null) return;
+
+        WorkOrderStatus currentStatus = WorkOrderStatus.fromCode(existing.getStatus());
+        if (currentStatus == WorkOrderStatus.RELEASED) {
+            optimisticUpdateStatus(workOrderId, existing.getVersion(), WorkOrderStatus.IN_PROGRESS.getCode());
+            // 记录实际开工时间
+            LambdaUpdateWrapper<ProWorkOrder> wrapper = new LambdaUpdateWrapper<>();
+            wrapper.eq(ProWorkOrder::getWorkOrderId, workOrderId)
+                   .set(ProWorkOrder::getActualStartTime, LocalDateTime.now());
+            proWorkOrderMapper.update(null, wrapper);
+
+            statusTransitionLogService.logTransition("WORK_ORDER", workOrderId,
+                    WorkOrderStatus.RELEASED.getCode(), WorkOrderStatus.IN_PROGRESS.getCode(),
+                    "start_production", "首道工序开工自动触发");
+            log.info("首道工序开工，工单自动进入生产中：workOrderId={}", workOrderId);
+        }
+    }
+
+    /**
+     * 末道工序完成时，自动将工单状态从 IN_PROGRESS 转为 COMPLETED。
+     * 此方法由 ProWorkProcessServiceImpl 在最后一道工序完成后调用。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void onLastProcessCompleted(Long workOrderId) {
+        ProWorkOrder existing = proWorkOrderMapper.selectById(workOrderId);
+        if (existing == null) return;
+
+        WorkOrderStatus currentStatus = WorkOrderStatus.fromCode(existing.getStatus());
+        if (currentStatus == WorkOrderStatus.IN_PROGRESS) {
+            optimisticUpdateStatus(workOrderId, existing.getVersion(), WorkOrderStatus.COMPLETED.getCode());
+            // 记录实际完工时间
+            LambdaUpdateWrapper<ProWorkOrder> wrapper = new LambdaUpdateWrapper<>();
+            wrapper.eq(ProWorkOrder::getWorkOrderId, workOrderId)
+                   .set(ProWorkOrder::getActualEndTime, LocalDateTime.now());
+            proWorkOrderMapper.update(null, wrapper);
+
+            statusTransitionLogService.logTransition("WORK_ORDER", workOrderId,
+                    WorkOrderStatus.IN_PROGRESS.getCode(), WorkOrderStatus.COMPLETED.getCode(),
+                    "complete", "末道工序完成自动触发");
+            log.info("末道工序完成，工单自动完工：workOrderId={}", workOrderId);
+        }
+    }
+
+    // ==================== 私有辅助方法 ====================
+
+    private ProWorkOrder getByIdOrThrow(Long workOrderId) {
+        ProWorkOrder entity = proWorkOrderMapper.selectById(workOrderId);
+        if (entity == null) {
+            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+        return entity;
+    }
+
+    private ProWorkOrderVO getByIdAsVO(Long workOrderId) {
+        return toVO(proWorkOrderMapper.selectById(workOrderId));
+    }
+
+    /**
+     * 带乐观锁的状态更新。
+     * 使用 version 字段进行乐观锁控制，防止并发修改。
+     */
+    private void optimisticUpdateStatus(Long workOrderId, Integer expectedVersion, String newStatus) {
+        ProWorkOrder update = new ProWorkOrder();
+        update.setWorkOrderId(workOrderId);
+        update.setStatus(newStatus);
+        update.setVersion(expectedVersion);
+
+        int rows = proWorkOrderMapper.updateById(update);
+        if (rows == 0) {
+            throw new StateMachineException(MessageConstant.DATA_CONCURRENT_MODIFIED);
+        }
+    }
+
+    /**
+     * 封装状态转换校验，不合法时抛出 StateMachineException。
+     */
+    static void requireWorkOrderTransition(WorkOrderStatus from, WorkOrderStatus to, Long entityId) {
+        if (!StatusTransitionValidator.canTransition(from, to)) {
+            throw new StateMachineException(
+                    String.format("工单[%d]不允许从[%s]流转到[%s]", entityId, from.getLabel(), to.getLabel()));
+        }
+    }
+
     private void checkWorkOrderNoUnique(String workOrderNo, Long excludeId) {
         LambdaQueryWrapper<ProWorkOrder> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(ProWorkOrder::getWorkOrderNo, workOrderNo);
@@ -287,13 +483,6 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
         return vo;
     }
 
-    /**
-     * 安全发送工单创建消息。
-     * <p>
-     * 当 RabbitMQ 未启用（{@code app.rabbitmq.enabled=false}）时，
-     * {@code MessageProducerService} Bean 不存在，通过 {@code ObjectProvider} 优雅降级。
-     * 发送失败不影响主业务创建结果。
-     */
     private void sendWorkOrderMessageSafely(ProWorkOrder entity) {
         try {
             MessageProducerService producer = messageProducerProvider.getIfAvailable();

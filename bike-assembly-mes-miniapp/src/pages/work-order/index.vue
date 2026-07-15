@@ -2,14 +2,18 @@
   <view class="wo-page">
     <!-- 搜索栏 -->
     <view class="search-bar">
-      <input
-        class="search-input"
-        v-model="searchText"
-        placeholder="搜索工单编号或产品名称"
-        placeholder-style="color: #b0b8c1"
-        confirm-type="search"
-        @confirm="onSearch"
-      />
+      <view class="search-input-wrap">
+        <image class="search-icon" src="/static/icons/search.svg" mode="aspectFit" />
+        <input
+          class="search-input"
+          v-model="searchText"
+          placeholder="搜索工单编号或产品名称"
+          placeholder-style="color: #c9cdd4"
+          confirm-type="search"
+          @confirm="onSearch"
+        />
+        <text v-if="searchText" class="search-clear" @click="searchText = ''">✕</text>
+      </view>
     </view>
 
     <!-- 数据范围筛选（仅全部数据权限可见） -->
@@ -50,13 +54,16 @@
     <!-- 加载失败 -->
     <view v-else-if="loadError" class="state-box">
       <text class="state-text state-text--error">{{ loadError }}</text>
-      <button class="state-retry-btn" @click="fetchData">重新加载</button>
+      <view class="state-retry-btn" hover-class="state-retry-btn--hover" @click="fetchData">
+        <text class="retry-text">重新加载</text>
+      </view>
     </view>
 
     <!-- 空数据 -->
     <view v-else-if="filteredList.length === 0" class="state-box">
-      <text class="state-icon">📋</text>
-      <text class="state-text">暂无工单数据</text>
+      <image class="empty-img" src="/static/icons/empty-order.svg" mode="aspectFit" />
+      <text class="empty-title">暂无工单数据</text>
+      <text class="empty-desc">当前没有符合条件的工单</text>
     </view>
 
     <!-- 工单列表 -->
@@ -69,7 +76,7 @@
       >
         <view class="wo-card-header">
           <text class="wo-no">{{ order.workOrderNo }}</text>
-          <text class="wo-status" :class="'wo-status--' + getWorkOrderStatusClass(order.status)">
+          <text class="status-tag" :class="'status-tag--' + getWorkOrderStatusClass(order.status)">
             {{ getWorkOrderStatusLabel(order.status) }}
           </text>
         </view>
@@ -113,18 +120,14 @@ const searchText = ref('')
 const activeFilter = ref('')
 const activeScope = ref('mine')
 
-/** 数据范围筛选选项 */
 const scopeFilters = [
   { label: '我的工单', value: 'mine' },
   { label: '全部工单', value: 'all' },
 ]
 
-/** 全部工单数据 */
 const orderList = ref<WorkOrderVO[]>([])
-/** itemId → itemName 映射 */
 const itemMap = ref<Record<number, string>>({})
 
-/** 状态筛选选项 */
 const statusFilters = [
   { label: '全部', value: '' },
   { label: '待生产', value: '0' },
@@ -133,14 +136,11 @@ const statusFilters = [
   { label: '已关闭', value: '3' },
 ]
 
-/** 筛选 + 搜索后的列表 */
 const filteredList = computed(() => {
   let list = orderList.value
-  // 状态筛选
   if (activeFilter.value !== '') {
     list = list.filter((o) => o.status === activeFilter.value)
   }
-  // 搜索：工单编号或产品名称
   const keyword = searchText.value.trim().toLowerCase()
   if (keyword) {
     list = list.filter((o) => {
@@ -170,14 +170,11 @@ onPullDownRefresh(() => {
   })
 })
 
-/** 拉取工单列表和物料参考数据 */
 async function fetchData(): Promise<void> {
   loading.value = true
   loadError.value = ''
   try {
-    // 并行拉取工单和物料数据
     const [orders, items] = await Promise.all([getWorkOrderListApi(), getBaseItemListApi()])
-    // 按创建时间降序排列（最新在前）
     orders.sort((a, b) => {
       if (a.createTime && b.createTime) {
         return b.createTime.localeCompare(a.createTime)
@@ -185,7 +182,6 @@ async function fetchData(): Promise<void> {
       return 0
     })
     orderList.value = orders
-    // 构建 itemId → itemName 映射
     const map: Record<number, string> = {}
     items.forEach((item: BaseItemVO) => {
       map[item.itemId] = item.itemName
@@ -198,32 +194,26 @@ async function fetchData(): Promise<void> {
   }
 }
 
-/** 根据 itemId 获取物料名称 */
 function getItemName(itemId: number): string {
   return itemMap.value[itemId] || `物料#${itemId}`
 }
 
-/** 格式化计划时间范围 */
 function formatDateRange(start: string | null, end: string | null): string {
   const fmt = (s: string | null): string => {
     if (!s) return '—'
-    // 后端返回 ISO 格式，截取日期部分
     return s.substring(0, 10)
   }
   return `${fmt(start)} ~ ${fmt(end)}`
 }
 
-/** 切换筛选条件 */
 function onFilterChange(value: string): void {
   activeFilter.value = value
 }
 
-/** 搜索确认 */
 function onSearch(): void {
-  // 由 computed 自动响应 searchText 变化
+  // computed 自动响应
 }
 
-/** 跳转工单详情 */
 function goToDetail(workOrderId: number): void {
   uni.navigateTo({ url: `/pages/work-order/detail?id=${workOrderId}` })
 }
@@ -232,29 +222,52 @@ function goToDetail(workOrderId: number): void {
 <style scoped>
 .wo-page {
   min-height: 100vh;
-  background: #f0f2f5;
+  background: #f5f7fa;
   padding-bottom: env(safe-area-inset-bottom);
 }
 
-/* 搜索栏 */
+/* ========== 搜索栏 ========== */
 .search-bar {
-  padding: 20rpx 24rpx;
+  padding: 20rpx 28rpx;
   background: #ffffff;
+}
+
+.search-input-wrap {
+  display: flex;
+  align-items: center;
+  background: #f7f8fa;
+  border-radius: 16rpx;
+  padding: 0 24rpx;
+  height: 72rpx;
+}
+
+.search-icon {
+  width: 32rpx;
+  height: 32rpx;
+  margin-right: 12rpx;
+  opacity: 0.4;
 }
 
 .search-input {
-  height: 72rpx;
-  background: #f7f8fa;
-  border-radius: 36rpx;
-  padding: 0 32rpx;
+  flex: 1;
   font-size: 28rpx;
-  color: #1a2332;
+  color: #1d2129;
 }
 
-/* 筛选栏 */
+.search-clear {
+  font-size: 28rpx;
+  color: #c9cdd4;
+  padding: 8rpx;
+}
+
+/* ========== 筛选栏 ========== */
 .filter-bar {
   background: #ffffff;
-  padding: 0 24rpx 20rpx;
+  padding: 0 28rpx 20rpx;
+}
+
+.scope-bar {
+  padding-top: 4rpx;
 }
 
 .filter-scroll {
@@ -266,13 +279,14 @@ function goToDetail(workOrderId: number): void {
   display: inline-flex;
   align-items: center;
   height: 56rpx;
-  padding: 0 28rpx;
+  padding: 0 24rpx;
   font-size: 26rpx;
-  color: #3c4a5c;
-  background: #f0f2f5;
+  color: #4e5969;
+  background: #f2f3f5;
   border-radius: 28rpx;
-  margin-right: 16rpx;
+  margin-right: 12rpx;
   flex-shrink: 0;
+  transition: all 0.2s ease;
 }
 
 .filter-tag--active {
@@ -280,56 +294,81 @@ function goToDetail(workOrderId: number): void {
   background: #2d63ff;
 }
 
-/* 通用状态 */
+/* ========== 状态区域 ========== */
 .state-box {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 120rpx 40rpx;
+  padding: 140rpx 40rpx;
 }
 
-.state-icon {
-  font-size: 80rpx;
+.empty-img {
+  width: 120rpx;
+  height: 120rpx;
+  opacity: 0.25;
   margin-bottom: 24rpx;
+}
+
+.empty-title {
+  font-size: 28rpx;
+  font-weight: 500;
+  color: #4e5969;
+  margin-bottom: 10rpx;
+}
+
+.empty-desc {
+  font-size: 24rpx;
+  color: #86909c;
 }
 
 .state-text {
   font-size: 28rpx;
-  color: #8492a6;
+  color: #86909c;
 }
 
 .state-text--error {
-  color: #e74c3c;
+  color: #f53f3f;
   margin-bottom: 24rpx;
 }
 
 .state-retry-btn {
-  width: 200rpx;
-  height: 64rpx;
-  line-height: 64rpx;
-  font-size: 26rpx;
-  color: #2d63ff;
+  width: 220rpx;
+  height: 72rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   background: #ffffff;
-  border: 2rpx solid #2d63ff;
-  border-radius: 32rpx;
+  border: 1rpx solid #2d63ff;
+  border-radius: 16rpx;
+  transition: background 0.15s ease;
 }
 
-/* 工单列表 */
+.state-retry-btn--hover {
+  background: #e8f3ff;
+}
+
+.retry-text {
+  font-size: 26rpx;
+  color: #2d63ff;
+  font-weight: 500;
+}
+
+/* ========== 工单列表 ========== */
 .wo-list {
-  padding: 20rpx 24rpx;
+  padding: 16rpx 28rpx;
 }
 
 .wo-card {
   background: #ffffff;
-  border-radius: 12rpx;
+  border-radius: 20rpx;
   padding: 28rpx;
-  margin-bottom: 20rpx;
-  box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.04);
+  margin-bottom: 16rpx;
+  border: 1rpx solid #eef0f5;
 }
 
 .wo-card:active {
-  background: #f7f8fa;
+  background: #f5f6f8;
 }
 
 .wo-card-header {
@@ -342,39 +381,40 @@ function goToDetail(workOrderId: number): void {
 .wo-no {
   font-size: 30rpx;
   font-weight: 600;
-  color: #1a2332;
+  color: #1d2129;
 }
 
-.wo-status {
-  font-size: 24rpx;
-  padding: 6rpx 16rpx;
+/* 状态标签 */
+.status-tag {
+  font-size: 22rpx;
+  padding: 6rpx 14rpx;
   border-radius: 8rpx;
   font-weight: 500;
 }
 
-.wo-status--pending {
-  color: #f39c12;
-  background: #fef9e7;
+.status-tag--pending {
+  color: #ff7d00;
+  background: #fff7ed;
 }
 
-.wo-status--in-progress {
+.status-tag--in-progress {
   color: #2d63ff;
-  background: #eaf0ff;
+  background: #e8f3ff;
 }
 
-.wo-status--completed {
-  color: #27ae60;
-  background: #eafaf1;
+.status-tag--completed {
+  color: #00b42a;
+  background: #e8f8ec;
 }
 
-.wo-status--closed {
-  color: #8492a6;
-  background: #f0f2f5;
+.status-tag--closed {
+  color: #86909c;
+  background: #f2f3f5;
 }
 
-.wo-status--default {
-  color: #3c4a5c;
-  background: #f0f2f5;
+.status-tag--default {
+  color: #4e5969;
+  background: #f2f3f5;
 }
 
 .wo-card-body {
@@ -391,13 +431,13 @@ function goToDetail(workOrderId: number): void {
 
 .wo-info-label {
   font-size: 26rpx;
-  color: #8492a6;
+  color: #86909c;
   flex-shrink: 0;
 }
 
 .wo-info-value {
   font-size: 26rpx;
-  color: #3c4a5c;
+  color: #4e5969;
   text-align: right;
   max-width: 400rpx;
 }

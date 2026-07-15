@@ -67,14 +67,16 @@
     <!-- 加载失败 -->
     <view v-else-if="loadError" class="state-box">
       <text class="state-text state-text--error">{{ loadError }}</text>
-      <button class="state-retry-btn" @click="fetchData">重新加载</button>
+      <view class="state-retry-btn" hover-class="state-retry-btn--hover" @click="fetchData">
+        <text class="retry-text">重新加载</text>
+      </view>
     </view>
 
     <!-- 空数据 -->
     <view v-else-if="filteredList.length === 0" class="state-box">
-      <text class="state-icon">🚨</text>
-      <text class="state-text">暂无告警记录</text>
-      <text class="state-sub">点击下方按钮上报异常</text>
+      <image class="empty-img" src="/static/icons/empty-box.svg" mode="aspectFit" />
+      <text class="empty-title">暂无告警记录</text>
+      <text class="empty-desc">点击下方按钮上报异常</text>
     </view>
 
     <!-- 告警列表 -->
@@ -85,7 +87,6 @@
         class="alert-card"
         :class="'card--' + alert.alertLevel"
       >
-        <!-- 头部 -->
         <view class="card-header">
           <view class="header-left">
             <text class="alert-no">{{ alert.alertNo }}</text>
@@ -101,7 +102,6 @@
           </view>
         </view>
 
-        <!-- 信息 -->
         <view class="card-body">
           <view class="info-row">
             <text class="info-label">告警类型</text>
@@ -125,7 +125,6 @@
           </view>
         </view>
 
-        <!-- 操作按钮（非已处理状态） -->
         <view class="card-actions" v-if="alert.status !== '2' && hasPermission('app:andon:handle')">
           <button
             v-if="alert.status === '0'"
@@ -146,8 +145,8 @@
     </view>
 
     <!-- 底部上报按钮 -->
-    <view v-if="hasPermission('app:andon:create')" class="bottom-bar">
-      <button class="create-btn" @click="openCreateForm">+ 上报异常</button>
+    <view v-if="hasPermission('app:andon:create')" class="bottom-fixed-bar">
+      <button class="create-btn create-btn--danger" @click="openCreateForm">+ 上报异常</button>
     </view>
 
     <!-- ========== 新建告警弹窗 ========== -->
@@ -158,7 +157,6 @@
           <text class="modal-close" @click="showCreateForm = false">✕</text>
         </view>
         <scroll-view scroll-y class="modal-body">
-          <!-- 告警类型 -->
           <view class="form-item">
             <text class="form-label">告警类型 <text class="form-required">*</text></text>
             <picker
@@ -172,7 +170,6 @@
             </picker>
           </view>
 
-          <!-- 告警等级 -->
           <view class="form-item">
             <text class="form-label">告警等级 <text class="form-required">*</text></text>
             <view class="level-options">
@@ -188,7 +185,6 @@
             </view>
           </view>
 
-          <!-- 工单（选填） -->
           <view class="form-item">
             <text class="form-label">关联工单（选填）</text>
             <picker
@@ -203,7 +199,6 @@
             </picker>
           </view>
 
-          <!-- 生产单元（选填） -->
           <view class="form-item">
             <text class="form-label">生产单元（选填）</text>
             <picker
@@ -218,7 +213,6 @@
             </picker>
           </view>
 
-          <!-- 设备（选填） -->
           <view class="form-item">
             <text class="form-label">设备（选填）</text>
             <picker
@@ -235,7 +229,7 @@
         </scroll-view>
         <view class="modal-footer">
           <button class="modal-btn modal-btn--cancel" @click="showCreateForm = false">取消</button>
-          <button class="modal-btn modal-btn--confirm" :disabled="submitting || !canSubmit" @click="submitCreate">
+          <button class="modal-btn modal-btn--danger" :disabled="submitting || !canSubmit" @click="submitCreate">
             {{ submitting ? '上报中...' : '确认上报' }}
           </button>
         </view>
@@ -265,8 +259,6 @@ import type { BaseEquipmentVO } from '@/types/reference'
 
 const userStore = useUserStore()
 
-// ==================== 数据状态 ====================
-
 const loading = ref(false)
 const loadError = ref('')
 const submitting = ref(false)
@@ -274,8 +266,6 @@ const submitting = ref(false)
 const alertList = ref<AndonAlertVO[]>([])
 const workOrderList = ref<WorkOrderVO[]>([])
 const equipmentRefs = ref<BaseEquipmentVO[]>([])
-
-// 生产单元模拟数据（base_work_unit 表暂未在小程序端提供 API）
 const unitRefs = ref<{ unitId: number; unitName: string }[]>([])
 
 const filterWorkOrderId = ref<number>(0)
@@ -306,8 +296,6 @@ const alertLevelOptions = [
   { label: '严重', value: '3' },
 ]
 
-// ==================== 弹窗状态 ====================
-
 const showCreateForm = ref(false)
 
 const createForm = reactive({
@@ -317,8 +305,6 @@ const createForm = reactive({
   unitId: null as number | null,
   equipmentId: null as number | null,
 })
-
-// ==================== 计算属性 ====================
 
 const summary = computed(() => {
   const total = alertList.value.length
@@ -363,8 +349,6 @@ const canSubmit = computed(() => {
   return !!createForm.alertType && !!createForm.alertLevel
 })
 
-// ==================== 生命周期 ====================
-
 onShow(() => {
   if (!userStore.isLoggedIn) {
     uni.reLaunch({ url: '/pages/login/index' })
@@ -382,8 +366,6 @@ onPullDownRefresh(() => {
   fetchData().finally(() => uni.stopPullDownRefresh())
 })
 
-// ==================== 数据加载 ====================
-
 async function fetchData(): Promise<void> {
   loading.value = true
   loadError.value = ''
@@ -397,7 +379,6 @@ async function fetchData(): Promise<void> {
     workOrderList.value = orders
     equipmentRefs.value = equipment
 
-    // 从告警数据中提取生产单元信息构建本地映射
     const unitMap = new Map<number, string>()
     for (const a of alerts) {
       if (a.unitId != null && !unitMap.has(a.unitId)) {
@@ -414,8 +395,6 @@ async function fetchData(): Promise<void> {
     loading.value = false
   }
 }
-
-// ==================== 名称解析 ====================
 
 function getWorkOrderNo(workOrderId: number): string {
   const wo = workOrderList.value.find((w) => w.workOrderId === workOrderId)
@@ -439,14 +418,10 @@ function formatTime(s: string | null): string {
   return s.substring(0, 16).replace('T', ' ')
 }
 
-// ==================== 筛选 ====================
-
 function onWorkOrderFilter(e: { detail: { value: number } }): void {
   const idx = e.detail.value
   filterWorkOrderId.value = idx >= 0 ? workOrderOptions.value[idx]?.value ?? 0 : 0
 }
-
-// ==================== 操作：处理告警 ====================
 
 async function handleStart(alert: AndonAlertVO): Promise<void> {
   uni.showModal({
@@ -460,7 +435,7 @@ async function handleStart(alert: AndonAlertVO): Promise<void> {
         uni.showToast({ title: '已开始处理', icon: 'success' })
         await fetchData()
       } catch {
-        // 错误已由 request 层展示
+        // error handled by request layer
       } finally {
         submitting.value = false
       }
@@ -483,15 +458,13 @@ async function handleFinish(alert: AndonAlertVO): Promise<void> {
         uni.showToast({ title: '已处理完成', icon: 'success' })
         await fetchData()
       } catch {
-        // 错误已由 request 层展示
+        // error handled by request layer
       } finally {
         submitting.value = false
       }
     },
   })
 }
-
-// ==================== 弹窗：上报告警 ====================
 
 function openCreateForm(): void {
   createForm.alertType = ''
@@ -518,7 +491,7 @@ async function submitCreate(): Promise<void> {
     showCreateForm.value = false
     await fetchData()
   } catch {
-    // 错误已由 request 层展示
+    // error handled by request layer
   } finally {
     submitting.value = false
   }
@@ -528,17 +501,17 @@ async function submitCreate(): Promise<void> {
 <style scoped>
 .andon-page {
   min-height: 100vh;
-  background: #f0f2f5;
+  background: #f5f7fa;
   padding-bottom: 120rpx;
 }
 
-/* ===== 摘要栏 ===== */
+/* ========== 摘要栏 ========== */
 .summary-bar {
   display: flex;
   background: #ffffff;
   padding: 24rpx 20rpx;
   justify-content: space-around;
-  margin-bottom: 4rpx;
+  margin-bottom: 0;
 }
 
 .summary-item {
@@ -550,31 +523,31 @@ async function submitCreate(): Promise<void> {
 .summary-num {
   font-size: 40rpx;
   font-weight: 700;
-  color: #1a2332;
+  color: #1d2129;
 }
 
-.summary-num--pending { color: #e74c3c; }
-.summary-num--processing { color: #f39c12; }
-.summary-num--done { color: #27ae60; }
+.summary-num--pending { color: #f53f3f; }
+.summary-num--processing { color: #ff7d00; }
+.summary-num--done { color: #00b42a; }
 
 .summary-label {
-  font-size: 22rpx;
-  color: #8492a6;
-  margin-top: 2rpx;
+  font-size: 24rpx;
+  color: #86909c;
+  margin-top: 4rpx;
 }
 
-/* ===== 筛选栏 ===== */
+/* ========== 筛选栏 ========== */
 .filter-bar {
   background: #ffffff;
-  padding: 16rpx 24rpx 20rpx;
+  padding: 12rpx 28rpx 20rpx;
   display: flex;
   align-items: center;
   gap: 12rpx;
-  margin-bottom: 4rpx;
 }
 
 .filter-picker { flex-shrink: 0; }
 
+.filter-scroll,
 .status-scroll {
   display: flex;
   white-space: nowrap;
@@ -586,11 +559,12 @@ async function submitCreate(): Promise<void> {
   height: 56rpx;
   padding: 0 24rpx;
   font-size: 26rpx;
-  color: #3c4a5c;
-  background: #f0f2f5;
+  color: #4e5969;
+  background: #f2f3f5;
   border-radius: 28rpx;
   margin-right: 12rpx;
   flex-shrink: 0;
+  transition: all 0.2s ease;
 }
 
 .filter-tag--active {
@@ -598,49 +572,72 @@ async function submitCreate(): Promise<void> {
   background: #2d63ff;
 }
 
-/* ===== 通用状态 ===== */
+/* ========== 通用状态 ========== */
 .state-box {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 120rpx 40rpx;
+  padding: 140rpx 40rpx;
 }
 
-.state-icon { font-size: 80rpx; margin-bottom: 24rpx; }
+.empty-img {
+  width: 120rpx;
+  height: 120rpx;
+  opacity: 0.25;
+  margin-bottom: 24rpx;
+}
 
-.state-text { font-size: 28rpx; color: #8492a6; }
+.empty-title {
+  font-size: 28rpx;
+  font-weight: 500;
+  color: #4e5969;
+  margin-bottom: 10rpx;
+}
 
-.state-text--error { color: #e74c3c; margin-bottom: 24rpx; }
+.empty-desc {
+  font-size: 24rpx;
+  color: #86909c;
+}
 
-.state-sub { font-size: 24rpx; color: #b0b8c1; margin-top: 12rpx; }
+.state-text { font-size: 28rpx; color: #86909c; }
+
+.state-text--error { color: #f53f3f; margin-bottom: 24rpx; }
 
 .state-retry-btn {
-  width: 200rpx;
-  height: 64rpx;
-  line-height: 64rpx;
-  font-size: 26rpx;
-  color: #2d63ff;
+  width: 220rpx;
+  height: 72rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   background: #ffffff;
-  border: 2rpx solid #2d63ff;
-  border-radius: 32rpx;
+  border: 1rpx solid #2d63ff;
+  border-radius: 16rpx;
 }
 
-/* ===== 告警列表 ===== */
-.alert-list { padding: 20rpx 24rpx; }
+.state-retry-btn--hover { background: #e8f3ff; }
+
+.retry-text {
+  font-size: 26rpx;
+  color: #2d63ff;
+  font-weight: 500;
+}
+
+/* ========== 告警列表 ========== */
+.alert-list { padding: 16rpx 28rpx; }
 
 .alert-card {
   background: #ffffff;
-  border-radius: 12rpx;
+  border-radius: 20rpx;
   padding: 28rpx;
-  margin-bottom: 20rpx;
-  box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.04);
-  border-left: 6rpx solid #8492a6;
+  margin-bottom: 16rpx;
+  border: 1rpx solid #eef0f5;
+  border-left: 4rpx solid #86909c;
 }
 
-.card--1 { border-left-color: #3498db; }
-.card--2 { border-left-color: #f39c12; }
-.card--3 { border-left-color: #e74c3c; }
+.card--1 { border-left-color: #2d63ff; }
+.card--2 { border-left-color: #ff7d00; }
+.card--3 { border-left-color: #f53f3f; }
 
 .card-header {
   display: flex;
@@ -658,12 +655,12 @@ async function submitCreate(): Promise<void> {
 .alert-no {
   font-size: 28rpx;
   font-weight: 600;
-  color: #1a2332;
+  color: #1d2129;
 }
 
 .wo-no {
   font-size: 24rpx;
-  color: #8492a6;
+  color: #86909c;
   margin-top: 6rpx;
 }
 
@@ -677,19 +674,17 @@ async function submitCreate(): Promise<void> {
 .level-tag, .status-tag {
   font-size: 22rpx;
   padding: 4rpx 14rpx;
-  border-radius: 6rpx;
+  border-radius: 8rpx;
   font-weight: 500;
 }
 
-/* 等级颜色 */
-.level--info { color: #3498db; background: #eaf4fe; }
-.level--warn { color: #f39c12; background: #fef9e7; }
-.level--critical { color: #e74c3c; background: #fdedec; }
+.level--info { color: #2d63ff; background: #e8f3ff; }
+.level--warn { color: #ff7d00; background: #fff7ed; }
+.level--critical { color: #f53f3f; background: #fef0f0; }
 
-/* 状态颜色 */
-.andon--pending { color: #e74c3c; background: #fdedec; }
-.andon--processing { color: #f39c12; background: #fef9e7; }
-.andon--done { color: #27ae60; background: #eafaf1; }
+.andon--pending { color: #f53f3f; background: #fef0f0; }
+.andon--processing { color: #ff7d00; background: #fff7ed; }
+.andon--done { color: #00b42a; background: #e8f8ec; }
 
 .card-body {
   display: flex;
@@ -705,17 +700,17 @@ async function submitCreate(): Promise<void> {
 
 .info-label {
   font-size: 24rpx;
-  color: #8492a6;
+  color: #86909c;
 }
 
 .info-value {
   font-size: 24rpx;
-  color: #3c4a5c;
+  color: #4e5969;
 }
 
 .info-value--strong {
   font-weight: 600;
-  color: #1a2332;
+  color: #1d2129;
 }
 
 /* 操作按钮 */
@@ -725,7 +720,7 @@ async function submitCreate(): Promise<void> {
   gap: 16rpx;
   margin-top: 20rpx;
   padding-top: 20rpx;
-  border-top: 1rpx solid #f0f2f5;
+  border-top: 1rpx solid #f2f3f5;
 }
 
 .action-btn {
@@ -733,50 +728,53 @@ async function submitCreate(): Promise<void> {
   line-height: 60rpx;
   padding: 0 28rpx;
   font-size: 26rpx;
-  border-radius: 30rpx;
+  border-radius: 16rpx;
   border: none;
+  font-weight: 500;
 }
-
-.action-btn::after { border: none; }
 
 .action-btn--start {
   color: #ffffff;
-  background: #f39c12;
+  background: #ff7d00;
 }
 
 .action-btn--done {
   color: #ffffff;
-  background: #27ae60;
+  background: #00b42a;
 }
 
-/* ===== 底部上报按钮 ===== */
-.bottom-bar {
+.action-btn:active { opacity: 0.85; }
+
+/* ========== 底部上报按钮 ========== */
+.bottom-fixed-bar {
   position: fixed;
   bottom: 0;
   left: 0;
   right: 0;
-  padding: 20rpx 32rpx;
+  padding: 20rpx 28rpx;
   padding-bottom: calc(20rpx + env(safe-area-inset-bottom));
   background: #ffffff;
-  box-shadow: 0 -2rpx 16rpx rgba(0, 0, 0, 0.04);
+  box-shadow: 0 -2rpx 12rpx rgba(0, 0, 0, 0.04);
 }
 
 .create-btn {
   width: 100%;
   height: 88rpx;
   line-height: 88rpx;
-  background: #e74c3c;
   color: #ffffff;
   font-size: 30rpx;
   font-weight: 600;
-  border-radius: 12rpx;
+  border-radius: 16rpx;
   border: none;
 }
 
-.create-btn::after { border: none; }
+.create-btn--danger {
+  background: #f53f3f;
+}
+
 .create-btn:active { opacity: 0.85; }
 
-/* ===== 弹窗 ===== */
+/* ========== 弹窗 ========== */
 .modal-mask {
   position: fixed;
   top: 0; left: 0; right: 0; bottom: 0;
@@ -789,7 +787,7 @@ async function submitCreate(): Promise<void> {
 .modal-panel {
   width: 100%;
   background: #ffffff;
-  border-radius: 24rpx 24rpx 0 0;
+  border-radius: 28rpx 28rpx 0 0;
   max-height: 85vh;
   display: flex;
   flex-direction: column;
@@ -801,12 +799,21 @@ async function submitCreate(): Promise<void> {
   justify-content: space-between;
   align-items: center;
   padding: 32rpx;
-  border-bottom: 1rpx solid #f0f2f5;
+  border-bottom: 1rpx solid #f2f3f5;
   flex-shrink: 0;
 }
 
-.modal-title { font-size: 32rpx; font-weight: 600; color: #1a2332; }
-.modal-close { font-size: 40rpx; color: #b0b8c1; padding: 8rpx; }
+.modal-title { font-size: 32rpx; font-weight: 600; color: #1d2129; }
+.modal-close {
+  font-size: 32rpx;
+  color: #c9cdd4;
+  padding: 8rpx;
+  width: 48rpx;
+  height: 48rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 
 .modal-body {
   padding: 28rpx 32rpx;
@@ -817,53 +824,53 @@ async function submitCreate(): Promise<void> {
 
 .modal-footer {
   display: flex;
-  gap: 20rpx;
+  gap: 16rpx;
   padding: 24rpx 32rpx;
-  border-top: 1rpx solid #f0f2f5;
+  border-top: 1rpx solid #f2f3f5;
   flex-shrink: 0;
 }
 
 .modal-btn {
   flex: 1;
-  height: 80rpx;
-  line-height: 80rpx;
+  height: 88rpx;
+  line-height: 88rpx;
   font-size: 28rpx;
-  border-radius: 12rpx;
+  font-weight: 500;
+  border-radius: 16rpx;
   border: none;
+  text-align: center;
 }
 
-.modal-btn::after { border: none; }
+.modal-btn--cancel { background: #f2f3f5; color: #4e5969; }
+.modal-btn--danger { background: #f53f3f; color: #ffffff; }
+.modal-btn--danger[disabled] { opacity: 0.5; }
 
-.modal-btn--cancel { background: #f0f2f5; color: #3c4a5c; }
-.modal-btn--confirm { background: #e74c3c; color: #ffffff; }
-.modal-btn--confirm[disabled] { opacity: 0.5; }
-
-/* ===== 表单 ===== */
+/* ========== 表单 ========== */
 .form-item { margin-bottom: 24rpx; }
 
 .form-label {
   display: block;
   font-size: 28rpx;
   font-weight: 600;
-  color: #3c4a5c;
-  margin-bottom: 16rpx;
+  color: #1d2129;
+  margin-bottom: 14rpx;
 }
 
-.form-required { color: #e74c3c; }
+.form-required { color: #f53f3f; }
 
 .form-picker {
   width: 100%;
-  height: 80rpx;
-  line-height: 80rpx;
+  height: 88rpx;
+  line-height: 88rpx;
   background: #f7f8fa;
-  border-radius: 10rpx;
+  border-radius: 16rpx;
   padding: 0 24rpx;
   font-size: 28rpx;
-  color: #1a2332;
+  color: #1d2129;
   box-sizing: border-box;
 }
 
-/* ===== 等级选择 ===== */
+/* ========== 等级选择 ========== */
 .level-options {
   display: flex;
   gap: 16rpx;
@@ -871,14 +878,15 @@ async function submitCreate(): Promise<void> {
 
 .level-option {
   flex: 1;
-  height: 72rpx;
-  line-height: 72rpx;
+  height: 64rpx;
+  line-height: 64rpx;
   text-align: center;
   font-size: 26rpx;
-  color: #3c4a5c;
-  background: #f0f2f5;
-  border-radius: 10rpx;
+  color: #4e5969;
+  background: #f2f3f5;
+  border-radius: 16rpx;
   border: 2rpx solid transparent;
+  transition: all 0.2s ease;
 }
 
 .level-option--active {
@@ -887,19 +895,19 @@ async function submitCreate(): Promise<void> {
 
 .level-option--1.level-option--active {
   color: #ffffff;
-  background: #3498db;
-  border-color: #3498db;
+  background: #2d63ff;
+  border-color: #2d63ff;
 }
 
 .level-option--2.level-option--active {
   color: #ffffff;
-  background: #f39c12;
-  border-color: #f39c12;
+  background: #ff7d00;
+  border-color: #ff7d00;
 }
 
 .level-option--3.level-option--active {
   color: #ffffff;
-  background: #e74c3c;
-  border-color: #e74c3c;
+  background: #f53f3f;
+  border-color: #f53f3f;
 }
 </style>

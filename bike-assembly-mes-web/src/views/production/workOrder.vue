@@ -89,10 +89,13 @@
         </el-form-item>
         <el-form-item label="状态" prop="status">
           <el-select v-model="form.status" placeholder="请选择状态" style="width: 100%">
-            <el-option label="待生产" value="0" />
+            <el-option label="已创建" value="0" />
+            <el-option label="已下达" value="4" />
             <el-option label="生产中" value="1" />
-            <el-option label="已完成" value="2" />
+            <el-option label="已暂停" value="5" />
+            <el-option label="已完工" value="2" />
             <el-option label="已关闭" value="3" />
+            <el-option label="已取消" value="6" />
           </el-select>
         </el-form-item>
         <el-form-item label="计划开始" prop="planStartTime">
@@ -171,20 +174,21 @@ const rules: FormRules = {
 
 function statusTagType(status: string): 'info' | 'warning' | 'success' | 'danger' | '' {
   const map: Record<string, 'info' | 'warning' | 'success' | 'danger' | ''> = {
-    '0': 'info',
-    '1': 'warning',
-    '2': 'success',
-    '3': 'danger'
+    '0': 'info',     // 已创建
+    '1': '',         // 生产中
+    '2': 'success',  // 已完工
+    '3': '',         // 已关闭
+    '4': 'warning',  // 已下达
+    '5': 'warning',  // 已暂停
+    '6': 'danger'    // 已取消
   }
   return map[status] || 'info'
 }
 
 function statusLabel(status: string): string {
   const map: Record<string, string> = {
-    '0': '待生产',
-    '1': '生产中',
-    '2': '已完成',
-    '3': '已关闭'
+    '0': '已创建', '1': '生产中', '2': '已完工',
+    '3': '已关闭', '4': '已下达', '5': '已暂停', '6': '已取消'
   }
   return map[status] || '未知'
 }

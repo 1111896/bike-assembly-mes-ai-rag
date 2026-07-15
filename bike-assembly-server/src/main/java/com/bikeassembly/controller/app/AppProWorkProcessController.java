@@ -26,12 +26,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 /**
- * 小程序端工序流转接口 — 查询 + 报工，支持 scope=mine|all。
- *
- * 状态机：0=待开始 → 1=进行中 → 2=已完成
+ * 小程序端工序流转接口 — 查询 + 报工 + 返工。
  */
 @RestController
 @RequestMapping("/app/pro-work-process")
@@ -47,7 +46,6 @@ public class AppProWorkProcessController {
 
     /**
      * GET /app/pro-work-process/list
-     * 获取工序流转记录列表。
      */
     @GetMapping("/list")
     @RequirePermission(PermissionConstant.APP_WORK_PROCESS_VIEW)
@@ -64,7 +62,6 @@ public class AppProWorkProcessController {
 
     /**
      * GET /app/pro-work-process/{id}
-     * 获取单条工序流转记录详情。
      */
     @GetMapping("/{id}")
     @RequirePermission(PermissionConstant.APP_WORK_PROCESS_VIEW)
@@ -75,14 +72,12 @@ public class AppProWorkProcessController {
 
     /**
      * POST /app/pro-work-process
-     * 新建工序报工记录。操作人由后端根据当前登录用户自动填充。
+     * 新建工序报工记录。
      */
     @PostMapping
     @RequirePermission(PermissionConstant.APP_WORK_PROCESS_CREATE)
     public Result<ProWorkProcessVO> create(@Validated({Default.class, OnCreate.class}) @RequestBody ProWorkProcessDTO dto) {
-        // 禁止前端传入 user_id 字段
         dto.setOperatorUserId(null);
-
         String operatorName = userContextHelper.getCurrentUserDisplayName();
         dto.setOperator(operatorName);
         dto.setOperatorUserId(userContextHelper.getCurrentUserId());
@@ -94,7 +89,7 @@ public class AppProWorkProcessController {
 
     /**
      * PUT /app/pro-work-process/{id}/start
-     * 开始工序：将待开始状态变为进行中。
+     * 开始工序：READY → IN_PROGRESS。
      */
     @PutMapping("/{id}/start")
     @RequirePermission(PermissionConstant.APP_WORK_PROCESS_START)
@@ -106,13 +101,69 @@ public class AppProWorkProcessController {
 
     /**
      * PUT /app/pro-work-process/{id}/complete
-     * 完成工序：将进行中状态变为已完成。
+     * 完成工序（旧接口兼容）：进行中 → 已完成。
+     * @deprecated 请使用 /report 或 /report-complete
      */
     @PutMapping("/{id}/complete")
     @RequirePermission(PermissionConstant.APP_WORK_PROCESS_COMPLETE)
     public Result<ProWorkProcessVO> complete(@PathVariable Long id) {
         log.info("小程序完成工序：processRecordId={}, userId={}", id, BaseContext.getCurrentId());
         ProWorkProcessVO vo = proWorkProcessService.completeProWorkProcess(id);
+        return Result.success(vo);
+    }
+
+    // ==================== 状态机新端点 ====================
+
+    /**
+     * PUT /app/pro-work-process/{id}/report
+     * 报工并送检：IN_PROGRESS → WAIT_INSPECTION。
+     * 请求参数：reportQty（必填），qcResultNote（选填）
+     */
+    @PutMapping("/{id}/report")
+    @RequirePermission(PermissionConstant.APP_WORK_PROCESS_REPORT)
+    public Result<ProWorkProcessVO> report(@PathVariable Long id,
+                                            @RequestParam BigDecimal reportQty,
+                                            @RequestParam(required = false) String qcResultNote) {
+        log.info("小程序报工送检：processRecordId={}, reportQty={}", id, reportQty);
+        ProWorkProcessVO vo = proWorkProcessService.reportWithInspection(id, reportQty, qcResultNote);
+        return Result.success(vo);
+    }
+
+    /**
+     * PUT /app/pro-work-process/{id}/report-complete
+     * 报工完成（无需质检）：IN_PROGRESS → COMPLETED。
+     */
+    @PutMapping("/{id}/report-complete")
+    @RequirePermission(PermissionConstant.APP_WORK_PROCESS_REPORT)
+    public Result<ProWorkProcessVO> reportComplete(@PathVariable Long id,
+                                                    @RequestParam BigDecimal reportQty) {
+        log.info("小程序报工完成：processRecordId={}, reportQty={}", id, reportQty);
+        ProWorkProcessVO vo = proWorkProcessService.reportComplete(id, reportQty);
+        return Result.success(vo);
+    }
+
+    /**
+     * PUT /app/pro-work-process/{id}/rework-start
+     * 发起返工：REJECTED → REWORK。
+     */
+    @PutMapping("/{id}/rework-start")
+    @RequirePermission(PermissionConstant.APP_WORK_PROCESS_REWORK_START)
+    public Result<ProWorkProcessVO> reworkStart(@PathVariable Long id) {
+        log.info("小程序发起返工：processRecordId={}", id);
+        ProWorkProcessVO vo = proWorkProcessService.reworkStart(id);
+        return Result.success(vo);
+    }
+
+    /**
+     * PUT /app/pro-work-process/{id}/rework-complete
+     * 返工完成：REWORK → WAIT_INSPECTION（必须复检）。
+     */
+    @PutMapping("/{id}/rework-complete")
+    @RequirePermission(PermissionConstant.APP_WORK_PROCESS_REWORK_COMPLETE)
+    public Result<ProWorkProcessVO> reworkComplete(@PathVariable Long id,
+                                                    @RequestParam BigDecimal reportQty) {
+        log.info("小程序返工完成：processRecordId={}, reportQty={}", id, reportQty);
+        ProWorkProcessVO vo = proWorkProcessService.reworkComplete(id, reportQty);
         return Result.success(vo);
     }
 }

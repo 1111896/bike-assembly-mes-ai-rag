@@ -170,7 +170,7 @@ async function fetchList() {
     // V2.3: 后端返回 PageResult，request 拦截器已解包 data
     const allData: QmsInspectionItem[] = Array.isArray(res?.records) ? res.records : []
     total.value = res?.total ?? 0
-    // 前端本地筛选（仅作用于当前页；服务端筛选后续 V2.4 再做）
+    // 前端本地筛选（仅作用于当前页；服务端筛选后续版本再做）
     const name = searchForm.itemName.trim().toLowerCase()
     const method = searchForm.checkMethod.trim().toLowerCase()
     tableData.value = allData.filter(item => {

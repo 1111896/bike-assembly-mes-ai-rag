@@ -206,7 +206,7 @@ async function fetchList() {
     const res = await getEqmMaintenanceList({ page: query.page, size: query.size })
     const allData: EqmMaintenance[] = Array.isArray(res?.records) ? res.records : []
     total.value = res?.total ?? 0
-    // 前端本地筛选（仅作用于当前页；服务端筛选后续 V2.4 再做）
+    // 前端本地筛选（仅作用于当前页；服务端筛选后续版本再做）
     const type = searchForm.maintenanceType.trim().toLowerCase()
     const user = searchForm.responsibleUser.trim().toLowerCase()
     tableData.value = allData.filter(item => {

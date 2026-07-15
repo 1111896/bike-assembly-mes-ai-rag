@@ -49,6 +49,19 @@ public class ProWorkProcess implements Serializable {
     /** 状态 */
     @TableField("status")
     private String status;
+    /** 乐观锁版本号 */
+    @TableField("version")
+    @com.baomidou.mybatisplus.annotation.Version
+    private Integer version;
+    /** 工序顺序号（从1开始，根据工艺路线 steps_json 确定） */
+    @TableField("step_seq")
+    private Integer stepSeq;
+    /** 返工次数 */
+    @TableField("rework_count")
+    private Integer reworkCount;
+    /** 质检备注 */
+    @TableField("qc_result_note")
+    private String qcResultNote;
     /** 创建时间 */
     @TableField("create_time")
     private LocalDateTime createTime;

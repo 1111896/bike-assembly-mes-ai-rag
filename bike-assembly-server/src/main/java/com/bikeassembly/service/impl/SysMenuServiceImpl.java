@@ -5,14 +5,22 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Collections;
+import java.util.stream.Collectors;
+
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.bikeassembly.constant.MessageConstant;
+import com.bikeassembly.constant.PermissionConstant;
 import com.bikeassembly.dto.SysMenuDTO;
 import com.bikeassembly.entity.SysMenu;
+import com.bikeassembly.entity.SysRole;
+import com.bikeassembly.entity.SysUser;
 import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.mapper.SysMenuMapper;
+import com.bikeassembly.mapper.SysRoleMapper;
+import com.bikeassembly.mapper.SysUserMapper;
 import com.bikeassembly.service.SysMenuService;
 import com.bikeassembly.vo.SysMenuVO;
 import lombok.extern.slf4j.Slf4j;
@@ -29,6 +37,12 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
 
     @Autowired
     private SysMenuMapper sysMenuMapper;
+
+    @Autowired
+    private SysUserMapper sysUserMapper;
+
+    @Autowired
+    private SysRoleMapper sysRoleMapper;
 
     @Override
     public SysMenuVO saveMenu(SysMenuDTO dto) {
@@ -116,6 +130,110 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
                 vo.setChildren(children);
             }
         }
+        return roots;
+    }
+
+    // ===== 动态菜单/权限查询（管理端专用） =====
+
+    @Override
+    public List<SysMenuVO> getCurrentUserMenuTree(Long userId) {
+        if (userId == null) {
+            return Collections.emptyList();
+        }
+
+        // 判断是否为管理员
+        SysUser user = sysUserMapper.selectById(userId);
+        List<SysMenu> menus;
+
+        if (user != null && user.getRoleId() != null) {
+            SysRole role = sysRoleMapper.selectById(user.getRoleId());
+            if (role != null && "admin".equals(role.getRoleKey())) {
+                // 管理员返回所有已启用的目录和菜单页
+                LambdaQueryWrapper<SysMenu> wrapper = new LambdaQueryWrapper<>();
+                wrapper.in(SysMenu::getMenuType, "D", "C")
+                       .eq(SysMenu::getStatus, "0")
+                       .orderByAsc(SysMenu::getOrderNum)
+                       .orderByAsc(SysMenu::getMenuId);
+                menus = sysMenuMapper.selectList(wrapper);
+            } else {
+                // 普通用户：按角色过滤
+                menus = sysMenuMapper.selectVisibleMenusByUserId(userId);
+            }
+        } else {
+            menus = sysMenuMapper.selectVisibleMenusByUserId(userId);
+        }
+
+        if (menus.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<SysMenuVO> allVos = menus.stream().map(this::toVO).collect(Collectors.toList());
+        return buildTree(allVos);
+    }
+
+    @Override
+    public List<String> getUserPermissionCodes(Long userId) {
+        if (userId == null) {
+            return Collections.emptyList();
+        }
+
+        // 管理员返回所有权限码
+        SysUser user = sysUserMapper.selectById(userId);
+        if (user != null && user.getRoleId() != null) {
+            SysRole role = sysRoleMapper.selectById(user.getRoleId());
+            if (role != null && "admin".equals(role.getRoleKey())) {
+                // 返回所有非空的按钮权限码
+                LambdaQueryWrapper<SysMenu> wrapper = new LambdaQueryWrapper<>();
+                wrapper.eq(SysMenu::getMenuType, "F")
+                       .eq(SysMenu::getStatus, "0")
+                       .isNotNull(SysMenu::getPerms)
+                       .ne(SysMenu::getPerms, "");
+                List<SysMenu> allPerms = sysMenuMapper.selectList(wrapper);
+                return allPerms.stream()
+                        .map(SysMenu::getPerms)
+                        .filter(p -> p != null && !p.isBlank())
+                        .distinct()
+                        .collect(Collectors.toList());
+            }
+        }
+
+        // 普通用户从角色关联查询
+        List<SysMenu> menus = sysMenuMapper.selectMenusByUserId(userId);
+        return menus.stream()
+                .filter(m -> "F".equals(m.getMenuType()))
+                .map(SysMenu::getPerms)
+                .filter(p -> p != null && !p.isBlank())
+                .distinct()
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * 将平铺菜单列表构建为树形结构，按 orderNum 升序排列。
+     */
+    private List<SysMenuVO> buildTree(List<SysMenuVO> allVos) {
+        Map<Long, List<SysMenuVO>> childrenMap = allVos.stream()
+                .filter(m -> m.getParentId() != null && m.getParentId() != 0)
+                .collect(Collectors.groupingBy(SysMenuVO::getParentId));
+
+        List<SysMenuVO> roots = new ArrayList<>();
+        for (SysMenuVO vo : allVos) {
+            Long parentId = vo.getParentId();
+            if (parentId == null || parentId == 0) {
+                roots.add(vo);
+            }
+            List<SysMenuVO> children = childrenMap.get(vo.getMenuId());
+            if (children != null) {
+                vo.setChildren(children);
+            }
+        }
+
+        // 对 roots 和每个节点的 children 按 orderNum 排序
+        roots.sort((a, b) -> {
+            int sortA = a.getOrderNum() != null ? a.getOrderNum() : 0;
+            int sortB = b.getOrderNum() != null ? b.getOrderNum() : 0;
+            return Integer.compare(sortA, sortB);
+        });
+
         return roots;
     }
 

@@ -35,6 +35,12 @@ public class ProWorkOrderVO implements Serializable {
     private Long assigneeUserId;
     /** 工单状态 */
     private String status;
+    /** 乐观锁版本号 */
+    private Integer version;
+    /** 实际开始时间 */
+    private LocalDateTime actualStartTime;
+    /** 实际完工时间 */
+    private LocalDateTime actualEndTime;
     /** 创建时间 */
     private LocalDateTime createTime;
 }

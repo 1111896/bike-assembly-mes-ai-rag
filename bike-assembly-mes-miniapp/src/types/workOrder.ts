@@ -45,11 +45,17 @@ export interface WorkOrderVO {
  *
  * 如果后端实际编码不同，仅需修改此映射表。
  */
+/**
+ * 工单状态编码 → 中文标签（V3.3 状态机扩展）。
+ */
 export const WORK_ORDER_STATUS_MAP: Record<string, string> = {
-  '0': '待生产',
+  '0': '已创建',
   '1': '生产中',
-  '2': '已完成',
+  '2': '已完工',
   '3': '已关闭',
+  '4': '已下达',
+  '5': '已暂停',
+  '6': '已取消',
 }
 
 /** 获取工单状态中文标签 */
@@ -64,6 +70,9 @@ export function getWorkOrderStatusClass(status: string): string {
     '1': 'in-progress',
     '2': 'completed',
     '3': 'closed',
+    '4': 'released',
+    '5': 'paused',
+    '6': 'cancelled',
   }
   return classMap[status] || 'default'
 }

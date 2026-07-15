@@ -8,13 +8,17 @@
     <!-- 参数缺失 -->
     <view v-else-if="paramError" class="state-box">
       <text class="state-text state-text--error">{{ paramError }}</text>
-      <button class="state-retry-btn" @click="goBack">返回上一页</button>
+      <view class="state-retry-btn" hover-class="state-retry-btn--hover" @click="goBack">
+        <text class="retry-text">返回上一页</text>
+      </view>
     </view>
 
     <!-- 加载失败 -->
     <view v-else-if="loadError" class="state-box">
       <text class="state-text state-text--error">{{ loadError }}</text>
-      <button class="state-retry-btn" @click="fetchDetail">重新加载</button>
+      <view class="state-retry-btn" hover-class="state-retry-btn--hover" @click="fetchDetail">
+        <text class="retry-text">重新加载</text>
+      </view>
     </view>
 
     <!-- 内容 -->
@@ -80,7 +84,7 @@
           >
             <view class="process-header">
               <view class="process-step">
-                <view class="step-dot" :class="'step-dot--' + proc.status"></view>
+                <view class="step-dot" :class="'step-dot--' + proc.status" />
                 <text class="step-name">{{ getProcessName(proc.processId) }}</text>
               </view>
               <text class="process-status-text">{{ getWorkProcessStatusLabel(proc.status) }}</text>
@@ -143,12 +147,10 @@ const workOrderId = ref<number>(0)
 const order = ref<WorkOrderVO | null>(null)
 const processes = ref<WorkProcessVO[]>([])
 
-/** 参考数据映射 */
 const itemMap = ref<Record<number, string>>({})
 const processMap = ref<Record<number, string>>({})
 const equipmentMap = ref<Record<number, string>>({})
 
-/** 产品名称 */
 const itemName = computed(() => {
   if (!order.value) return '—'
   return itemMap.value[order.value.itemId] || `物料#${order.value.itemId}`
@@ -177,7 +179,6 @@ onLoad((options) => {
   fetchDetail()
 })
 
-/** 拉取工单详情、工序流转记录和参考数据 */
 async function fetchDetail(): Promise<void> {
   loading.value = true
   loadError.value = ''
@@ -192,32 +193,27 @@ async function fetchDetail(): Promise<void> {
 
     order.value = orderData
 
-    // 按 workOrderId 筛选工序流转记录，并按创建时间排序
     processes.value = allProcesses
       .filter((p) => p.workOrderId === workOrderId.value)
       .sort((a, b) => {
-        // 按 createTime 升序排列
         if (a.createTime && b.createTime) {
           return a.createTime.localeCompare(b.createTime)
         }
         return 0
       })
 
-    // 构建 itemId → itemName 映射
     const im: Record<number, string> = {}
     items.forEach((item: BaseItemVO) => {
       im[item.itemId] = item.itemName
     })
     itemMap.value = im
 
-    // 构建 processId → processName 映射
     const pm: Record<number, string> = {}
     procList.forEach((p: BaseProcessVO) => {
       pm[p.processId] = p.processName
     })
     processMap.value = pm
 
-    // 构建 equipmentId → equipmentName 映射
     const em: Record<number, string> = {}
     equipList.forEach((e: BaseEquipmentVO) => {
       em[e.equipmentId] = e.equipmentName
@@ -230,25 +226,20 @@ async function fetchDetail(): Promise<void> {
   }
 }
 
-/** 根据 processId 获取工序名称 */
 function getProcessName(processId: number): string {
   return processMap.value[processId] || `工序#${processId}`
 }
 
-/** 根据 equipmentId 获取设备名称 */
 function getEquipmentName(equipmentId: number | null): string {
   if (equipmentId === null) return '—'
   return equipmentMap.value[equipmentId] || `设备#${equipmentId}`
 }
 
-/** 格式化日期时间 */
 function formatDateTime(s: string | null): string {
   if (!s) return '—'
-  // 后端返回 ISO 格式 "2026-07-13T10:30:00"
   return s.substring(0, 16).replace('T', ' ')
 }
 
-/** 返回上一页 */
 function goBack(): void {
   uni.navigateBack()
 }
@@ -257,11 +248,11 @@ function goBack(): void {
 <style scoped>
 .detail-page {
   min-height: 100vh;
-  background: #f0f2f5;
+  background: #f5f7fa;
   padding-bottom: env(safe-area-inset-bottom);
 }
 
-/* 通用状态 */
+/* ========== 通用状态 ========== */
 .state-box {
   display: flex;
   flex-direction: column;
@@ -272,32 +263,42 @@ function goBack(): void {
 
 .state-text {
   font-size: 28rpx;
-  color: #8492a6;
+  color: #86909c;
 }
 
 .state-text--error {
-  color: #e74c3c;
+  color: #f53f3f;
   margin-bottom: 24rpx;
 }
 
 .state-retry-btn {
-  width: 200rpx;
-  height: 64rpx;
-  line-height: 64rpx;
-  font-size: 26rpx;
-  color: #2d63ff;
+  width: 220rpx;
+  height: 72rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   background: #ffffff;
-  border: 2rpx solid #2d63ff;
-  border-radius: 32rpx;
+  border: 1rpx solid #2d63ff;
+  border-radius: 16rpx;
 }
 
-/* 区块 */
+.state-retry-btn--hover {
+  background: #e8f3ff;
+}
+
+.retry-text {
+  font-size: 26rpx;
+  color: #2d63ff;
+  font-weight: 500;
+}
+
+/* ========== 区块 ========== */
 .section {
-  margin: 20rpx 24rpx;
+  margin: 16rpx 28rpx;
   background: #ffffff;
-  border-radius: 12rpx;
+  border-radius: 20rpx;
   padding: 28rpx;
-  box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.04);
+  border: 1rpx solid #eef0f5;
 }
 
 .section-header {
@@ -306,58 +307,58 @@ function goBack(): void {
   align-items: center;
   margin-bottom: 24rpx;
   padding-bottom: 20rpx;
-  border-bottom: 2rpx solid #f0f2f5;
+  border-bottom: 1rpx solid #f2f3f5;
 }
 
 .section-title {
   font-size: 30rpx;
   font-weight: 600;
-  color: #1a2332;
+  color: #1d2129;
 }
 
 .section-count {
   font-size: 24rpx;
-  color: #8492a6;
+  color: #86909c;
 }
 
-/* 状态标签 */
+/* ========== 状态标签 ========== */
 .status-tag {
-  font-size: 24rpx;
-  padding: 6rpx 16rpx;
+  font-size: 22rpx;
+  padding: 6rpx 14rpx;
   border-radius: 8rpx;
   font-weight: 500;
 }
 
 .status-tag--pending {
-  color: #f39c12;
-  background: #fef9e7;
+  color: #ff7d00;
+  background: #fff7ed;
 }
 
 .status-tag--in-progress {
   color: #2d63ff;
-  background: #eaf0ff;
+  background: #e8f3ff;
 }
 
 .status-tag--completed {
-  color: #27ae60;
-  background: #eafaf1;
+  color: #00b42a;
+  background: #e8f8ec;
 }
 
 .status-tag--closed {
-  color: #8492a6;
-  background: #f0f2f5;
+  color: #86909c;
+  background: #f2f3f5;
 }
 
 .status-tag--default {
-  color: #3c4a5c;
-  background: #f0f2f5;
+  color: #4e5969;
+  background: #f2f3f5;
 }
 
-/* 信息网格 */
+/* ========== 信息网格 ========== */
 .info-grid {
   display: flex;
   flex-direction: column;
-  gap: 4rpx;
+  gap: 0;
 }
 
 .info-item {
@@ -365,7 +366,7 @@ function goBack(): void {
   justify-content: space-between;
   align-items: center;
   padding: 18rpx 0;
-  border-bottom: 1rpx solid #f7f8fa;
+  border-bottom: 1rpx solid #f2f3f5;
 }
 
 .info-item:last-child {
@@ -374,19 +375,19 @@ function goBack(): void {
 
 .info-label {
   font-size: 26rpx;
-  color: #8492a6;
+  color: #86909c;
   flex-shrink: 0;
 }
 
 .info-value {
   font-size: 26rpx;
-  color: #3c4a5c;
+  color: #4e5969;
   text-align: right;
   max-width: 440rpx;
   word-break: break-all;
 }
 
-/* 工序流转 */
+/* ========== 工序流转 ========== */
 .empty-process {
   padding: 48rpx 0;
   text-align: center;
@@ -394,27 +395,27 @@ function goBack(): void {
 
 .empty-text {
   font-size: 26rpx;
-  color: #b0b8c1;
+  color: #c9cdd4;
 }
 
 .process-list {
   display: flex;
   flex-direction: column;
-  gap: 20rpx;
+  gap: 16rpx;
 }
 
 .process-card {
   background: #f7f8fa;
-  border-radius: 10rpx;
+  border-radius: 16rpx;
   padding: 24rpx;
-  border-left: 6rpx solid #2d63ff;
+  border-left: 4rpx solid #2d63ff;
 }
 
 .process-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 18rpx;
+  margin-bottom: 16rpx;
 }
 
 .process-step {
@@ -427,28 +428,28 @@ function goBack(): void {
   height: 16rpx;
   border-radius: 50%;
   margin-right: 12rpx;
-  background: #b0b8c1;
+  background: #c9cdd4;
 }
 
-.step-dot--0 { background: #b0b8c1; }
+.step-dot--0 { background: #c9cdd4; }
 .step-dot--1 { background: #2d63ff; }
-.step-dot--2 { background: #27ae60; }
+.step-dot--2 { background: #00b42a; }
 
 .step-name {
   font-size: 28rpx;
   font-weight: 600;
-  color: #1a2332;
+  color: #1d2129;
 }
 
 .process-status-text {
   font-size: 24rpx;
-  color: #8492a6;
+  color: #86909c;
 }
 
 .process-body {
   display: flex;
   flex-direction: column;
-  gap: 12rpx;
+  gap: 10rpx;
 }
 
 .process-info-row {
@@ -459,15 +460,15 @@ function goBack(): void {
 
 .process-label {
   font-size: 24rpx;
-  color: #8492a6;
+  color: #86909c;
 }
 
 .process-value {
   font-size: 24rpx;
-  color: #3c4a5c;
+  color: #4e5969;
 }
 
-.qc--1 { color: #27ae60; }
-.qc--2 { color: #e74c3c; }
-.qc--0 { color: #f39c12; }
+.qc--1 { color: #00b42a; font-weight: 500; }
+.qc--2 { color: #f53f3f; font-weight: 500; }
+.qc--0 { color: #ff7d00; font-weight: 500; }
 </style>

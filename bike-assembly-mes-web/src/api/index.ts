@@ -1,3 +1,4 @@
+export * from './permission'
 export * from './sysUser'
 export * from './sysConfig'
 export * from './sysRole'

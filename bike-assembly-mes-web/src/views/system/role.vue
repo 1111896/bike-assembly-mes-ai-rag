@@ -1,7 +1,7 @@
 <template>
   <PageContainer title="角色管理">
     <template #header>
-      <el-button type="primary" @click="handleAdd">
+      <el-button type="primary" @click="handleAdd" v-permission="'admin:role:manage'">
         <el-icon><Plus /></el-icon> 新增角色
       </el-button>
     </template>

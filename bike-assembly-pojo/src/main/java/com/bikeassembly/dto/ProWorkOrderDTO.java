@@ -40,6 +40,12 @@ public class ProWorkOrderDTO implements Serializable {
     /** 工单状态 */
     @Size(max = 1, message = "状态长度不能超过1")
     private String status;
+    /** 乐观锁版本号 */
+    private Integer version;
+    /** 实际开始时间 */
+    private LocalDateTime actualStartTime;
+    /** 实际完工时间 */
+    private LocalDateTime actualEndTime;
     /** 创建时间 */
     private LocalDateTime createTime;
 }

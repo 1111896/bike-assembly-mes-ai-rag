@@ -23,6 +23,14 @@
       }
     },
     {
+      "path": "pages/profile/index",
+      "style": {
+        "navigationBarTitleText": "我的",
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": false
+      }
+    },
+    {
       "path": "pages/work-order/index",
       "style": {
         "navigationBarTitleText": "我的工单",

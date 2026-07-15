@@ -40,6 +40,15 @@ public class ProWorkProcessDTO implements Serializable {
     /** 状态 CHAR(1) */
     @Size(max = 1, message = "状态长度不能超过1")
     private String status;
+    /** 乐观锁版本号 */
+    private Integer version;
+    /** 工序顺序号 */
+    private Integer stepSeq;
+    /** 返工次数 */
+    private Integer reworkCount;
+    /** 质检备注 */
+    @Size(max = 500, message = "质检备注长度不能超过500")
+    private String qcResultNote;
     /** 创建时间 */
     private LocalDateTime createTime;
 }

@@ -1,7 +1,7 @@
 <template>
   <PageContainer title="用户管理">
     <template #header>
-      <el-button type="primary" @click="handleAdd">
+      <el-button type="primary" @click="handleAdd" v-permission="'admin:user:manage'">
         <el-icon><Plus /></el-icon> 新增用户
       </el-button>
     </template>
@@ -35,10 +35,10 @@
       <el-table-column prop="createTime" label="创建时间" width="180" />
       <el-table-column label="操作" min-width="150" fixed="right">
         <template #default="{ row }">
-          <el-button type="primary" link size="small" @click="handleEdit(row)">编辑</el-button>
+          <el-button type="primary" link size="small" @click="handleEdit(row)" v-permission="'admin:user:manage'">编辑</el-button>
           <el-popconfirm title="确定删除该用户吗？" @confirm="handleDelete(row.userId)">
             <template #reference>
-              <el-button type="danger" link size="small">删除</el-button>
+              <el-button type="danger" link size="small" v-permission="'admin:user:manage'">删除</el-button>
             </template>
           </el-popconfirm>
         </template>

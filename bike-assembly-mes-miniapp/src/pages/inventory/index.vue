@@ -3,12 +3,12 @@
     <!-- 搜索栏 -->
     <view class="search-bar">
       <view class="search-input-wrap">
-        <text class="search-icon">🔍</text>
+        <image class="search-icon" src="/static/icons/search.svg" mode="aspectFit" />
         <input
           class="search-input"
           v-model="searchKeyword"
           placeholder="输入物料名称或编码搜索"
-          placeholder-style="color: #b0b8c1"
+          placeholder-style="color: #c9cdd4"
           @confirm="onSearch"
         />
         <text v-if="searchKeyword" class="search-clear" @click="clearSearch">✕</text>
@@ -41,13 +41,15 @@
     <!-- 加载失败 -->
     <view v-else-if="loadError" class="state-box">
       <text class="state-text state-text--error">{{ loadError }}</text>
-      <button class="state-retry-btn" @click="fetchData">重新加载</button>
+      <view class="state-retry-btn" hover-class="state-retry-btn--hover" @click="fetchData">
+        <text class="retry-text">重新加载</text>
+      </view>
     </view>
 
     <!-- 空数据 -->
     <view v-else-if="filteredList.length === 0" class="state-box">
-      <text class="state-icon">📦</text>
-      <text class="state-text">{{ searchKeyword ? '未找到匹配物料' : '暂无库存数据' }}</text>
+      <image class="empty-img" src="/static/icons/empty-box.svg" mode="aspectFit" />
+      <text class="empty-title">{{ searchKeyword ? '未找到匹配物料' : '暂无库存数据' }}</text>
     </view>
 
     <!-- 库存列表 -->
@@ -121,14 +123,10 @@ import type { WmsInventoryVO } from '@/types/inventory'
 
 const userStore = useUserStore()
 
-// ==================== 数据状态 ====================
-
 const loading = ref(false)
 const loadError = ref('')
 const inventoryList = ref<WmsInventoryVO[]>([])
 const searchKeyword = ref('')
-
-// ==================== 计算属性 ====================
 
 const summary = computed(() => {
   const total = inventoryList.value.length
@@ -148,8 +146,6 @@ const filteredList = computed(() => {
   )
 })
 
-// ==================== 生命周期 ====================
-
 onShow(() => {
   if (!userStore.isLoggedIn) {
     uni.reLaunch({ url: '/pages/login/index' })
@@ -167,8 +163,6 @@ onPullDownRefresh(() => {
   fetchData().finally(() => uni.stopPullDownRefresh())
 })
 
-// ==================== 数据加载 ====================
-
 async function fetchData(): Promise<void> {
   loading.value = true
   loadError.value = ''
@@ -182,17 +176,13 @@ async function fetchData(): Promise<void> {
   }
 }
 
-// ==================== 搜索 ====================
-
 function onSearch(): void {
-  // 前端本地筛选，无需重新请求
+  // frontend local filter
 }
 
 function clearSearch(): void {
   searchKeyword.value = ''
 }
-
-// ==================== 格式化 ====================
 
 function formatQty(qty: number): string {
   return Number(qty.toFixed(2)).toString()
@@ -207,49 +197,50 @@ function formatTime(s: string | null): string {
 <style scoped>
 .inv-page {
   min-height: 100vh;
-  background: #f0f2f5;
+  background: #f5f7fa;
+  padding-bottom: env(safe-area-inset-bottom);
 }
 
-/* ===== 搜索栏 ===== */
+/* ========== 搜索栏 ========== */
 .search-bar {
   background: #ffffff;
-  padding: 20rpx 24rpx;
-  margin-bottom: 4rpx;
+  padding: 20rpx 28rpx;
 }
 
 .search-input-wrap {
   display: flex;
   align-items: center;
-  background: #f0f2f5;
-  border-radius: 36rpx;
+  background: #f7f8fa;
+  border-radius: 16rpx;
   padding: 0 24rpx;
   height: 72rpx;
 }
 
 .search-icon {
-  font-size: 32rpx;
+  width: 32rpx;
+  height: 32rpx;
   margin-right: 12rpx;
+  opacity: 0.4;
 }
 
 .search-input {
   flex: 1;
   font-size: 28rpx;
-  color: #1a2332;
+  color: #1d2129;
 }
 
 .search-clear {
-  font-size: 32rpx;
-  color: #b0b8c1;
+  font-size: 28rpx;
+  color: #c9cdd4;
   padding: 8rpx;
 }
 
-/* ===== 摘要栏 ===== */
+/* ========== 摘要栏 ========== */
 .summary-bar {
   display: flex;
   background: #ffffff;
   padding: 24rpx 20rpx;
   justify-content: space-around;
-  margin-bottom: 4rpx;
 }
 
 .summary-item {
@@ -261,56 +252,75 @@ function formatTime(s: string | null): string {
 .summary-num {
   font-size: 40rpx;
   font-weight: 700;
-  color: #1a2332;
+  color: #1d2129;
 }
 
-.summary-num--ok { color: #27ae60; }
-.summary-num--low { color: #f39c12; }
-.summary-num--out { color: #e74c3c; }
+.summary-num--ok { color: #00b42a; }
+.summary-num--low { color: #ff7d00; }
+.summary-num--out { color: #f53f3f; }
 
 .summary-label {
-  font-size: 22rpx;
-  color: #8492a6;
-  margin-top: 2rpx;
+  font-size: 24rpx;
+  color: #86909c;
+  margin-top: 4rpx;
 }
 
-/* ===== 通用状态 ===== */
+/* ========== 通用状态 ========== */
 .state-box {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 120rpx 40rpx;
+  padding: 140rpx 40rpx;
 }
 
-.state-icon { font-size: 80rpx; margin-bottom: 24rpx; }
+.empty-img {
+  width: 120rpx;
+  height: 120rpx;
+  opacity: 0.25;
+  margin-bottom: 24rpx;
+}
 
-.state-text { font-size: 28rpx; color: #8492a6; }
+.empty-title {
+  font-size: 28rpx;
+  font-weight: 500;
+  color: #4e5969;
+}
 
-.state-text--error { color: #e74c3c; margin-bottom: 24rpx; }
+.state-text { font-size: 28rpx; color: #86909c; }
+
+.state-text--error { color: #f53f3f; margin-bottom: 24rpx; }
 
 .state-retry-btn {
-  width: 200rpx;
-  height: 64rpx;
-  line-height: 64rpx;
-  font-size: 26rpx;
-  color: #2d63ff;
+  width: 220rpx;
+  height: 72rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   background: #ffffff;
-  border: 2rpx solid #2d63ff;
-  border-radius: 32rpx;
+  border: 1rpx solid #2d63ff;
+  border-radius: 16rpx;
 }
 
-/* ===== 库存列表 ===== */
+.state-retry-btn--hover { background: #e8f3ff; }
+
+.retry-text {
+  font-size: 26rpx;
+  color: #2d63ff;
+  font-weight: 500;
+}
+
+/* ========== 库存列表 ========== */
 .inventory-list {
-  padding: 20rpx 24rpx 40rpx;
+  padding: 16rpx 28rpx 40rpx;
 }
 
 .inventory-card {
   background: #ffffff;
-  border-radius: 12rpx;
+  border-radius: 20rpx;
   padding: 28rpx;
-  margin-bottom: 20rpx;
-  box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.04);
+  margin-bottom: 16rpx;
+  border: 1rpx solid #eef0f5;
 }
 
 .card-header {
@@ -329,31 +339,32 @@ function formatTime(s: string | null): string {
 .item-name {
   font-size: 30rpx;
   font-weight: 600;
-  color: #1a2332;
+  color: #1d2129;
 }
 
 .item-code {
   font-size: 24rpx;
-  color: #8492a6;
+  color: #86909c;
   margin-top: 6rpx;
 }
 
 .stock-badge {
-  font-size: 24rpx;
-  padding: 6rpx 16rpx;
+  font-size: 22rpx;
+  padding: 6rpx 14rpx;
   border-radius: 8rpx;
   font-weight: 500;
+  flex-shrink: 0;
 }
 
-.stock--ok { color: #27ae60; background: #eafaf1; }
-.stock--low { color: #f39c12; background: #fef9e7; }
-.stock--out { color: #e74c3c; background: #fdedec; }
+.stock--ok { color: #00b42a; background: #e8f8ec; }
+.stock--low { color: #ff7d00; background: #fff7ed; }
+.stock--out { color: #f53f3f; background: #fef0f0; }
 
-/* ===== 数量行 ===== */
+/* ========== 数量行 ========== */
 .qty-row {
   display: flex;
   background: #f7f8fa;
-  border-radius: 10rpx;
+  border-radius: 12rpx;
   padding: 20rpx;
   margin-bottom: 16rpx;
 }
@@ -366,23 +377,23 @@ function formatTime(s: string | null): string {
 .qty-label {
   display: block;
   font-size: 22rpx;
-  color: #8492a6;
+  color: #86909c;
   margin-bottom: 8rpx;
 }
 
 .qty-value {
   font-size: 28rpx;
   font-weight: 600;
-  color: #1a2332;
+  color: #1d2129;
 }
 
-.qty-value--locked { color: #f39c12; }
+.qty-value--locked { color: #ff7d00; }
 .qty-value--available { font-size: 30rpx; }
 
-.text--success { color: #27ae60; }
-.text--danger { color: #e74c3c; }
+.text--success { color: #00b42a; }
+.text--danger { color: #f53f3f; }
 
-/* ===== 信息行 ===== */
+/* ========== 信息行 ========== */
 .info-row {
   display: flex;
   flex-wrap: wrap;
@@ -396,12 +407,12 @@ function formatTime(s: string | null): string {
 .info-label {
   display: block;
   font-size: 22rpx;
-  color: #8492a6;
+  color: #86909c;
   margin-bottom: 4rpx;
 }
 
 .info-value {
   font-size: 24rpx;
-  color: #3c4a5c;
+  color: #4e5969;
 }
 </style>

@@ -21,10 +21,13 @@
 
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import axios from 'axios'
+import { useUserStore } from '@/stores/user'
+import { usePermissionStore } from '@/stores/permission'
 
+const route = useRoute()
 const router = useRouter()
 const formRef = ref<FormInstance>()
 const loading = ref(false)
@@ -44,8 +47,11 @@ async function handleLogin() {
     const res = await axios.post('/admin/user/login', form)
     if (res.data?.code === 1) {
       const u = res.data.data
-      const { useUserStore } = await import('@/stores/user')
-      useUserStore().login({
+      const userStore = useUserStore()
+      const permissionStore = usePermissionStore()
+
+      // 保存用户信息
+      userStore.login({
         id: u.id,
         username: u.username,
         nickname: u.nickname,
@@ -54,8 +60,16 @@ async function handleLogin() {
         permissions: u.permissions || [],
         dataScope: u.dataScope || 'SELF'
       })
+
+      // 清除旧的权限状态（确保切换账号时干净）
+      permissionStore.resetPermission()
+
       ElMessage.success('登录成功')
-      router.replace('/dashboard')
+
+      // 跳转目标页或首页
+      // 路由守卫会检测 routesLoaded=false，自动加载菜单并注册动态路由
+      const redirect = (route.query.redirect as string) || '/'
+      router.replace(redirect)
     } else {
       ElMessage.error(res.data?.msg || '登录失败')
     }

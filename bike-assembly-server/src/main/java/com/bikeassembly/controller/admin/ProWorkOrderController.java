@@ -114,4 +114,67 @@ public class ProWorkOrderController {
         ProWorkOrderVO vo = proWorkOrderService.unassignAssignee(id);
         return Result.success(vo);
     }
+
+    // ==================== 状态机操作 ====================
+
+    /**
+     * PUT /admin/pro-work-order/{id}/release
+     * 下达工单：CREATED → RELEASED。
+     */
+    @PutMapping("/{id}/release")
+    @RequirePermission(PermissionConstant.ADMIN_WORK_ORDER_RELEASE)
+    public Result<ProWorkOrderVO> release(@PathVariable Long id) {
+        log.info("管理端下达工单：workOrderId={}", id);
+        ProWorkOrderVO vo = proWorkOrderService.releaseWorkOrder(id);
+        return Result.success(vo);
+    }
+
+    /**
+     * PUT /admin/pro-work-order/{id}/pause
+     * 暂停工单：IN_PROGRESS → PAUSED。
+     */
+    @PutMapping("/{id}/pause")
+    @RequirePermission(PermissionConstant.ADMIN_WORK_ORDER_PAUSE)
+    public Result<ProWorkOrderVO> pause(@PathVariable Long id) {
+        log.info("管理端暂停工单：workOrderId={}", id);
+        ProWorkOrderVO vo = proWorkOrderService.pauseWorkOrder(id);
+        return Result.success(vo);
+    }
+
+    /**
+     * PUT /admin/pro-work-order/{id}/resume
+     * 恢复工单：PAUSED → IN_PROGRESS。
+     */
+    @PutMapping("/{id}/resume")
+    @RequirePermission(PermissionConstant.ADMIN_WORK_ORDER_RESUME)
+    public Result<ProWorkOrderVO> resume(@PathVariable Long id) {
+        log.info("管理端恢复工单：workOrderId={}", id);
+        ProWorkOrderVO vo = proWorkOrderService.resumeWorkOrder(id);
+        return Result.success(vo);
+    }
+
+    /**
+     * PUT /admin/pro-work-order/{id}/close
+     * 关闭工单：COMPLETED → CLOSED。
+     */
+    @PutMapping("/{id}/close")
+    @RequirePermission(PermissionConstant.ADMIN_WORK_ORDER_CLOSE)
+    public Result<ProWorkOrderVO> close(@PathVariable Long id) {
+        log.info("管理端关闭工单：workOrderId={}", id);
+        ProWorkOrderVO vo = proWorkOrderService.closeWorkOrder(id);
+        return Result.success(vo);
+    }
+
+    /**
+     * PUT /admin/pro-work-order/{id}/cancel
+     * 取消工单：CREATED 或 RELEASED → CANCELLED。
+     */
+    @PutMapping("/{id}/cancel")
+    @RequirePermission(PermissionConstant.ADMIN_WORK_ORDER_CANCEL)
+    public Result<ProWorkOrderVO> cancel(@PathVariable Long id,
+                                         @RequestParam(required = false) String remark) {
+        log.info("管理端取消工单：workOrderId={}, remark={}", id, remark);
+        ProWorkOrderVO vo = proWorkOrderService.cancelWorkOrder(id, remark);
+        return Result.success(vo);
+    }
 }
