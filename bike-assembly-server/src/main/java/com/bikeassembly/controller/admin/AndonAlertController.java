@@ -31,7 +31,7 @@ public class AndonAlertController {
     @GetMapping("/list")
     public Result<PageResult<AndonAlertVO>> list(@RequestParam(defaultValue = "1") Long page,
                                                     @RequestParam(defaultValue = "15") Long size) {
-        PageResult<AndonAlertVO> pageResult = andonAlertService.listAndonAlerts(page, size);
+        PageResult<AndonAlertVO> pageResult = andonAlertService.listAndonAlerts(page, size, null, null);
         return Result.success(pageResult);
     }
 

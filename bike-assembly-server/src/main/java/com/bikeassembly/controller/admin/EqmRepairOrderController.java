@@ -31,7 +31,7 @@ public class EqmRepairOrderController {
     @GetMapping("/list")
     public Result<PageResult<EqmRepairOrderVO>> list(@RequestParam(defaultValue = "1") Long page,
                                                       @RequestParam(defaultValue = "15") Long size) {
-        PageResult<EqmRepairOrderVO> pageResult = eqmRepairOrderService.listEqmRepairOrders(page, size);
+        PageResult<EqmRepairOrderVO> pageResult = eqmRepairOrderService.listEqmRepairOrders(page, size, null, null);
         return Result.success(pageResult);
     }
 

@@ -31,6 +31,9 @@ public class ProWorkProcess implements Serializable {
     /** 操作人 */
     @TableField("operator")
     private String operator;
+    /** 操作人ID */
+    @TableField("operator_user_id")
+    private Long operatorUserId;
     /** 开始时间 */
     @TableField("start_time")
     private LocalDateTime startTime;

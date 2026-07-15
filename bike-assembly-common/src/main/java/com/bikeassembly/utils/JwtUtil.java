@@ -27,7 +27,7 @@ public class JwtUtil {
     private String adminTokenName;
 
     /**
-     * 生成 JWT token，payload 中包含 userId。
+     * 生成 JWT token，payload 中包含 userId 和 tokenType="full"。
      */
     public String createToken(Long userId) {
         SecretKey key = Keys.hmacShaKeyFor(adminSecretKey.getBytes(StandardCharsets.UTF_8));
@@ -35,8 +35,26 @@ public class JwtUtil {
         long now = System.currentTimeMillis();
         return Jwts.builder()
                 .claim("userId", userId)
+                .claim("tokenType", "full")
                 .setIssuedAt(new Date(now))
                 .setExpiration(new Date(now + adminTtl))
+                .signWith(key, SignatureAlgorithm.HS256)
+                .compact();
+    }
+
+    /**
+     * 生成临时 token（用于微信绑定流程），5 分钟有效。
+     * payload 中包含 userId 和 tokenType="temp"。
+     */
+    public String createTempToken(Long userId) {
+        SecretKey key = Keys.hmacShaKeyFor(adminSecretKey.getBytes(StandardCharsets.UTF_8));
+
+        long now = System.currentTimeMillis();
+        return Jwts.builder()
+                .claim("userId", userId)
+                .claim("tokenType", "temp")
+                .setIssuedAt(new Date(now))
+                .setExpiration(new Date(now + 300_000L)) // 5 分钟
                 .signWith(key, SignatureAlgorithm.HS256)
                 .compact();
     }
@@ -59,6 +77,15 @@ public class JwtUtil {
     public Long getUserIdFromToken(String token) {
         Claims claims = parseToken(token);
         return claims.get("userId", Long.class);
+    }
+
+    /**
+     * 从 token 中提取 tokenType。缺省时返回 "full"（向后兼容旧 token）。
+     */
+    public String getTokenType(String token) {
+        Claims claims = parseToken(token);
+        String type = claims.get("tokenType", String.class);
+        return type != null ? type : "full";
     }
 
     public String getAdminTokenName() {

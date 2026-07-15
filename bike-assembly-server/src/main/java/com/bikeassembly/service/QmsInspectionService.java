@@ -14,7 +14,10 @@ public interface QmsInspectionService extends IService<QmsInspection> {
 
     QmsInspectionVO getQmsInspectionById(Long id);
 
-    PageResult<QmsInspectionVO> listQmsInspections(Long page, Long size, String inspectionNo, String itemName, String inspector);
+    PageResult<QmsInspectionVO> listQmsInspections(Long page, Long size, String inspectionNo, String itemName, String inspector, String scope);
 
     void deleteQmsInspection(Long id);
+
+    /** 确认质检：已录入 → 已确认 */
+    QmsInspectionVO confirmInspection(Long id);
 }

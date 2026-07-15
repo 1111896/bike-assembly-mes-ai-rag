@@ -1,7 +1,10 @@
 package com.bikeassembly.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.bikeassembly.constant.MessageConstant;
@@ -79,6 +82,41 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
         }
         sysMenuMapper.deleteById(id);
         log.info("删除菜单成功：menuId={}", id);
+    }
+
+    @Override
+    public List<SysMenuVO> listAllPerms() {
+        LambdaQueryWrapper<SysMenu> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(SysMenu::getMenuType, "F")
+               .eq(SysMenu::getStatus, "0");
+        List<SysMenu> menus = sysMenuMapper.selectList(wrapper);
+        return menus.stream().map(this::toVO).collect(Collectors.toList());
+    }
+
+    @Override
+    public List<SysMenuVO> listMenuTree() {
+        List<SysMenu> allMenus = sysMenuMapper.selectList(null);
+        List<SysMenuVO> allVos = allMenus.stream().map(this::toVO).collect(Collectors.toList());
+
+        // 按 parentId 分组
+        Map<Long, List<SysMenuVO>> childrenMap = allVos.stream()
+                .filter(m -> m.getParentId() != null && m.getParentId() != 0)
+                .collect(Collectors.groupingBy(SysMenuVO::getParentId));
+
+        // 构建树：把子节点挂到父节点下
+        List<SysMenuVO> roots = new ArrayList<>();
+        for (SysMenuVO vo : allVos) {
+            Long parentId = vo.getParentId();
+            if (parentId == null || parentId == 0) {
+                roots.add(vo);
+            }
+            // 挂载子节点
+            List<SysMenuVO> children = childrenMap.get(vo.getMenuId());
+            if (children != null) {
+                vo.setChildren(children);
+            }
+        }
+        return roots;
     }
 
     private SysMenu toEntity(SysMenuDTO dto) {

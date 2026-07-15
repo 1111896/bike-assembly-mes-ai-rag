@@ -44,6 +44,9 @@
             <if test="productName != null and productName != ''">
                 AND bi.item_name LIKE concat('%', #{productName}, '%')
             </if>
+            <if test="assigneeUserId != null">
+                AND wo.assignee_user_id = #{assigneeUserId}
+            </if>
         </where>
         ORDER BY wo.create_time DESC
     </select>

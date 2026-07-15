@@ -46,6 +46,9 @@ public class ProWorkOrder implements Serializable {
     /** 工艺路线ID */
     @TableField("route_id")
     private Long routeId;
+    /** 指派执行人ID */
+    @TableField("assignee_user_id")
+    private Long assigneeUserId;
     /** 工单状态 */
     @TableField("status")
     private String status;

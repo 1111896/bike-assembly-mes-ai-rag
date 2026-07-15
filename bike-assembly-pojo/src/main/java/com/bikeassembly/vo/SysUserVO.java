@@ -22,6 +22,10 @@ public class SysUserVO implements Serializable {
     private String phone;
     /** 角色ID */
     private Long roleId;
+    /** 微信openid */
+    private String openid;
+    /** 微信头像 */
+    private String avatar;
     /** 状态 */
     private String status;
     /** 创建时间 */

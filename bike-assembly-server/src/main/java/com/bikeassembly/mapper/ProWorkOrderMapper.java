@@ -19,5 +19,6 @@ public interface ProWorkOrderMapper extends BaseMapper<ProWorkOrder> {
 
     IPage<ProWorkOrder> selectPageByCondition(Page<ProWorkOrder> page,
                                                @Param("orderNo") String orderNo,
-                                               @Param("productName") String productName);
+                                               @Param("productName") String productName,
+                                               @Param("assigneeUserId") Long assigneeUserId);
 }

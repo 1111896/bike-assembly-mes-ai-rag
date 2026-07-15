@@ -4,6 +4,15 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.bikeassembly.mapper.ProWorkProcessMapper">
 
-    <!-- 基础 CRUD 已由 MyBatis-Plus 提供，后续复杂 SQL 可以写在这里 -->
+    <select id="selectPageByCondition" resultType="com.bikeassembly.entity.ProWorkProcess">
+        SELECT *
+        FROM pro_work_process
+        <where>
+            <if test="operatorUserId != null">
+                AND operator_user_id = #{operatorUserId}
+            </if>
+        </where>
+        ORDER BY create_time DESC
+    </select>
 
 </mapper>

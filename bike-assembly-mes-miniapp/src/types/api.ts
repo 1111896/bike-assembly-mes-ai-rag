@@ -20,10 +20,17 @@ export interface ApiResult<T = unknown> {
 
 // ==================== 登录 ====================
 
-/** 登录请求 - 对应后端 UserLoginDTO */
+/** 密码登录请求 - 对应后端 UserLoginDTO */
 export interface LoginRequest {
   username: string
   password: string
+}
+
+/** 微信登录请求 - 对应后端 WxLoginDTO */
+export interface WxLoginRequest {
+  code: string
+  nickname?: string
+  avatar?: string
 }
 
 /** 登录响应 - 对应后端 UserLoginVO */
@@ -42,6 +49,67 @@ export interface UserInfo {
   nickname: string
   roleId: number
   token: string
+  permissions?: string[]
+  dataScope?: string
+}
+
+/** 用户档案 VO - 对应后端 UserProfileVO / /app/user/me 返回 */
+export interface UserProfileVO {
+  userId: number
+  username: string
+  nickname: string
+  roles: string[]
+  permissions: string[]
+  dataScope: string
+}
+
+// ==================== 微信登录 ====================
+
+/** 微信登录响应 - 对应后端 WxLoginVO
+ *  status: 1=完整登录 2=需选角色 3=需绑定 */
+export interface WxLoginResponse {
+  status: number
+  // status=1 (完整登录)
+  userId?: number
+  username?: string
+  nickname?: string
+  roleId?: number
+  token?: string
+  // status=2,3 (需绑定/角色)
+  tempToken?: string
+  // 所有状态都返回
+  availableRoles?: RoleOption[]
+  // RBAC 权限
+  permissions?: string[]
+  dataScope?: string
+}
+
+/** 角色选项 */
+export interface RoleOption {
+  roleId: number
+  roleName: string
+}
+
+/** 微信绑定请求 - 对应后端 WxBindDTO */
+export interface WxBindRequest {
+  bindType: 'existing' | 'new'
+  // bindType=existing
+  username?: string
+  password?: string
+  // bindType=new
+  nickname?: string
+  roleId?: number
+}
+
+/** 微信绑定响应 - 对应后端 WxBindVO */
+export interface WxBindResponse {
+  userId: number
+  username: string
+  nickname: string
+  roleId: number
+  token: string
+  permissions?: string[]
+  dataScope?: string
 }
 
 // ==================== 分页 ====================

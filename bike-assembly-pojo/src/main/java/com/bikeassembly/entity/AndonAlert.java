@@ -39,6 +39,12 @@ public class AndonAlert implements Serializable {
     /** 状态 */
     @TableField("status")
     private String status;
+    /** 上报人ID */
+    @TableField("reporter_user_id")
+    private Long reporterUserId;
+    /** 处理人ID */
+    @TableField("handler_user_id")
+    private Long handlerUserId;
     /** 告警时间 */
     @TableField("create_time")
     private LocalDateTime createTime;

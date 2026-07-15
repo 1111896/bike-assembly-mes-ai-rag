@@ -1,0 +1,60 @@
+package com.bikeassembly.constant;
+
+/**
+ * 权限编码常量。
+ * 格式：{domain}:{module}:{action}
+ */
+public final class PermissionConstant {
+
+    private PermissionConstant() {}
+
+    // ==================== 首页 ====================
+    public static final String APP_HOME_VIEW = "app:home:view";
+
+    // ==================== 工单 ====================
+    public static final String APP_WORK_ORDER_VIEW = "app:work-order:view";
+    public static final String APP_WORK_ORDER_VIEW_ALL = "app:work-order:view-all";
+
+    // ==================== 工序报工 ====================
+    public static final String APP_WORK_PROCESS_VIEW = "app:work-process:view";
+    public static final String APP_WORK_PROCESS_VIEW_ALL = "app:work-process:view-all";
+    public static final String APP_WORK_PROCESS_CREATE = "app:work-process:create";
+    public static final String APP_WORK_PROCESS_START = "app:work-process:start";
+    public static final String APP_WORK_PROCESS_COMPLETE = "app:work-process:complete";
+
+    // ==================== 质量检验 ====================
+    public static final String APP_INSPECTION_VIEW = "app:inspection:view";
+    public static final String APP_INSPECTION_VIEW_ALL = "app:inspection:view-all";
+    public static final String APP_INSPECTION_CREATE = "app:inspection:create";
+    public static final String APP_INSPECTION_CONFIRM = "app:inspection:confirm";
+
+    // ==================== 安灯告警 ====================
+    public static final String APP_ANDON_VIEW = "app:andon:view";
+    public static final String APP_ANDON_VIEW_ALL = "app:andon:view-all";
+    public static final String APP_ANDON_VIEW_PENDING = "app:andon:view-pending";
+    public static final String APP_ANDON_CREATE = "app:andon:create";
+    public static final String APP_ANDON_HANDLE = "app:andon:handle";
+    public static final String APP_ANDON_CLOSE = "app:andon:close";
+
+    // ==================== 设备报修 ====================
+    public static final String APP_REPAIR_VIEW = "app:repair:view";
+    public static final String APP_REPAIR_VIEW_ALL = "app:repair:view-all";
+    public static final String APP_REPAIR_VIEW_PENDING = "app:repair:view-pending";
+    public static final String APP_REPAIR_CREATE = "app:repair:create";
+    public static final String APP_REPAIR_ACCEPT = "app:repair:accept";
+    public static final String APP_REPAIR_COMPLETE = "app:repair:complete";
+
+    // ==================== 库存查询 ====================
+    public static final String APP_INVENTORY_VIEW = "app:inventory:view";
+
+    // ==================== 管理端 ====================
+    public static final String ADMIN_USER_VIEW = "admin:user:view";
+    public static final String ADMIN_USER_MANAGE = "admin:user:manage";
+    public static final String ADMIN_ROLE_VIEW = "admin:role:view";
+    public static final String ADMIN_ROLE_MANAGE = "admin:role:manage";
+    public static final String ADMIN_PERMISSION_MANAGE = "admin:permission:manage";
+    public static final String ADMIN_WORK_ORDER_ASSIGN = "admin:work-order:assign";
+
+    /** 通配权限：管理员拥有全部权限 */
+    public static final String WILDCARD = "*:*:*";
+}

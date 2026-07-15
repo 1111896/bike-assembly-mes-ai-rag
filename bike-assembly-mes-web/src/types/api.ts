@@ -269,6 +269,8 @@ export interface SysRole {
   roleId?: number
   roleName: string
   roleKey: string
+  /** SELF=仅本人数据, ALL=全部数据 */
+  dataScope?: string
   status: string
   createTime?: string
 }
@@ -284,6 +286,11 @@ export interface SysMenu {
   menuType: string
   orderNum: number
   status: string
+}
+
+/** 菜单树节点（VO），包含 children 用于 el-tree */
+export interface SysMenuVO extends SysMenu {
+  children?: SysMenuVO[]
 }
 
 // ==================== 操作日志 ====================

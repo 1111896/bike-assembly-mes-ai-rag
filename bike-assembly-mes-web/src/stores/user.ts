@@ -7,6 +7,8 @@ export interface UserInfo {
   nickname: string
   roleId: number
   token: string
+  permissions: string[]
+  dataScope: string
 }
 
 export const useUserStore = defineStore('user', () => {
@@ -16,6 +18,8 @@ export const useUserStore = defineStore('user', () => {
   const nickname = computed(() => userInfo.value?.nickname || '未登录')
   const username = computed(() => userInfo.value?.username || '')
   const isLoggedIn = computed(() => !!userInfo.value?.token)
+  const permissions = computed(() => userInfo.value?.permissions || [])
+  const dataScope = computed(() => userInfo.value?.dataScope || 'SELF')
 
   function loadUserInfo(): UserInfo | null {
     try {
@@ -38,5 +42,5 @@ export const useUserStore = defineStore('user', () => {
     localStorage.removeItem('userInfo')
   }
 
-  return { userInfo, token, nickname, username, isLoggedIn, login, logout }
+  return { userInfo, token, nickname, username, isLoggedIn, permissions, dataScope, login, logout }
 })

@@ -14,7 +14,13 @@ public interface ProWorkProcessService extends IService<ProWorkProcess> {
 
     ProWorkProcessVO getProWorkProcessById(Long id);
 
-    PageResult<ProWorkProcessVO> listProWorkProcesses(Long page, Long size);
+    PageResult<ProWorkProcessVO> listProWorkProcesses(Long page, Long size, String scope);
 
     void deleteProWorkProcess(Long id);
+
+    /** 开始工序：待开始 → 进行中 */
+    ProWorkProcessVO startProWorkProcess(Long id);
+
+    /** 完成工序：进行中 → 已完成 */
+    ProWorkProcessVO completeProWorkProcess(Long id);
 }

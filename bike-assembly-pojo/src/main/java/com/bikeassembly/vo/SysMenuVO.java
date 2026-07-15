@@ -3,6 +3,7 @@ package com.bikeassembly.vo;
 import lombok.Data;
 
 import java.io.Serializable;
+import java.util.List;
 
 @Data
 public class SysMenuVO implements Serializable {
@@ -25,4 +26,6 @@ public class SysMenuVO implements Serializable {
     private Integer orderNum;
     /** 状态 */
     private String status;
+    /** 子菜单（树形结构） */
+    private List<SysMenuVO> children;
 }

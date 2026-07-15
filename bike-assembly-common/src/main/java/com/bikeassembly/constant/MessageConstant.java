@@ -12,4 +12,6 @@ public class MessageConstant {
     public static final String PASSWORD_ERROR = "密码错误";
     public static final String ACCOUNT_DISABLED = "账号已停用";
     public static final String TOKEN_INVALID = "token无效";
+    public static final String PERMISSION_DENIED = "权限不足，请联系管理员";
+    public static final String ACCOUNT_DISABLED_LOGOUT = "账号已被禁用，请重新登录";
 }

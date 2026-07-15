@@ -46,6 +46,9 @@
             <if test="inspector != null and inspector != ''">
                 AND qi.inspector LIKE concat('%', #{inspector}, '%')
             </if>
+            <if test="inspectorUserId != null">
+                AND qi.inspector_user_id = #{inspectorUserId}
+            </if>
         </where>
         ORDER BY qi.inspection_time DESC
     </select>

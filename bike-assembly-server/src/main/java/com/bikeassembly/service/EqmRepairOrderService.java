@@ -14,7 +14,13 @@ public interface EqmRepairOrderService extends IService<EqmRepairOrder> {
 
     EqmRepairOrderVO getEqmRepairOrderById(Long id);
 
-    PageResult<EqmRepairOrderVO> listEqmRepairOrders(Long page, Long size);
+    PageResult<EqmRepairOrderVO> listEqmRepairOrders(Long page, Long size, String scope, String relation);
 
     void deleteEqmRepairOrder(Long id);
+
+    /** 受理维修：将待受理状态变为维修中 */
+    EqmRepairOrderVO acceptEqmRepairOrder(Long id);
+
+    /** 完成维修：将维修中状态变为已完成 */
+    EqmRepairOrderVO completeEqmRepairOrder(Long id);
 }

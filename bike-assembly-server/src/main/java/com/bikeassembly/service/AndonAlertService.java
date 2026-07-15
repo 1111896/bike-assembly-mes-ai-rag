@@ -15,7 +15,13 @@ public interface AndonAlertService extends IService<AndonAlert> {
 
     AndonAlertVO getAndonAlertById(Long id);
 
-    PageResult<AndonAlertVO> listAndonAlerts(Long page, Long size);
+    PageResult<AndonAlertVO> listAndonAlerts(Long page, Long size, String scope, String relation);
 
     void deleteAndonAlert(Long id);
+
+    /** 受理告警：将待处理状态变为处理中 */
+    AndonAlertVO acceptAndonAlert(Long id);
+
+    /** 关闭告警：将处理中状态变为已关闭 */
+    AndonAlertVO closeAndonAlert(Long id);
 }

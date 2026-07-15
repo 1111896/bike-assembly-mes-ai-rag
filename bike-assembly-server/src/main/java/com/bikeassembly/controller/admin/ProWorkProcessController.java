@@ -31,7 +31,7 @@ public class ProWorkProcessController {
     @GetMapping("/list")
     public Result<PageResult<ProWorkProcessVO>> list(@RequestParam(defaultValue = "1") Long page,
                                                       @RequestParam(defaultValue = "15") Long size) {
-        PageResult<ProWorkProcessVO> pageResult = proWorkProcessService.listProWorkProcesses(page, size);
+        PageResult<ProWorkProcessVO> pageResult = proWorkProcessService.listProWorkProcesses(page, size, null);
         return Result.success(pageResult);
     }
 

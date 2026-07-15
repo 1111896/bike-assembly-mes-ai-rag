@@ -16,6 +16,8 @@ public class SysRoleVO implements Serializable {
     private String roleName;
     /** 角色编码 */
     private String roleKey;
+    /** 数据范围 */
+    private String dataScope;
     /** 状态 */
     private String status;
     /** 创建时间 */

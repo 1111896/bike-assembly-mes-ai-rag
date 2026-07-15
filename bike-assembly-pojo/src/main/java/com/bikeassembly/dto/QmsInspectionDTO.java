@@ -31,6 +31,8 @@ public class QmsInspectionDTO implements Serializable {
     private String detailsJson;
     /** 检验人 */
     private String inspector;
+    /** 检验人ID */
+    private Long inspectorUserId;
     /** 检验时间 */
     private LocalDateTime inspectionTime;
     /** 状态 */

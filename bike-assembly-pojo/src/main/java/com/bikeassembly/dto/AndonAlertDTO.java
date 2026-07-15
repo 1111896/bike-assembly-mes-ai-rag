@@ -32,6 +32,10 @@ public class AndonAlertDTO implements Serializable {
     /** 状态 */
     @Size(max = 1, message = "状态长度不能超过1")
     private String status;
+    /** 上报人ID */
+    private Long reporterUserId;
+    /** 处理人ID */
+    private Long handlerUserId;
     /** 告警时间 */
     private LocalDateTime createTime;
     /** 处理时间 */

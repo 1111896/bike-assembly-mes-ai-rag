@@ -1,15 +1,39 @@
 import http from '@/utils/request'
-import type { LoginRequest, LoginResponse } from '@/types/api'
+import type { LoginRequest, LoginResponse, WxLoginRequest, WxLoginResponse, WxBindRequest, WxBindResponse, UserProfileVO } from '@/types/api'
 
 /**
- * 用户认证 API - 复用后端现有 /admin/user/login 接口
+ * 用户认证 API。
  *
- * 第一阶段直接复用管理端登录接口，
- * 后续如创建 /app/** 专用接口再切换。
+ * 微信小程序登录：POST /app/user/wx-login
+ * 用户名密码登录：POST /admin/user/login
+ * 账号绑定：      POST /app/user/wx-bind
+ * 获取用户信息：  GET  /app/user/me
  */
 
 /**
- * 用户登录。
+ * 微信小程序登录。
+ * POST /app/user/wx-login
+ */
+export function wxLoginApi(data: WxLoginRequest): Promise<WxLoginResponse> {
+  return http.post<WxLoginResponse>('/app/user/wx-login', data as unknown as Record<string, unknown>, {
+    showLoading: true,
+    loadingText: '微信登录中...',
+  })
+}
+
+/**
+ * 微信账号绑定 / 注册。
+ * POST /app/user/wx-bind
+ */
+export function wxBindApi(data: WxBindRequest): Promise<WxBindResponse> {
+  return http.post<WxBindResponse>('/app/user/wx-bind', data as unknown as Record<string, unknown>, {
+    showLoading: true,
+    loadingText: '绑定中...',
+  })
+}
+
+/**
+ * 用户名密码登录（Web 管理端 / 开发备用）。
  * POST /admin/user/login
  */
 export function loginApi(data: LoginRequest): Promise<LoginResponse> {
@@ -17,4 +41,12 @@ export function loginApi(data: LoginRequest): Promise<LoginResponse> {
     showLoading: true,
     loadingText: '登录中...',
   })
+}
+
+/**
+ * 获取当前登录用户档案信息（权限、角色等）。
+ * GET /app/user/me
+ */
+export function getUserProfile(): Promise<UserProfileVO> {
+  return http.get<UserProfileVO>('/app/user/me')
 }

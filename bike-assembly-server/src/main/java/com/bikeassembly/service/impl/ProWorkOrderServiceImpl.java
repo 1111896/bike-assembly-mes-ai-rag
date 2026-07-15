@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bikeassembly.constant.MessageConstant;
+import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.dto.ProWorkOrderDTO;
 import com.bikeassembly.dto.message.WorkOrderMessageDTO;
 import com.bikeassembly.entity.ProWorkOrder;
@@ -12,18 +13,24 @@ import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.BaseItemMapper;
 import com.bikeassembly.mapper.BaseWorkUnitMapper;
 import com.bikeassembly.mapper.ProWorkOrderMapper;
+import com.bikeassembly.mapper.SysUserMapper;
+import com.bikeassembly.mapper.SysRoleMapper;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.MessageProducerService;
 import com.bikeassembly.service.ProWorkOrderService;
+import com.bikeassembly.entity.SysUser;
+import com.bikeassembly.entity.SysRole;
 import com.bikeassembly.vo.ProWorkOrderVO;
+import com.bikeassembly.vo.SimpleUserVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
-
 import java.util.stream.Collectors;
 
 @Service
@@ -37,7 +44,14 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
     @Autowired
     private BaseWorkUnitMapper baseWorkUnitMapper;
     @Autowired
+    private SysUserMapper sysUserMapper;
+    @Autowired
+    private SysRoleMapper sysRoleMapper;
+    @Autowired
     private ObjectProvider<MessageProducerService> messageProducerProvider;
+
+    /** 工单状态常量 */
+    private static final String ORDER_CLOSED = "2";
 
     @Override
     public ProWorkOrderVO saveProWorkOrder(ProWorkOrderDTO dto) {
@@ -103,13 +117,21 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
     }
 
     @Override
-    public PageResult<ProWorkOrderVO> listProWorkOrders(Long page, Long size, String orderNo, String productName) {
+    public PageResult<ProWorkOrderVO> listProWorkOrders(Long page, Long size, String orderNo, String productName, String scope) {
+        // dataScope=ALL 的用户（管理员等），mine 等同于 all
+        boolean isMine = "mine".equals(scope) && !"ALL".equals(BaseContext.getCurrentDataScope());
         boolean hasFilter = (orderNo != null && !orderNo.isBlank())
-                || (productName != null && !productName.isBlank());
+                || (productName != null && !productName.isBlank())
+                || isMine;
         Page<ProWorkOrder> pageParam = new Page<>(page, size);
         IPage<ProWorkOrder> pageResult;
+
         if (hasFilter) {
-            pageResult = proWorkOrderMapper.selectPageByCondition(pageParam, orderNo, productName);
+            Long currentUserId = null;
+            if ("mine".equals(scope) && !"ALL".equals(BaseContext.getCurrentDataScope())) {
+                currentUserId = BaseContext.getCurrentId();
+            }
+            pageResult = proWorkOrderMapper.selectPageByCondition(pageParam, orderNo, productName, currentUserId);
         } else {
             pageResult = proWorkOrderMapper.selectPage(pageParam, null);
         }
@@ -133,6 +155,113 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
 
         proWorkOrderMapper.deleteById(id);
         log.info("删除生产工单成功：workOrderId={}", id);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public ProWorkOrderVO assignAssignee(Long workOrderId, Long userId) {
+        ProWorkOrder existing = proWorkOrderMapper.selectById(workOrderId);
+        if (existing == null) {
+            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+        // 已关闭工单不能重新指派
+        if (ORDER_CLOSED.equals(existing.getStatus())) {
+            throw new BaseException("已关闭的工单不可指派执行人");
+        }
+        if (existing.getAssigneeUserId() != null) {
+            throw new BaseException("该工单已指派执行人，请使用更换操作");
+        }
+
+        // 校验目标用户是否可用
+        SysUser user = sysUserMapper.selectById(userId);
+        if (user == null) {
+            throw new BaseException("用户不存在");
+        }
+        if ("1".equals(user.getStatus())) {
+            throw new BaseException("禁用的用户不可被指派");
+        }
+
+        ProWorkOrder entity = new ProWorkOrder();
+        entity.setWorkOrderId(workOrderId);
+        entity.setAssigneeUserId(userId);
+        proWorkOrderMapper.updateById(entity);
+        log.info("指派执行人成功：workOrderId={}, assigneeUserId={}", workOrderId, userId);
+
+        ProWorkOrder updated = proWorkOrderMapper.selectById(workOrderId);
+        return toVO(updated);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public ProWorkOrderVO reassignAssignee(Long workOrderId, Long userId) {
+        ProWorkOrder existing = proWorkOrderMapper.selectById(workOrderId);
+        if (existing == null) {
+            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+        if (ORDER_CLOSED.equals(existing.getStatus())) {
+            throw new BaseException("已关闭的工单不可更换执行人");
+        }
+
+        SysUser user = sysUserMapper.selectById(userId);
+        if (user == null) {
+            throw new BaseException("用户不存在");
+        }
+        if ("1".equals(user.getStatus())) {
+            throw new BaseException("禁用的用户不可被指派");
+        }
+
+        Long oldAssigneeUserId = existing.getAssigneeUserId();
+        ProWorkOrder entity = new ProWorkOrder();
+        entity.setWorkOrderId(workOrderId);
+        entity.setAssigneeUserId(userId);
+        proWorkOrderMapper.updateById(entity);
+        log.info("更换执行人成功：workOrderId={}, oldAssigneeUserId={}, newAssigneeUserId={}", workOrderId, oldAssigneeUserId, userId);
+
+        ProWorkOrder updated = proWorkOrderMapper.selectById(workOrderId);
+        return toVO(updated);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public ProWorkOrderVO unassignAssignee(Long workOrderId) {
+        ProWorkOrder existing = proWorkOrderMapper.selectById(workOrderId);
+        if (existing == null) {
+            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+        if (ORDER_CLOSED.equals(existing.getStatus())) {
+            throw new BaseException("已关闭的工单不可取消指派");
+        }
+
+        ProWorkOrder entity = new ProWorkOrder();
+        entity.setWorkOrderId(workOrderId);
+        entity.setAssigneeUserId(null);
+        proWorkOrderMapper.updateById(entity);
+        log.info("取消指派成功：workOrderId={}, oldAssigneeUserId={}", workOrderId, existing.getAssigneeUserId());
+
+        ProWorkOrder updated = proWorkOrderMapper.selectById(workOrderId);
+        return toVO(updated);
+    }
+
+    @Override
+    public List<SimpleUserVO> getActiveUsersForAssignment() {
+        List<SysUser> users = sysUserMapper.selectList(
+                new LambdaQueryWrapper<SysUser>().eq(SysUser::getStatus, "0")
+        );
+        List<SimpleUserVO> result = new ArrayList<>();
+        for (SysUser user : users) {
+            String roleKey = null;
+            if (user.getRoleId() != null) {
+                SysRole role = sysRoleMapper.selectById(user.getRoleId());
+                if (role != null) roleKey = role.getRoleKey();
+            }
+            result.add(SimpleUserVO.builder()
+                    .userId(user.getUserId())
+                    .username(user.getUsername())
+                    .nickname(user.getNickname())
+                    .roleKey(roleKey)
+                    .build());
+        }
+        return result;
     }
 
     private void checkWorkOrderNoUnique(String workOrderNo, Long excludeId) {

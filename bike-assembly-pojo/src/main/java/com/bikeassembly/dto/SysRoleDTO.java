@@ -21,9 +21,14 @@ public class SysRoleDTO implements Serializable {
     /** 角色编码 */
     @NotBlank(message = "角色编码不能为空", groups = OnCreate.class)
     private String roleKey;
+    /** 数据范围 */
+    @Size(max = 16, message = "数据范围长度不能超过16")
+    private String dataScope;
     /** 状态 */
     @Size(max = 1, message = "状态长度不能超过1")
     private String status;
+    /** 分配菜单/权限ID列表 */
+    private java.util.List<Long> menuIds;
     /** 创建时间 */
     private LocalDateTime createTime;
 }

@@ -6,6 +6,8 @@ import com.bikeassembly.entity.SysMenu;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.vo.SysMenuVO;
 
+import java.util.List;
+
 public interface SysMenuService extends IService<SysMenu> {
 
     SysMenuVO saveMenu(SysMenuDTO dto);
@@ -17,4 +19,14 @@ public interface SysMenuService extends IService<SysMenu> {
     PageResult<SysMenuVO> listMenus(Long page, Long size);
 
     void deleteMenu(Long id);
+
+    /**
+     * 查询所有权限标识（menu_type='F', status='0'）
+     */
+    List<SysMenuVO> listAllPerms();
+
+    /**
+     * 查询所有菜单，按树形结构返回
+     */
+    List<SysMenuVO> listMenuTree();
 }

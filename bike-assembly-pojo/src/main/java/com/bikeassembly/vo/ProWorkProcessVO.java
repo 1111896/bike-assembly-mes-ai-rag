@@ -21,6 +21,8 @@ public class ProWorkProcessVO implements Serializable {
     private Long equipmentId;
     /** 操作人 */
     private String operator;
+    /** 操作人ID */
+    private Long operatorUserId;
     /** 开始时间 */
     private LocalDateTime startTime;
     /** 结束时间 */

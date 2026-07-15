@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { STORAGE_KEYS } from '@/constants'
 import type { UserInfo } from '@/types/api'
+import { getUserProfile } from '@/api/auth'
 
 /**
  * 用户状态 Store。
@@ -43,9 +44,48 @@ export const useUserStore = defineStore('user', () => {
    */
   function login(info: UserInfo): void {
     userInfo.value = info
+    persistUserInfo()
+  }
+
+  /**
+   * 从远端刷新用户档案信息（权限、角色等）。
+   * 失败时抛出异常供调用方处理，不再静默吞掉。
+   */
+  async function refreshProfile(): Promise<void> {
+    const profile = await getUserProfile()
+    if (userInfo.value) {
+      userInfo.value = {
+        ...userInfo.value,
+        permissions: profile.permissions ?? [],
+        dataScope: profile.dataScope ?? 'SELF',
+      }
+      persistUserInfo()
+    }
+  }
+
+  /**
+   * 手动设置权限信息。
+   */
+  function setPermissions(permissions: string[], dataScope: string): void {
+    if (userInfo.value) {
+      userInfo.value = {
+        ...userInfo.value,
+        permissions,
+        dataScope,
+      }
+      persistUserInfo()
+    }
+  }
+
+  /**
+   * 持久化当前 userInfo 到本地存储。
+   */
+  function persistUserInfo(): void {
     try {
-      uni.setStorageSync(STORAGE_KEYS.TOKEN, info.token)
-      uni.setStorageSync(STORAGE_KEYS.USER_INFO, JSON.stringify(info))
+      if (userInfo.value) {
+        uni.setStorageSync(STORAGE_KEYS.TOKEN, userInfo.value.token)
+        uni.setStorageSync(STORAGE_KEYS.USER_INFO, JSON.stringify(userInfo.value))
+      }
     } catch {
       // 存储写入失败不影响内存状态
     }
@@ -64,5 +104,5 @@ export const useUserStore = defineStore('user', () => {
     }
   }
 
-  return { userInfo, token, nickname, username, isLoggedIn, login, logout }
+  return { userInfo, token, nickname, username, isLoggedIn, login, logout, setPermissions, refreshProfile }
 })

@@ -61,3 +61,4 @@ bike-assembly-mes-miniapp/unpackage/
 bike-assembly-mes-miniapp/.env.local
 bike-assembly-mes-miniapp/.env.*.local
 
+bike-assembly-server/src/main/resources/application.yml

@@ -27,6 +27,9 @@ public class SysOperLog implements Serializable {
     /** 操作人 */
     @TableField("oper_user")
     private String operUser;
+    /** 操作用户ID */
+    @TableField("oper_user_id")
+    private Long operUserId;
     /** IP地址 */
     @TableField("oper_ip")
     private String operIp;

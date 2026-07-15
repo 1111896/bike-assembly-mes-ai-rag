@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bikeassembly.constant.MessageConstant;
+import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.dto.QmsInspectionDTO;
 import com.bikeassembly.dto.message.QualityMessageDTO;
 import com.bikeassembly.entity.QmsInspection;
@@ -20,11 +21,10 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-
 import java.util.List;
-
 import java.util.stream.Collectors;
 
 @Service
@@ -38,11 +38,18 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
     @Autowired
     private ObjectProvider<MessageProducerService> messageProducerProvider;
 
+    /**
+     * 质检状态机：
+     * 0 = 待检 → 1 = 已录入 → 2 = 已确认
+     */
+    private static final String STATUS_PENDING = "0";
+    private static final String STATUS_ENTERED = "1";
+    private static final String STATUS_CONFIRMED = "2";
+
     @Override
     public QmsInspectionVO saveQmsInspection(QmsInspectionDTO dto) {
         checkInspectionNoUnique(dto.getInspectionNo(), null);
 
-        // FK 预校验：工单
         if (dto.getWorkOrderId() != null
                 && proWorkOrderMapper.selectById(dto.getWorkOrderId()) == null) {
             throw new BaseException("工单不存在");
@@ -52,7 +59,6 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
         qmsInspectionMapper.insert(entity);
         log.info("新增质检单成功：inspectionId={}, inspectionNo={}", entity.getInspectionId(), entity.getInspectionNo());
 
-        // 发送 RabbitMQ 质检消息（RabbitMQ 未启用时优雅降级）
         sendQualityMessageSafely(entity);
 
         return toVO(entity);
@@ -64,19 +70,56 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
         if (existing == null) {
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
         }
+        // 已确认记录不允许修改
+        if (STATUS_CONFIRMED.equals(existing.getStatus())) {
+            throw new BaseException("已确认的质检单不可修改");
+        }
 
         checkInspectionNoUnique(dto.getInspectionNo(), id);
 
-        // FK 预校验：工单
         if (dto.getWorkOrderId() != null
                 && proWorkOrderMapper.selectById(dto.getWorkOrderId()) == null) {
             throw new BaseException("工单不存在");
         }
 
+        // 禁止前端传入 user_id 字段
+        dto.setInspectorUserId(null);
+
         QmsInspection entity = toEntity(dto);
         entity.setInspectionId(id);
         qmsInspectionMapper.updateById(entity);
         log.info("修改质检单成功：inspectionId={}", id);
+
+        QmsInspection updated = qmsInspectionMapper.selectById(id);
+        return toVO(updated);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public QmsInspectionVO confirmInspection(Long id) {
+        QmsInspection existing = qmsInspectionMapper.selectById(id);
+        if (existing == null) {
+            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+
+        // 状态机校验：只能从已录入变为已确认
+        if (!STATUS_ENTERED.equals(existing.getStatus())) {
+            if (STATUS_CONFIRMED.equals(existing.getStatus())) {
+                throw new BaseException("该质检单已确认，请勿重复操作");
+            }
+            if (STATUS_PENDING.equals(existing.getStatus())) {
+                throw new BaseException("待检的质检单请先录入检验结果");
+            }
+            throw new BaseException("当前状态不允许确认操作");
+        }
+
+        Long currentUserId = BaseContext.getCurrentId();
+        QmsInspection entity = new QmsInspection();
+        entity.setInspectionId(id);
+        entity.setStatus(STATUS_CONFIRMED);
+        entity.setInspectorUserId(currentUserId);
+        qmsInspectionMapper.updateById(entity);
+        log.info("确认质检单成功：inspectionId={}, inspectorUserId={}", id, currentUserId);
 
         QmsInspection updated = qmsInspectionMapper.selectById(id);
         return toVO(updated);
@@ -92,14 +135,21 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
     }
 
     @Override
-    public PageResult<QmsInspectionVO> listQmsInspections(Long page, Long size, String inspectionNo, String itemName, String inspector) {
+    public PageResult<QmsInspectionVO> listQmsInspections(Long page, Long size, String inspectionNo, String itemName, String inspector, String scope) {
+        // dataScope=ALL 的用户（管理员等），mine 等同于 all
+        boolean isMine = "mine".equals(scope) && !"ALL".equals(BaseContext.getCurrentDataScope());
         boolean hasFilter = (inspectionNo != null && !inspectionNo.isBlank())
                 || (itemName != null && !itemName.isBlank())
-                || (inspector != null && !inspector.isBlank());
+                || (inspector != null && !inspector.isBlank())
+                || isMine;
         Page<QmsInspection> pageParam = new Page<>(page, size);
         IPage<QmsInspection> pageResult;
         if (hasFilter) {
-            pageResult = qmsInspectionMapper.selectPageByCondition(pageParam, inspectionNo, itemName, inspector);
+            Long inspectorUserId = null;
+            if (isMine) {
+                inspectorUserId = BaseContext.getCurrentId();
+            }
+            pageResult = qmsInspectionMapper.selectPageByCondition(pageParam, inspectionNo, itemName, inspector, inspectorUserId);
         } else {
             pageResult = qmsInspectionMapper.selectPage(pageParam, null);
         }
@@ -148,13 +198,6 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
         return vo;
     }
 
-    /**
-     * 安全发送质检单创建消息。
-     * <p>
-     * 当 RabbitMQ 未启用（{@code app.rabbitmq.enabled=false}）时，
-     * {@code MessageProducerService} Bean 不存在，通过 {@code ObjectProvider} 优雅降级。
-     * 发送失败不影响主业务创建结果。
-     */
     private void sendQualityMessageSafely(QmsInspection entity) {
         try {
             MessageProducerService producer = messageProducerProvider.getIfAvailable();

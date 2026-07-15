@@ -33,6 +33,12 @@ public class SysUser implements Serializable {
     /** 角色ID */
     @TableField("role_id")
     private Long roleId;
+    /** 微信openid */
+    @TableField("openid")
+    private String openid;
+    /** 微信头像 */
+    @TableField("avatar")
+    private String avatar;
     /** 状态 */
     @TableField("status")
     private String status;

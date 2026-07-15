@@ -4,6 +4,22 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.bikeassembly.mapper.AndonAlertMapper">
 
-    <!-- 基础 CRUD 已由 MyBatis-Plus 提供，后续复杂 SQL 可以写在这里 -->
+    <select id="selectPageByCondition" resultType="com.bikeassembly.entity.AndonAlert">
+        SELECT *
+        FROM andon_alert
+        <where>
+            <if test="reporterUserId != null">
+                AND reporter_user_id = #{reporterUserId}
+            </if>
+            <if test="handlerUserId != null">
+                AND handler_user_id = #{handlerUserId}
+            </if>
+            <if test="isPending != null and isPending == true">
+                AND handler_user_id IS NULL
+                AND status = '0'
+            </if>
+        </where>
+        ORDER BY create_time DESC
+    </select>
 
 </mapper>

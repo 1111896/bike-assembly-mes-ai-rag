@@ -24,10 +24,14 @@ public class EqmRepairOrderDTO implements Serializable {
     private String faultDesc;
     /** 报修人 */
     private String reportUser;
+    /** 报修人ID */
+    private Long reporterUserId;
     /** 报修时间 */
     private LocalDateTime reportTime;
     /** 维修人 */
     private String repairUser;
+    /** 维修人ID */
+    private Long handlerUserId;
     /** 完成时间 */
     private LocalDateTime finishTime;
     /** 状态(CHAR(1)) */

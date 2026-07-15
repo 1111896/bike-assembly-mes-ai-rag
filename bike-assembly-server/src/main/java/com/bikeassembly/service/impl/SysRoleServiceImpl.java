@@ -11,6 +11,7 @@ import com.bikeassembly.entity.SysRole;
 import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.mapper.SysRoleMapper;
+import com.bikeassembly.service.SysRoleMenuService;
 import com.bikeassembly.service.SysRoleService;
 import com.bikeassembly.vo.SysRoleVO;
 import lombok.extern.slf4j.Slf4j;
@@ -28,6 +29,9 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
     @Autowired
     private SysRoleMapper sysRoleMapper;
 
+    @Autowired
+    private SysRoleMenuService sysRoleMenuService;
+
     @Override
     public SysRoleVO saveRole(SysRoleDTO dto) {
         checkRoleKeyUnique(dto.getRoleKey(), null);
@@ -35,6 +39,11 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
         SysRole entity = toEntity(dto);
         sysRoleMapper.insert(entity);
         log.info("新增角色成功：roleId={}, roleKey={}", entity.getRoleId(), entity.getRoleKey());
+
+        // 保存菜单/权限关联
+        if (dto.getMenuIds() != null) {
+            sysRoleMenuService.assignMenus(entity.getRoleId(), dto.getMenuIds());
+        }
 
         return toVO(entity);
     }
@@ -50,8 +59,14 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
 
         SysRole entity = toEntity(dto);
         entity.setRoleId(id);
+        entity.setDataScope(dto.getDataScope());
         sysRoleMapper.updateById(entity);
         log.info("修改角色成功：roleId={}", id);
+
+        // 更新菜单/权限关联
+        if (dto.getMenuIds() != null) {
+            sysRoleMenuService.assignMenus(id, dto.getMenuIds());
+        }
 
         SysRole updated = sysRoleMapper.selectById(id);
         return toVO(updated);

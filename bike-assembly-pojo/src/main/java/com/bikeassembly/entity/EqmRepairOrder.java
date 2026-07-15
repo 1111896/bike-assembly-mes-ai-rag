@@ -27,12 +27,18 @@ public class EqmRepairOrder implements Serializable {
     /** 报修人 */
     @TableField("report_user")
     private String reportUser;
+    /** 报修人ID */
+    @TableField("reporter_user_id")
+    private Long reporterUserId;
     /** 报修时间 */
     @TableField("report_time")
     private LocalDateTime reportTime;
     /** 维修人 */
     @TableField("repair_user")
     private String repairUser;
+    /** 维修人ID */
+    @TableField("handler_user_id")
+    private Long handlerUserId;
     /** 完成时间 */
     @TableField("finish_time")
     private LocalDateTime finishTime;

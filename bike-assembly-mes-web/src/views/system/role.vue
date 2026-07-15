@@ -19,6 +19,13 @@
       <el-table-column prop="roleId" label="ID" width="80" />
       <el-table-column prop="roleName" label="角色名称" min-width="140" />
       <el-table-column prop="roleKey" label="角色编码" width="160" />
+      <el-table-column prop="dataScope" label="数据范围" width="100">
+        <template #default="{ row }">
+          <el-tag :type="row.dataScope === 'ALL' ? 'warning' : 'info'" size="small">
+            {{ row.dataScope === 'ALL' ? '全部数据' : '仅本人' }}
+          </el-tag>
+        </template>
+      </el-table-column>
       <el-table-column prop="status" label="状态" width="100">
         <template #default="{ row }">
           <el-tag :type="row.status === '0' ? 'success' : 'danger'" size="small">
@@ -55,8 +62,9 @@
     <el-dialog
       v-model="dialogVisible"
       :title="isEdit ? '编辑角色' : '新增角色'"
-      width="500px"
+      width="640px"
       :close-on-click-modal="false"
+      @open="onDialogOpen"
     >
       <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">
         <el-form-item label="角色名称" prop="roleName">
@@ -65,11 +73,30 @@
         <el-form-item label="角色编码" prop="roleKey">
           <el-input v-model="form.roleKey" placeholder="请输入角色编码，如 ROLE_ADMIN" />
         </el-form-item>
+        <el-form-item label="数据范围" prop="dataScope">
+          <el-radio-group v-model="form.dataScope">
+            <el-radio value="SELF">仅本人数据</el-radio>
+            <el-radio value="ALL">全部数据</el-radio>
+          </el-radio-group>
+        </el-form-item>
         <el-form-item label="状态" prop="status">
           <el-radio-group v-model="form.status">
             <el-radio value="0">启用</el-radio>
             <el-radio value="1">禁用</el-radio>
           </el-radio-group>
+        </el-form-item>
+        <el-form-item label="权限分配">
+          <div v-if="permTreeLoading" style="color:#909399; padding:8px 0;">加载权限中...</div>
+          <el-tree
+            v-else
+            ref="permTreeRef"
+            :data="permTreeData"
+            show-checkbox
+            node-key="menuId"
+            :props="{ label: 'menuName', children: 'children' }"
+            :default-checked-keys="checkedMenuIds"
+            style="max-height:320px; overflow-y:auto; border:1px solid #dcdfe6; border-radius:4px; padding:8px;"
+          />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -81,12 +108,14 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, onMounted } from 'vue'
+import { reactive, ref, onMounted, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
+import type { ElTree } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
-import { getSysRoleList, createSysRole, updateSysRole, deleteSysRole } from '@/api/sysRole'
-import type { SysRole } from '@/types/api'
+import { getSysRoleList, createSysRole, updateSysRole, deleteSysRole, getRoleMenuIds } from '@/api/sysRole'
+import { getSysMenuTree } from '@/api/sysMenu'
+import type { SysRole, SysMenuVO } from '@/types/api'
 
 const tableData = ref<SysRole[]>([])
 const loading = ref(false)
@@ -94,7 +123,12 @@ const dialogVisible = ref(false)
 const isEdit = ref(false)
 const submitting = ref(false)
 const formRef = ref<FormInstance>()
+const permTreeRef = ref<InstanceType<typeof ElTree>>()
 const editId = ref<number>()
+
+const permTreeData = ref<SysMenuVO[]>([])
+const checkedMenuIds = ref<number[]>([])
+const permTreeLoading = ref(false)
 
 const searchForm = reactive({
   roleName: '',
@@ -106,6 +140,7 @@ const total = ref(0)
 const form = reactive<SysRole>({
   roleName: '',
   roleKey: '',
+  dataScope: 'SELF',
   status: '0'
 })
 
@@ -114,6 +149,7 @@ function getFormRules(_isEdit: boolean): FormRules {
   return {
     roleName: [{ required: true, message: '请输入角色名称', trigger: 'blur' }],
     roleKey: [{ required: true, message: '请输入角色编码', trigger: 'blur' }],
+    dataScope: [{ required: true, message: '请选择数据范围', trigger: 'change' }],
     status: [{ required: true, message: '请选择状态', trigger: 'change' }]
   }
 }
@@ -148,7 +184,7 @@ function handleSearch() {
 }
 
 function resetSearch() {
-    query.page = 1
+  query.page = 1
   searchForm.roleName = ''
   searchForm.roleKey = ''
   fetchList()
@@ -157,7 +193,42 @@ function resetSearch() {
 function resetForm() {
   form.roleName = ''
   form.roleKey = ''
+  form.dataScope = 'SELF'
   form.status = '0'
+  checkedMenuIds.value = []
+  nextTick(() => {
+    permTreeRef.value?.setCheckedKeys([])
+  })
+}
+
+/** 对话框打开时加载权限树，编辑时加载已分配菜单 */
+async function onDialogOpen() {
+  permTreeLoading.value = true
+  try {
+    const tree = await getSysMenuTree()
+    permTreeData.value = tree || []
+
+    if (isEdit.value && editId.value) {
+      try {
+        const menuIds = await getRoleMenuIds(editId.value)
+        checkedMenuIds.value = Array.isArray(menuIds) ? menuIds : []
+      } catch {
+        checkedMenuIds.value = []
+      }
+    } else {
+      checkedMenuIds.value = []
+    }
+
+    await nextTick()
+    if (checkedMenuIds.value.length > 0) {
+      permTreeRef.value?.setCheckedKeys(checkedMenuIds.value)
+    }
+  } catch {
+    permTreeData.value = []
+    checkedMenuIds.value = []
+  } finally {
+    permTreeLoading.value = false
+  }
 }
 
 function handleAdd() {
@@ -173,6 +244,7 @@ function handleEdit(row: SysRole) {
   editId.value = row.roleId
   form.roleName = row.roleName
   form.roleKey = row.roleKey
+  form.dataScope = row.dataScope || 'SELF'
   form.status = row.status
   rules.value = getFormRules(true)
   dialogVisible.value = true
@@ -184,11 +256,21 @@ async function handleSubmit() {
 
   submitting.value = true
   try {
+    // 获取当前树中半选和全选的节点 key
+    const halfCheckedKeys = permTreeRef.value?.getHalfCheckedKeys() as number[] || []
+    const checkedKeys = permTreeRef.value?.getCheckedKeys() as number[] || []
+    const allMenuIds = [...checkedKeys, ...halfCheckedKeys]
+
+    const payload = {
+      ...form,
+      menuIds: allMenuIds
+    }
+
     if (isEdit.value && editId.value) {
-      await updateSysRole(editId.value, { ...form })
+      await updateSysRole(editId.value, payload)
       ElMessage.success('编辑成功')
     } else {
-      await createSysRole({ ...form })
+      await createSysRole(payload)
       ElMessage.success('新增成功')
     }
     dialogVisible.value = false

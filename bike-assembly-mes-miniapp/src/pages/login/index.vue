@@ -44,6 +44,22 @@
       >
         {{ submitting ? '登录中...' : '登 录' }}
       </button>
+
+      <!-- 微信登录分隔线 -->
+      <view class="login-divider">
+        <text class="divider-text">或</text>
+      </view>
+
+      <!-- 微信一键登录按钮 -->
+      <button
+        class="wechat-btn"
+        :loading="submitting"
+        :disabled="submitting"
+        @click="handleWxLogin"
+      >
+        <text class="wechat-btn-icon">💬</text>
+        微信一键登录
+      </button>
     </view>
 
     <view class="login-footer">
@@ -55,9 +71,9 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { loginApi } from '@/api/auth'
+import { loginApi, wxLoginApi } from '@/api/auth'
 import { useUserStore } from '@/stores/user'
-import type { LoginRequest } from '@/types/api'
+import type { LoginRequest, WxLoginResponse } from '@/types/api'
 
 const userStore = useUserStore()
 const submitting = ref(false)
@@ -103,12 +119,62 @@ async function handleLogin(): Promise<void> {
     }
     userStore.login(userInfo)
 
+    // 获取用户权限信息
+    try {
+      await userStore.refreshProfile()
+    } catch {
+      // 权限刷新失败不阻塞登录，首页会再次尝试
+    }
+
     uni.showToast({ title: '登录成功', icon: 'success', duration: 1000 })
     setTimeout(() => {
       uni.reLaunch({ url: '/pages/home/index' })
     }, 1000)
   } catch {
     // 错误信息已由 request 层统一展示，此处仅确保状态恢复
+  } finally {
+    submitting.value = false
+  }
+}
+
+/** 微信一键登录 */
+async function handleWxLogin(): Promise<void> {
+  submitting.value = true
+  try {
+    // 1. 调用微信登录获取临时 code
+    const loginRes = await uni.login({ provider: 'weixin' })
+
+    // 2. 调用后端微信登录接口
+    const res: WxLoginResponse = await wxLoginApi({ code: loginRes.code })
+
+    if (res.status === 1) {
+      // 完整登录成功
+      userStore.login({
+        id: res.userId!,
+        username: res.username!,
+        nickname: res.nickname!,
+        roleId: res.roleId!,
+        token: res.token!,
+      })
+      // 获取用户权限信息
+      try {
+        await userStore.refreshProfile()
+      } catch {
+        // 权限刷新失败不阻塞登录，首页会再次尝试
+      }
+      uni.showToast({ title: '登录成功', icon: 'success', duration: 1000 })
+      setTimeout(() => {
+        uni.reLaunch({ url: '/pages/home/index' })
+      }, 1000)
+    } else {
+      // 需要绑定或选择角色，跳转到绑定页
+      uni.setStorageSync('wxTempToken', res.tempToken)
+      uni.setStorageSync('wxUserId', res.userId)
+      uni.setStorageSync('wxAvailableRoles', JSON.stringify(res.availableRoles || []))
+      uni.navigateTo({ url: '/pages/account-bind/index' })
+    }
+  } catch {
+    // 错误信息已由 request 层统一展示
   } finally {
     submitting.value = false
   }
@@ -231,6 +297,55 @@ async function handleLogin(): Promise<void> {
 
 .login-btn--loading {
   opacity: 0.7;
+}
+
+.login-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 36rpx 0;
+}
+
+.login-divider::before,
+.login-divider::after {
+  content: '';
+  flex: 1;
+  height: 1rpx;
+  background: #e5e9ef;
+}
+
+.divider-text {
+  padding: 0 24rpx;
+  font-size: 26rpx;
+  color: #8492a6;
+}
+
+.wechat-btn {
+  width: 100%;
+  height: 92rpx;
+  line-height: 92rpx;
+  background: #07C160;
+  color: #ffffff;
+  font-size: 32rpx;
+  font-weight: 600;
+  border-radius: 12rpx;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wechat-btn::after {
+  border: none;
+}
+
+.wechat-btn:active {
+  opacity: 0.85;
+}
+
+.wechat-btn-icon {
+  font-size: 36rpx;
+  margin-right: 12rpx;
 }
 
 .login-footer {

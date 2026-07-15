@@ -2,6 +2,9 @@ package com.bikeassembly.interceptor;
 
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.context.BaseContext;
+import com.bikeassembly.entity.SysUser;
+import com.bikeassembly.mapper.SysUserMapper;
+import com.bikeassembly.service.PermissionService;
 import com.bikeassembly.utils.JwtUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
@@ -11,7 +14,6 @@ import io.jsonwebtoken.MalformedJwtException;
 import io.jsonwebtoken.security.SignatureException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -19,21 +21,30 @@ import org.springframework.web.servlet.HandlerInterceptor;
 
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
- * JWT 拦截器：校验 admin 端请求的 token，并将 userId 放入 BaseContext。
+ * JWT 拦截器：校验 admin 端请求的 token，加载权限到 BaseContext。
  * 注意：拦截器 preHandle 中的异常不会被 @RestControllerAdvice 捕获，
  * 因此这里直接写 JSON 响应。
  */
 @Component
 @Slf4j
-@RequiredArgsConstructor
 public class JwtTokenAdminInterceptor implements HandlerInterceptor {
 
     private final JwtUtil jwtUtil;
+    private final PermissionService permissionService;
+    private final SysUserMapper sysUserMapper;
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper()
             .registerModule(new JavaTimeModule());
+
+    public JwtTokenAdminInterceptor(JwtUtil jwtUtil, PermissionService permissionService,
+                                     SysUserMapper sysUserMapper) {
+        this.jwtUtil = jwtUtil;
+        this.permissionService = permissionService;
+        this.sysUserMapper = sysUserMapper;
+    }
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
@@ -58,8 +69,30 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
         try {
             Claims claims = jwtUtil.parseToken(token);
             Long userId = claims.get("userId", Long.class);
+
+            // 检查账号状态
+            SysUser user = sysUserMapper.selectById(userId);
+            if (user == null) {
+                log.warn("用户不存在：userId={}", userId);
+                writeErrorResponse(response, HttpStatus.UNAUTHORIZED, "用户不存在");
+                return false;
+            }
+            if ("1".equals(user.getStatus())) {
+                log.warn("账号已禁用：userId={}", userId);
+                writeErrorResponse(response, HttpStatus.FORBIDDEN, MessageConstant.ACCOUNT_DISABLED_LOGOUT);
+                return false;
+            }
+
             BaseContext.setCurrentId(userId);
-            log.debug("JWT 校验通过，userId={}, URI={}", userId, request.getRequestURI());
+
+            // 加载权限和数据范围
+            List<String> permissions = List.copyOf(permissionService.getUserPermissions(userId));
+            BaseContext.setCurrentPermissions(permissions);
+            String dataScope = permissionService.getUserDataScope(userId);
+            BaseContext.setCurrentDataScope(dataScope);
+
+            log.debug("Admin JWT 校验通过，userId={}, URI={}, permCount={}",
+                    userId, request.getRequestURI(), permissions.size());
             return true;
         } catch (ExpiredJwtException e) {
             log.warn("token 已过期，URI={}", request.getRequestURI());
@@ -80,7 +113,7 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception ex)
             throws Exception {
         // 清理 ThreadLocal，防止内存泄漏
-        BaseContext.removeCurrentId();
+        BaseContext.removeAll();
     }
 
     /**

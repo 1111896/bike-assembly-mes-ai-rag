@@ -1,5 +1,6 @@
 package com.bikeassembly.controller.admin;
 
+import com.bikeassembly.annotation.RequirePermission;
 import com.bikeassembly.dto.SysUserDTO;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
@@ -29,6 +30,7 @@ public class SysUserController {
     private SysUserService sysUserService;
 
     @GetMapping("/list")
+    @RequirePermission("admin:user:view")
     public Result<PageResult<SysUserVO>> list(@RequestParam(defaultValue = "1") Long page,
                                                 @RequestParam(defaultValue = "15") Long size,
                                                 @RequestParam(required = false) String username,
@@ -38,24 +40,28 @@ public class SysUserController {
     }
 
     @GetMapping("/{id}")
+    @RequirePermission("admin:user:view")
     public Result<SysUserVO> getById(@PathVariable Long id) {
         SysUserVO vo = sysUserService.getUserById(id);
         return Result.success(vo);
     }
 
     @PostMapping
+    @RequirePermission("admin:user:manage")
     public Result<SysUserVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody SysUserDTO dto) {
         SysUserVO vo = sysUserService.saveUser(dto);
         return Result.success(vo);
     }
 
     @PutMapping("/{id}")
+    @RequirePermission("admin:user:manage")
     public Result<SysUserVO> update(@PathVariable Long id, @Validated @RequestBody SysUserDTO dto) {
         SysUserVO vo = sysUserService.updateUser(id, dto);
         return Result.success(vo);
     }
 
     @DeleteMapping("/{id}")
+    @RequirePermission("admin:user:manage")
     public Result<Void> delete(@PathVariable Long id) {
         sysUserService.deleteUser(id);
         return Result.success();

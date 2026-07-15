@@ -31,6 +31,8 @@ public class ProWorkOrderVO implements Serializable {
     private Long workUnitId;
     /** 工艺路线ID */
     private Long routeId;
+    /** 指派执行人ID */
+    private Long assigneeUserId;
     /** 工单状态 */
     private String status;
     /** 创建时间 */

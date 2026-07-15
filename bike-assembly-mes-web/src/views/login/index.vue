@@ -44,9 +44,16 @@ async function handleLogin() {
     const res = await axios.post('/admin/user/login', form)
     if (res.data?.code === 1) {
       const u = res.data.data
-      const userInfo = { id: u.id, username: u.username, nickname: u.nickname, roleId: u.roleId, token: u.token }
-      localStorage.setItem('token', u.token)
-      localStorage.setItem('userInfo', JSON.stringify(userInfo))
+      const { useUserStore } = await import('@/stores/user')
+      useUserStore().login({
+        id: u.id,
+        username: u.username,
+        nickname: u.nickname,
+        roleId: u.roleId,
+        token: u.token,
+        permissions: u.permissions || [],
+        dataScope: u.dataScope || 'SELF'
+      })
       ElMessage.success('登录成功')
       router.replace('/dashboard')
     } else {

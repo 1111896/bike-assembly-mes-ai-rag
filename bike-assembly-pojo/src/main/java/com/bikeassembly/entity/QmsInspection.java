@@ -36,6 +36,9 @@ public class QmsInspection implements Serializable {
     /** 检验人 */
     @TableField("inspector")
     private String inspector;
+    /** 检验人ID */
+    @TableField("inspector_user_id")
+    private Long inspectorUserId;
     /** 检验时间 */
     @TableField("inspection_time")
     private LocalDateTime inspectionTime;

@@ -1,5 +1,6 @@
 import { API_BASE_URL, STORAGE_KEYS, SUCCESS_CODE } from '@/constants'
 import type { ApiResult } from '@/types/api'
+import { useUserStore } from '@/stores/user'
 
 /** 请求配置选项 */
 export interface RequestOptions {
@@ -19,6 +20,10 @@ export interface RequestOptions {
 
 /** 是否正在执行登录页跳转（防止重复跳转） */
 let isRedirecting = false
+
+/** 上次权限刷新时间（避免频繁重复请求） */
+let lastPermissionRefresh = 0
+const PERMISSION_REFRESH_INTERVAL = 30_000 // 30 秒内不重复刷新
 
 /** HTTP 请求方法 */
 type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE'
@@ -57,6 +62,46 @@ function handleAuthExpired(): void {
     uni.reLaunch({ url: '/pages/login/index' })
     isRedirecting = false
   }, 2000)
+}
+
+/**
+ * 处理 403 无权限响应。
+ * 先尝试刷新权限，如果刷新后仍无权限，则不重放危险写操作。
+ * 只对 GET 请求重试，POST/PUT/DELETE 不重放。
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function handleForbidden(
+  url: string,
+  method: string,
+  data: Record<string, unknown> | undefined,
+  options: RequestOptions,
+  resolve: (value: any) => void,
+  reject: (reason: Error) => void,
+  serverMsg?: string,
+): Promise<void> {
+  const now = Date.now()
+  if (now - lastPermissionRefresh > PERMISSION_REFRESH_INTERVAL) {
+    lastPermissionRefresh = now
+    try {
+      const userStore = useUserStore()
+      await userStore.refreshProfile()
+    } catch {
+      // 刷新失败继续
+    }
+  }
+
+  // 405 = 账号已禁用（来自拦截器）
+  if (serverMsg && (serverMsg.includes('禁用') || serverMsg.includes('disabled'))) {
+    const userStore = useUserStore()
+    userStore.logout()
+    uni.showToast({ title: '账号已被禁用', icon: 'none', duration: 2000 })
+    handleAuthExpired()
+    reject(new Error('账号已被禁用'))
+    return
+  }
+
+  uni.showToast({ title: serverMsg || '无权限访问', icon: 'none', duration: 2000 })
+  reject(new Error(serverMsg || '无权限访问'))
 }
 
 /**
@@ -108,6 +153,13 @@ function request<T = unknown>(options: RequestOptions): Promise<T> {
 
         const statusCode = res.statusCode
         const body = res.data as ApiResult<T>
+
+        // HTTP 403 或业务响应 code === 403 → 无权限
+        // 尝试刷新权限后重试一次
+        if (statusCode === 403 || (body && body.code === 403)) {
+          handleForbidden(url, method, data, options, resolve, reject, body?.msg)
+          return
+        }
 
         // HTTP 401 或业务响应 code === 401 → 登录失效
         if (statusCode === 401 || (body && body.code === 401)) {

@@ -21,5 +21,6 @@ public interface QmsInspectionMapper extends BaseMapper<QmsInspection> {
     IPage<QmsInspection> selectPageByCondition(Page<QmsInspection> page,
                                                 @Param("inspectionNo") String inspectionNo,
                                                 @Param("itemName") String itemName,
-                                                @Param("inspector") String inspector);
+                                                @Param("inspector") String inspector,
+                                                @Param("inspectorUserId") Long inspectorUserId);
 }

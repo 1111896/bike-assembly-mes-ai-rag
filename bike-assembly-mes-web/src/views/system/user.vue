@@ -20,7 +20,11 @@
       <el-table-column prop="username" label="用户名" width="120" />
       <el-table-column prop="nickname" label="昵称" width="120" />
       <el-table-column prop="phone" label="手机号" width="140" />
-      <el-table-column prop="roleId" label="角色ID" width="100" />
+      <el-table-column label="角色" width="120">
+        <template #default="{ row }">
+          {{ getRoleName(row.roleId) }}
+        </template>
+      </el-table-column>
       <el-table-column prop="status" label="状态" width="100">
         <template #default="{ row }">
           <el-tag :type="row.status === '0' ? 'success' : 'danger'" size="small">
@@ -73,8 +77,15 @@
         <el-form-item label="手机号" prop="phone">
           <el-input v-model="form.phone" placeholder="请输入手机号" />
         </el-form-item>
-        <el-form-item label="角色ID" prop="roleId">
-          <el-input-number v-model="form.roleId" :min="1" placeholder="请输入角色ID" />
+        <el-form-item label="角色" prop="roleId">
+          <el-select v-model="form.roleId" placeholder="请选择角色" style="width:100%">
+            <el-option
+              v-for="r in roleOptions"
+              :key="r.roleId"
+              :label="r.roleName"
+              :value="r.roleId"
+            />
+          </el-select>
         </el-form-item>
         <el-form-item label="状态" prop="status">
           <el-radio-group v-model="form.status">
@@ -97,7 +108,8 @@ import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
 import { getSysUserList, createSysUser, updateSysUser, deleteSysUser } from '@/api/sysUser'
-import type { SysUser } from '@/types/api'
+import { getSysRoleList } from '@/api/sysRole'
+import type { SysUser, SysRole } from '@/types/api'
 
 const tableData = ref<SysUser[]>([])
 const loading = ref(false)
@@ -106,6 +118,8 @@ const isEdit = ref(false)
 const submitting = ref(false)
 const formRef = ref<FormInstance>()
 const editId = ref<number>()
+
+const roleOptions = ref<SysRole[]>([])
 
 const searchForm = reactive({
   username: '',
@@ -136,7 +150,23 @@ const rules = computed<FormRules>(() => ({
 
 onMounted(() => {
   fetchList()
+  fetchRoleOptions()
 })
+
+async function fetchRoleOptions() {
+  try {
+    const res = await getSysRoleList({ page: 1, size: 999 })
+    roleOptions.value = Array.isArray(res?.records) ? res.records : (Array.isArray(res) ? res : [])
+  } catch {
+    roleOptions.value = []
+  }
+}
+
+function getRoleName(roleId: number | undefined): string {
+  if (roleId == null) return '-'
+  const role = roleOptions.value.find(r => r.roleId === roleId)
+  return role?.roleName || String(roleId)
+}
 
 async function fetchList() {
   loading.value = true
@@ -155,7 +185,7 @@ function handleSearch() {
 }
 
 function resetSearch() {
-    query.page = 1
+  query.page = 1
   searchForm.username = ''
   searchForm.nickname = ''
   fetchList()
@@ -166,7 +196,7 @@ function resetForm() {
   form.password = ''
   form.nickname = ''
   form.phone = ''
-  form.roleId = 1
+  form.roleId = roleOptions.value.length > 0 ? (roleOptions.value[0].roleId ?? 1) : 1
   form.status = '0'
 }
 

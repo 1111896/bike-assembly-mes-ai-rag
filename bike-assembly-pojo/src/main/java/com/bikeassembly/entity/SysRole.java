@@ -24,6 +24,9 @@ public class SysRole implements Serializable {
     /** 角色编码 */
     @TableField("role_key")
     private String roleKey;
+    /** 数据范围（ALL=全部 SELF=本人） */
+    @TableField("data_scope")
+    private String dataScope;
     /** 状态 */
     @TableField("status")
     private String status;

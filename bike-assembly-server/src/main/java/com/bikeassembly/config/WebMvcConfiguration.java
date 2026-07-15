@@ -1,6 +1,7 @@
 package com.bikeassembly.config;
 
 import com.bikeassembly.interceptor.JwtTokenAdminInterceptor;
+import com.bikeassembly.interceptor.JwtTokenAppInterceptor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Configuration;
@@ -15,6 +16,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class WebMvcConfiguration implements WebMvcConfigurer {
 
     private final JwtTokenAdminInterceptor jwtTokenAdminInterceptor;
+    private final JwtTokenAppInterceptor jwtTokenAppInterceptor;
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
@@ -35,6 +37,13 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
                         "/admin/user/logout",
                         "/admin/health",
                         "/favicon.ico"
+                );
+
+        log.info("注册 App JWT 拦截器...");
+        registry.addInterceptor(jwtTokenAppInterceptor)
+                .addPathPatterns("/app/**")
+                .excludePathPatterns(
+                        "/app/user/wx-login"
                 );
     }
 
