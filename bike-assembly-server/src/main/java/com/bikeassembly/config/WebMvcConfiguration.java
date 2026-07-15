@@ -35,6 +35,7 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
                 .excludePathPatterns(
                         "/admin/user/login",
                         "/admin/user/logout",
+                        "/admin/user/refresh-token",
                         "/admin/health",
                         "/favicon.ico"
                 );
@@ -43,7 +44,8 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
         registry.addInterceptor(jwtTokenAppInterceptor)
                 .addPathPatterns("/app/**")
                 .excludePathPatterns(
-                        "/app/user/wx-login"
+                        "/app/user/wx-login",
+                        "/app/user/refresh-token"
                 );
     }
 

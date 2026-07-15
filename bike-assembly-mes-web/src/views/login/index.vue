@@ -50,13 +50,17 @@ async function handleLogin() {
       const userStore = useUserStore()
       const permissionStore = usePermissionStore()
 
+      // 保存双 Token
+      if (u.accessToken) localStorage.setItem('token', u.accessToken)
+      if (u.refreshToken) localStorage.setItem('refreshToken', u.refreshToken)
+
       // 保存用户信息
       userStore.login({
         id: u.id,
         username: u.username,
         nickname: u.nickname,
         roleId: u.roleId,
-        token: u.token,
+        token: u.accessToken || u.token,
         permissions: u.permissions || [],
         dataScope: u.dataScope || 'SELF'
       })

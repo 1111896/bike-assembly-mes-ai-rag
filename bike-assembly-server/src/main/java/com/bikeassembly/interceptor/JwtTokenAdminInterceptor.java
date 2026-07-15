@@ -65,10 +65,27 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
             return false;
         }
 
-        // 解析 JWT
+        // 解析 JWT（仅使用 admin 密钥）
         try {
-            Claims claims = jwtUtil.parseToken(token);
+            Claims claims = jwtUtil.parseTokenWithAdminKey(token);
             Long userId = claims.get("userId", Long.class);
+
+            // 校验 tokenType — 仅接受 access 类型（向后兼容 full）
+            String tokenType = claims.get("tokenType", String.class);
+            if (tokenType != null && !JwtUtil.TOKEN_TYPE_ACCESS.equals(tokenType)
+                    && !JwtUtil.TOKEN_TYPE_FULL.equals(tokenType)) {
+                log.warn("非法的 token 类型：{}, URI={}", tokenType, request.getRequestURI());
+                writeErrorResponse(response, HttpStatus.UNAUTHORIZED, "非法的Token类型");
+                return false;
+            }
+
+            // 校验 clientType
+            String clientType = claims.get("clientType", String.class);
+            if (clientType != null && !JwtUtil.CLIENT_TYPE_ADMIN.equals(clientType)) {
+                log.warn("客户端类型不匹配：{}, URI={}", clientType, request.getRequestURI());
+                writeErrorResponse(response, HttpStatus.UNAUTHORIZED, "客户端类型不匹配");
+                return false;
+            }
 
             // 检查账号状态
             SysUser user = sysUserMapper.selectById(userId);
@@ -84,6 +101,8 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
             }
 
             BaseContext.setCurrentId(userId);
+            BaseContext.setCurrentClientType(JwtUtil.CLIENT_TYPE_ADMIN);
+            BaseContext.setCurrentTokenJti(claims.getId());
 
             // 加载权限和数据范围
             List<String> permissions = List.copyOf(permissionService.getUserPermissions(userId));

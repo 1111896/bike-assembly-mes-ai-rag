@@ -24,7 +24,23 @@ public class UserLoginVO implements Serializable {
 
     private Long roleId;
 
+    /** @deprecated 请使用 accessToken */
     private String token;
+
+    /** Access Token (短有效期) */
+    private String accessToken;
+
+    /** Refresh Token (长有效期) */
+    private String refreshToken;
+
+    /** Token 类型，固定为 "Bearer" */
+    private String tokenType;
+
+    /** Access Token 有效期（秒） */
+    private Long expiresIn;
+
+    /** 是否必须修改密码（首次登录/重置后） */
+    private Integer mustChangePassword;
 
     private List<String> permissions;
 

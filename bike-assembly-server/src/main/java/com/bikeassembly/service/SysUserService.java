@@ -38,4 +38,19 @@ public interface SysUserService extends IService<SysUser> {
     PageResult<SysUserVO> listUsers(Long page, Long size, String username, String nickname);
 
     void deleteUser(Long id);
+
+    /** 修改密码（需验证旧密码） */
+    void changePassword(Long userId, String oldPassword, String newPassword);
+
+    /** 管理员重置用户密码 */
+    void resetPassword(Long userId, String newPassword);
+
+    /** 管理员解锁账号 */
+    void unlockAccount(Long userId);
+
+    /** 刷新 Access Token */
+    com.bikeassembly.service.RefreshTokenService.RefreshResult refreshToken(String rawRefreshToken, String clientType);
+
+    /** 安全退出 */
+    void logout(String tokenJti);
 }

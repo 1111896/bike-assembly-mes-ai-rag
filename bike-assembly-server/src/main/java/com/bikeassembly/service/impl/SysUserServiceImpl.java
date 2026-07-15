@@ -1,6 +1,7 @@
 package com.bikeassembly.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -17,11 +18,13 @@ import com.bikeassembly.dto.WxBindDTO;
 import com.bikeassembly.dto.WxLoginDTO;
 import com.bikeassembly.entity.SysRole;
 import com.bikeassembly.entity.SysUser;
+import com.bikeassembly.entity.SysUserPasswordHistory;
 import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.SysRoleMapper;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.mapper.SysUserMapper;
 import com.bikeassembly.service.PermissionService;
+import com.bikeassembly.service.RefreshTokenService;
 import com.bikeassembly.service.SysUserService;
 import com.bikeassembly.service.WechatService;
 import com.bikeassembly.utils.JwtUtil;
@@ -29,6 +32,7 @@ import com.bikeassembly.vo.SysUserVO;
 import com.bikeassembly.vo.UserLoginVO;
 import com.bikeassembly.vo.WxBindVO;
 import com.bikeassembly.vo.WxLoginVO;
+import com.bikeassembly.utils.PasswordValidator;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,12 +55,20 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     private WechatService wechatService;
     @Autowired
     private PermissionService permissionService;
+    @Autowired
+    private RefreshTokenService refreshTokenService;
+    @Autowired
+    private com.bikeassembly.mapper.SysUserPasswordHistoryMapper passwordHistoryMapper;
 
     // ========== 登录逻辑 ==========
 
     private static final BCryptPasswordEncoder ENCODER = new BCryptPasswordEncoder();
+    private static final int MAX_FAIL_COUNT = 5;
+    private static final int LOCK_MINUTES = 15;
+    private static final int PASSWORD_HISTORY_COUNT = 5;
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public UserLoginVO login(UserLoginDTO dto) {
         // 1. 根据用户名查询用户
         SysUser user = sysUserMapper.getByUsername(dto.getUsername());
@@ -64,20 +76,49 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             throw new BaseException(MessageConstant.ACCOUNT_NOT_FOUND);
         }
 
-        // 2. 密码校验（BCrypt 密文比较）
+        // 2. 检查账号是否被锁定
+        if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(LocalDateTime.now())) {
+            throw new BaseException("账号已被锁定，请" + LOCK_MINUTES + "分钟后再试");
+        }
+
+        // 3. 密码校验
         if (!ENCODER.matches(dto.getPassword(), user.getPassword())) {
+            // 登录失败：增加失败计数
+            int failCount = (user.getLoginFailCount() != null ? user.getLoginFailCount() : 0) + 1;
+            SysUser failUpdate = new SysUser();
+            failUpdate.setUserId(user.getUserId());
+            failUpdate.setLoginFailCount(failCount);
+            if (failCount >= MAX_FAIL_COUNT) {
+                failUpdate.setLockedUntil(LocalDateTime.now().plusMinutes(LOCK_MINUTES));
+                log.warn("账号锁定：userId={}, username={}, failCount={}", user.getUserId(), user.getUsername(), failCount);
+            }
+            sysUserMapper.updateById(failUpdate);
             throw new BaseException(MessageConstant.PASSWORD_ERROR);
         }
 
-        // 3. 账号状态检查（status = "1" 表示停用）
+        // 4. 账号状态检查
         if ("1".equals(user.getStatus())) {
             throw new BaseException(MessageConstant.ACCOUNT_DISABLED);
         }
 
-        // 4. 生成 JWT token
-        String token = jwtUtil.createToken(user.getUserId());
+        // 5. 登录成功：重置失败计数 + 更新登录信息
+        SysUser successUpdate = new SysUser();
+        successUpdate.setUserId(user.getUserId());
+        successUpdate.setLoginFailCount(0);
+        successUpdate.setLockedUntil(null);
+        successUpdate.setLastLoginTime(LocalDateTime.now());
+        sysUserMapper.updateById(successUpdate);
 
-        // 5. 返回 UserLoginVO（含权限码和数据范围）
+        // 4. 生成双 Token
+        String accessToken = jwtUtil.createAdminAccessToken(user.getUserId(), user.getUsername());
+        String refreshToken = jwtUtil.createAdminRefreshToken(user.getUserId(), user.getUsername());
+
+        // 5. 持久化 Refresh Token
+        refreshTokenService.saveRefreshToken(user.getUserId(), JwtUtil.CLIENT_TYPE_ADMIN,
+                jwtUtil.getTokenJti(refreshToken), refreshToken,
+                jwtUtil.getAdminTtl() * 336, null, null); // 7 days
+
+        // 6. 返回 UserLoginVO（含权限码和数据范围）
         List<String> permissions = new ArrayList<>(permissionService.getUserPermissions(user.getUserId()));
         String dataScope = permissionService.getUserDataScope(user.getUserId());
 
@@ -86,7 +127,12 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                 .username(user.getUsername())
                 .nickname(user.getNickname())
                 .roleId(user.getRoleId())
-                .token(token)
+                .token(accessToken)
+                .accessToken(accessToken)
+                .refreshToken(refreshToken)
+                .tokenType("Bearer")
+                .expiresIn(jwtUtil.getAdminTtl() / 1000)
+                .mustChangePassword(user.getMustChangePassword())
                 .permissions(permissions)
                 .dataScope(dataScope)
                 .build();
@@ -282,11 +328,17 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         checkUsernameUnique(dto.getUsername(), null);
 
         SysUser entity = toEntity(dto);
-        // 密码 BCrypt 加密后入库；此处加 null guard 防止 ENCODER.encode(null) 触发 NPE
-        if (entity.getPassword() == null || entity.getPassword().isBlank()) {
+        String rawPassword = entity.getPassword();
+        if (rawPassword == null || rawPassword.isBlank()) {
             throw new BaseException("密码不能为空");
         }
-        entity.setPassword(ENCODER.encode(entity.getPassword()));
+        // 密码复杂度校验
+        PasswordValidator.Result vr = PasswordValidator.validate(rawPassword, entity.getUsername(), 8, 64);
+        if (!vr.valid) throw new BaseException(vr.message);
+
+        entity.setPassword(ENCODER.encode(rawPassword));
+        entity.setPasswordChangedAt(LocalDateTime.now());
+        entity.setMustChangePassword(1);
         sysUserMapper.insert(entity);
         log.info("新增用户成功：userId={}, username={}", entity.getUserId(), entity.getUsername());
 
@@ -352,6 +404,136 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         }
         sysUserMapper.deleteById(id);
         log.info("删除用户成功：userId={}", id);
+    }
+
+    // ==================== 密码安全 ====================
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void changePassword(Long userId, String oldPassword, String newPassword) {
+        SysUser user = sysUserMapper.selectById(userId);
+        if (user == null) throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+
+        // 验证旧密码
+        if (oldPassword == null || !ENCODER.matches(oldPassword, user.getPassword())) {
+            throw new BaseException("旧密码错误");
+        }
+
+        // 新密码复杂度校验
+        PasswordValidator.Result vr = PasswordValidator.validate(newPassword, user.getUsername(), 8, 64);
+        if (!vr.valid) throw new BaseException(vr.message);
+
+        // 新旧密码不能相同
+        if (ENCODER.matches(newPassword, user.getPassword())) {
+            throw new BaseException("新密码不能与当前密码相同");
+        }
+
+        // 历史密码检查
+        java.util.List<String> historyHashes = getRecentPasswordHashes(userId);
+        for (String hash : historyHashes) {
+            if (ENCODER.matches(newPassword, hash)) {
+                throw new BaseException("该密码近期已经使用过");
+            }
+        }
+
+        // 保存旧密码到历史
+        savePasswordToHistory(userId, user.getPassword());
+
+        // 更新密码
+        SysUser update = new SysUser();
+        update.setUserId(userId);
+        update.setPassword(ENCODER.encode(newPassword));
+        update.setPasswordChangedAt(LocalDateTime.now());
+        update.setMustChangePassword(0);
+        sysUserMapper.updateById(update);
+
+        // 撤销所有 Refresh Token
+        refreshTokenService.revokeAllUserTokens(userId);
+
+        log.info("密码修改成功：userId={}", userId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void resetPassword(Long userId, String newPassword) {
+        SysUser user = sysUserMapper.selectById(userId);
+        if (user == null) throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+
+        // 新密码复杂度校验
+        PasswordValidator.Result vr = PasswordValidator.validate(newPassword, user.getUsername(), 8, 64);
+        if (!vr.valid) throw new BaseException(vr.message);
+
+        // 更新密码 + 强制下次登录修改
+        SysUser update = new SysUser();
+        update.setUserId(userId);
+        update.setPassword(ENCODER.encode(newPassword));
+        update.setPasswordChangedAt(LocalDateTime.now());
+        update.setMustChangePassword(1); // 管理员重置后必须修改
+        sysUserMapper.updateById(update);
+
+        // 撤销所有 Refresh Token
+        refreshTokenService.revokeAllUserTokens(userId);
+
+        log.info("管理员重置密码：userId={}", userId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void unlockAccount(Long userId) {
+        SysUser user = sysUserMapper.selectById(userId);
+        if (user == null) throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+
+        SysUser update = new SysUser();
+        update.setUserId(userId);
+        update.setLoginFailCount(0);
+        update.setLockedUntil(null);
+        sysUserMapper.updateById(update);
+
+        log.info("管理员解锁账号：userId={}", userId);
+    }
+
+    private void savePasswordToHistory(Long userId, String passwordHash) {
+        SysUserPasswordHistory history = new SysUserPasswordHistory();
+        history.setUserId(userId);
+        history.setPasswordHash(passwordHash);
+        history.setCreateTime(LocalDateTime.now());
+        passwordHistoryMapper.insert(history);
+
+        // 只保留最近 N 次历史
+        java.util.List<SysUserPasswordHistory> all = passwordHistoryMapper.selectList(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<SysUserPasswordHistory>()
+                        .eq(SysUserPasswordHistory::getUserId, userId)
+                        .orderByDesc(SysUserPasswordHistory::getCreateTime));
+        if (all.size() > PASSWORD_HISTORY_COUNT) {
+            for (int i = PASSWORD_HISTORY_COUNT; i < all.size(); i++) {
+                passwordHistoryMapper.deleteById(all.get(i).getHistoryId());
+            }
+        }
+    }
+
+    private java.util.List<String> getRecentPasswordHashes(Long userId) {
+        java.util.List<SysUserPasswordHistory> list = passwordHistoryMapper.selectList(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<SysUserPasswordHistory>()
+                        .eq(SysUserPasswordHistory::getUserId, userId)
+                        .orderByDesc(SysUserPasswordHistory::getCreateTime)
+                        .last("LIMIT " + PASSWORD_HISTORY_COUNT));
+        return list.stream().map(SysUserPasswordHistory::getPasswordHash)
+                .collect(java.util.stream.Collectors.toList());
+    }
+
+    // ========== Refresh Token ==========
+
+    @Override
+    public RefreshTokenService.RefreshResult refreshToken(String rawRefreshToken, String clientType) {
+        return refreshTokenService.rotateRefreshToken(rawRefreshToken, clientType);
+    }
+
+    @Override
+    public void logout(String tokenJti) {
+        if (tokenJti != null) {
+            refreshTokenService.revokeRefreshToken(tokenJti);
+            log.info("用户安全退出：tokenJti={}", tokenJti);
+        }
     }
 
     // ========== 私有方法 ==========

@@ -1,22 +1,29 @@
 import { API_BASE_URL, STORAGE_KEYS, SUCCESS_CODE } from '@/constants'
 import type { ApiResult } from '@/types/api'
 import { useUserStore } from '@/stores/user'
+import { cache, type CacheOptions } from './cache'
+
+/** 缓存策略 */
+export type CachePolicy = 'network-first' | 'cache-first' | 'stale-while-revalidate' | 'no-cache'
 
 /** 请求配置选项 */
 export interface RequestOptions {
-  /** 请求地址（相对路径，如 /admin/user/login） */
   url: string
-  /** 请求方式 */
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
-  /** 请求参数（GET 时自动转为 query，POST/PUT 作为 body） */
   data?: Record<string, unknown>
-  /** 请求头 */
   header?: Record<string, string>
-  /** 是否显示 loading 遮罩，默认 true */
   showLoading?: boolean
-  /** loading 提示文字 */
   loadingText?: string
+  /** 缓存策略（仅 GET 请求生效），默认 no-cache */
+  cachePolicy?: CachePolicy
+  /** 缓存配置（cachePolicy 非 no-cache 时启用） */
+  cacheOptions?: Omit<CacheOptions, 'userIsolation'>
 }
+
+/** 是否正在刷新 token */
+let isRefreshing = false
+/** 等待刷新的请求队列 */
+let refreshQueue: Array<{ resolve: (token: string) => void; reject: (err: Error) => void }> = []
 
 /** 是否正在执行登录页跳转（防止重复跳转） */
 let isRedirecting = false
@@ -38,6 +45,57 @@ function getToken(): string {
   } catch {
     return ''
   }
+}
+
+function getRefreshToken(): string {
+  try {
+    return uni.getStorageSync(STORAGE_KEYS.REFRESH_TOKEN) || ''
+  } catch {
+    return ''
+  }
+}
+
+function saveTokens(accessToken: string, refreshToken: string): void {
+  try {
+    uni.setStorageSync(STORAGE_KEYS.TOKEN, accessToken)
+    uni.setStorageSync(STORAGE_KEYS.REFRESH_TOKEN, refreshToken)
+  } catch {
+    // ignore
+  }
+}
+
+function clearAllTokens(): void {
+  try {
+    uni.removeStorageSync(STORAGE_KEYS.TOKEN)
+    uni.removeStorageSync(STORAGE_KEYS.REFRESH_TOKEN)
+    uni.removeStorageSync(STORAGE_KEYS.USER_INFO)
+  } catch {
+    // ignore
+  }
+}
+
+/** 调用刷新接口获取新 token */
+async function tryRefreshToken(clientType: string): Promise<string> {
+  const rt = getRefreshToken()
+  if (!rt) throw new Error('No refresh token')
+
+  return new Promise((resolve, reject) => {
+    uni.request({
+      url: API_BASE_URL + (clientType === 'admin' ? '/admin/user/refresh-token' : '/app/user/refresh-token'),
+      method: 'POST',
+      header: { 'Content-Type': 'application/json', 'token': rt },
+      success: (res) => {
+        const body = res.data as ApiResult<{ accessToken: string; refreshToken: string }>
+        if (body && body.code === 1 && body.data) {
+          saveTokens(body.data.accessToken, body.data.refreshToken)
+          resolve(body.data.accessToken)
+        } else {
+          reject(new Error(body?.msg || 'Refresh failed'))
+        }
+      },
+      fail: (err) => reject(new Error(err.errMsg || 'Network error')),
+    })
+  })
 }
 
 /**
@@ -105,6 +163,53 @@ async function handleForbidden(
 }
 
 /**
+ * Token 刷新处理 — 自动刷新 + 请求队列。
+ */
+async function handleTokenRefresh(
+  url: string,
+  method: string,
+  data: Record<string, unknown> | undefined,
+  options: RequestOptions,
+  resolve: (value: any) => void,
+  reject: (reason: Error) => void,
+): Promise<void> {
+  if (isRefreshing) {
+    // 已有刷新进行中，排队等待
+    refreshQueue.push({
+      resolve: (token: string) => {
+        // 重放原请求
+        request<T>({ ...options, url, method: method as any, data })
+          .then(resolve).catch(reject)
+      },
+      reject,
+    })
+    return
+  }
+
+  isRefreshing = true
+  try {
+    const clientType = url.startsWith('/admin') ? 'admin' : 'app'
+    const newToken = await tryRefreshToken(clientType)
+
+    // 重放排队请求
+    refreshQueue.forEach(q => q.resolve(newToken))
+    refreshQueue = []
+
+    // 重放当前请求
+    request<T>({ ...options, url, method: method as any, data })
+      .then(resolve).catch(reject)
+  } catch {
+    refreshQueue.forEach(q => q.reject(new Error('Token 刷新失败')))
+    refreshQueue = []
+    clearAllTokens()
+    handleAuthExpired()
+    reject(new Error('登录已失效'))
+  } finally {
+    isRefreshing = false
+  }
+}
+
+/**
  * 发起 uni.request 请求，自动解析后端统一返回结构 Result<T>。
  *
  * - code === 1 时返回 data 字段
@@ -123,7 +228,31 @@ function request<T = unknown>(options: RequestOptions): Promise<T> {
     header = {},
     showLoading = true,
     loadingText = '加载中...',
+    cachePolicy = 'no-cache',
+    cacheOptions,
   } = options
+
+  // 缓存策略（仅 GET 请求且非刷新接口）
+  const canCache = method === 'GET' && !url.includes('/refresh-token') && cacheOptions
+  const cacheKey = canCache ? url + (data ? '?' + JSON.stringify(data) : '') : ''
+
+  // cache-first: 优先返回缓存
+  if (canCache && cachePolicy === 'cache-first') {
+    const cached = cache.get(cacheKey, cacheOptions as CacheOptions)
+    if (cached) return Promise.resolve(cached as T)
+  }
+
+  // stale-while-revalidate: 先返回缓存，后台更新
+  if (canCache && cachePolicy === 'stale-while-revalidate') {
+    const cached = cache.get(cacheKey, cacheOptions as CacheOptions)
+    if (cached) {
+      // 后台静默更新
+      executeRequest().then(fresh => {
+        if (fresh) cache.set(cacheKey, fresh, cacheOptions as CacheOptions)
+      }).catch(() => {})
+      return Promise.resolve(cached as T)
+    }
+  }
 
   // 自动从本地存储读取 token 并放入请求头
   const token = getToken()
@@ -139,7 +268,8 @@ function request<T = unknown>(options: RequestOptions): Promise<T> {
     uni.showLoading({ title: loadingText, mask: true })
   }
 
-  return new Promise<T>((resolve, reject) => {
+  // 执行实际的网络请求
+  const networkPromise = new Promise<T>((resolve, reject) => {
     uni.request({
       url: API_BASE_URL + url,
       method: method as HttpMethod,
@@ -161,10 +291,17 @@ function request<T = unknown>(options: RequestOptions): Promise<T> {
           return
         }
 
-        // HTTP 401 或业务响应 code === 401 → 登录失效
+        // HTTP 401 或业务响应 code === 401 → 尝试刷新或登录失效
         if (statusCode === 401 || (body && body.code === 401)) {
-          handleAuthExpired()
-          reject(new Error(body?.msg || '登录已失效'))
+          // 排除刷新接口自身
+          if (url.includes('/refresh-token')) {
+            clearAllTokens()
+            handleAuthExpired()
+            reject(new Error(body?.msg || '登录已失效'))
+            return
+          }
+          // 尝试用 Refresh Token 刷新
+          handleTokenRefresh(url, method, data, options, resolve, reject)
           return
         }
 
@@ -189,6 +326,16 @@ function request<T = unknown>(options: RequestOptions): Promise<T> {
       },
     })
   })
+
+  // 网络优先：成功后更新缓存
+  if (canCache && (cachePolicy === 'network-first' || cachePolicy === 'stale-while-revalidate')) {
+    return networkPromise.then((result) => {
+      cache.set(cacheKey, result, cacheOptions as CacheOptions)
+      return result
+    })
+  }
+
+  return networkPromise
 }
 
 /** 便捷方法 */

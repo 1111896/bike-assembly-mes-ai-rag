@@ -71,14 +71,14 @@ public class JwtTokenAppInterceptor implements HandlerInterceptor {
             return false;
         }
 
-        // 解析 JWT
+        // 解析 JWT（仅使用 app 密钥）
         try {
-            Claims claims = jwtUtil.parseToken(token);
+            Claims claims = jwtUtil.parseTokenWithAppKey(token);
             Long userId = claims.get("userId", Long.class);
 
-            String tokenType = jwtUtil.getTokenType(token);
+            String tokenType = claims.get("tokenType", String.class);
 
-            if ("temp".equals(tokenType)) {
+            if (JwtUtil.TOKEN_TYPE_TEMP.equals(tokenType)) {
                 // 临时 token：仅放行绑定接口
                 if (!WX_BIND_URI.equals(request.getRequestURI())) {
                     log.warn("temp token 无权访问 URI={}", request.getRequestURI());
@@ -86,10 +86,19 @@ public class JwtTokenAppInterceptor implements HandlerInterceptor {
                     return false;
                 }
                 BaseContext.setCurrentId(userId);
+                BaseContext.setCurrentClientType(JwtUtil.CLIENT_TYPE_APP);
                 return true;
             }
 
-            // full token：检查账号是否被禁用
+            // 校验 tokenType — 仅接受 access 类型（向后兼容 full）
+            if (tokenType != null && !JwtUtil.TOKEN_TYPE_ACCESS.equals(tokenType)
+                    && !JwtUtil.TOKEN_TYPE_FULL.equals(tokenType)) {
+                log.warn("非法的 token 类型：{}, URI={}", tokenType, request.getRequestURI());
+                writeErrorResponse(response, HttpStatus.UNAUTHORIZED, "非法的Token类型");
+                return false;
+            }
+
+            // full/access token：检查账号是否被禁用
             SysUser user = sysUserMapper.selectById(userId);
             if (user == null) {
                 log.warn("用户不存在：userId={}", userId);
@@ -104,6 +113,8 @@ public class JwtTokenAppInterceptor implements HandlerInterceptor {
 
             // 写入 BaseContext
             BaseContext.setCurrentId(userId);
+            BaseContext.setCurrentClientType(JwtUtil.CLIENT_TYPE_APP);
+            BaseContext.setCurrentTokenJti(claims.getId());
 
             // 加载权限和数据范围
             List<String> permissions = List.copyOf(permissionService.getUserPermissions(userId));

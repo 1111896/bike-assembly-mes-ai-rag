@@ -1,6 +1,7 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.annotation.RequirePermission;
+import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.dto.SysUserDTO;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
@@ -20,6 +21,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
 
 @RestController
 @RequestMapping("/admin/sys-user")
@@ -64,6 +67,42 @@ public class SysUserController {
     @RequirePermission("admin:user:manage")
     public Result<Void> delete(@PathVariable Long id) {
         sysUserService.deleteUser(id);
+        return Result.success();
+    }
+
+    /**
+     * PUT /admin/sys-user/change-password
+     * 当前用户修改自己的密码。
+     */
+    @PutMapping("/change-password")
+    public Result<Void> changePassword(@RequestBody Map<String, String> body) {
+        Long userId = BaseContext.getCurrentId();
+        sysUserService.changePassword(userId, body.get("oldPassword"), body.get("newPassword"));
+        log.info("用户修改密码：userId={}", userId);
+        return Result.success();
+    }
+
+    /**
+     * PUT /admin/sys-user/{id}/reset-password
+     * 管理员重置用户密码。
+     */
+    @PutMapping("/{id}/reset-password")
+    @RequirePermission("admin:user:manage")
+    public Result<Void> resetPassword(@PathVariable Long id, @RequestBody Map<String, String> body) {
+        sysUserService.resetPassword(id, body.get("newPassword"));
+        log.info("管理员重置密码：targetUserId={}", id);
+        return Result.success();
+    }
+
+    /**
+     * PUT /admin/sys-user/{id}/unlock
+     * 管理员解锁账号。
+     */
+    @PutMapping("/{id}/unlock")
+    @RequirePermission("admin:user:manage")
+    public Result<Void> unlock(@PathVariable Long id) {
+        sysUserService.unlockAccount(id);
+        log.info("管理员解锁账号：userId={}", id);
         return Result.success();
     }
 }
