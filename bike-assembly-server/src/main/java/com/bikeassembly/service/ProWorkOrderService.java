@@ -8,6 +8,7 @@ import com.bikeassembly.vo.ProWorkOrderVO;
 
 public interface ProWorkOrderService extends IService<ProWorkOrder> {
 
+    //新建工单
     ProWorkOrderVO saveProWorkOrder(ProWorkOrderDTO dto);
 
     ProWorkOrderVO updateProWorkOrder(Long id, ProWorkOrderDTO dto);

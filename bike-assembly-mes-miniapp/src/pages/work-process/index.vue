@@ -471,8 +471,8 @@ async function handleStartWork(proc: WorkProcessVO): Promise<void> {
   })
 }
 
-/** 完成模式：'qc'=报工送检, 'done'=报工完成 */
-const completeMode = ref<'qc' | 'done'>('done')
+/** 完成模式：'qc'=报工送检, 'done'=报工完成, 'rework'=返工完成 */
+const completeMode = ref<'qc' | 'done' | 'rework'>('done')
 
 function openCompleteForm(proc: WorkProcessVO, mode: 'qc' | 'done' = 'done'): void {
   completingProc.value = proc
@@ -506,7 +506,7 @@ function openReworkCompleteForm(proc: WorkProcessVO): void {
   completingProc.value = proc
   completeForm.reportQty = ''
   completeForm.qcResult = '3' // 待复检
-  completeMode.value = 'qc'
+  completeMode.value = 'rework'
   showCompleteForm.value = true
 }
 
@@ -569,7 +569,11 @@ async function submitComplete(): Promise<void> {
   submitting.value = true
   try {
     const reportQty = Number(completeForm.reportQty)
-    if (completeMode.value === 'qc') {
+    if (completeMode.value === 'rework') {
+      // 返工完成，回到待检状态
+      await reworkCompleteWorkProcessApi(completingProc.value.processRecordId, reportQty)
+      uni.showToast({ title: '返工完成，待复检', icon: 'success' })
+    } else if (completeMode.value === 'qc') {
       // 报工并送检
       await reportWorkProcessApi(completingProc.value.processRecordId, reportQty)
       uni.showToast({ title: '已报工送检', icon: 'success' })
@@ -801,9 +805,10 @@ async function submitComplete(): Promise<void> {
   color: #4e5969;
 }
 
+.qc--0 { color: #ff7d00; font-weight: 500; }
 .qc--1 { color: #00b42a; font-weight: 500; }
 .qc--2 { color: #f53f3f; font-weight: 500; }
-.qc--0 { color: #ff7d00; font-weight: 500; }
+.qc--3 { color: #ff7d00; font-weight: 500; }
 
 /* 操作按钮 */
 .card-actions {

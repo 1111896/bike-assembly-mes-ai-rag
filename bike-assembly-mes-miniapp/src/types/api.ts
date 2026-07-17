@@ -39,7 +39,17 @@ export interface LoginResponse {
   username: string
   nickname: string
   roleId: number
+  /** @deprecated 兼容字段，等于 accessToken */
   token: string
+  accessToken: string
+  refreshToken: string
+  tokenType: string
+  expiresIn: number
+  refreshExpiresIn: number
+  mustChangePassword?: number
+  passwordExpired?: boolean
+  permissions?: string[]
+  dataScope?: string
 }
 
 /** 当前用户信息（存储用） */
@@ -49,8 +59,14 @@ export interface UserInfo {
   nickname: string
   roleId: number
   token: string
+  accessToken?: string
+  refreshToken?: string
+  expiresIn?: number
+  refreshExpiresIn?: number
   permissions?: string[]
   dataScope?: string
+  mustChangePassword?: number
+  passwordExpired?: boolean
 }
 
 /** 用户档案 VO - 对应后端 UserProfileVO / /app/user/me 返回 */
@@ -61,6 +77,8 @@ export interface UserProfileVO {
   roles: string[]
   permissions: string[]
   dataScope: string
+  mustChangePassword?: number
+  passwordExpired?: boolean
 }
 
 // ==================== 微信登录 ====================
@@ -74,7 +92,24 @@ export interface WxLoginResponse {
   username?: string
   nickname?: string
   roleId?: number
+  /** @deprecated 兼容字段，等于 accessToken */
   token?: string
+  accessToken?: string
+  refreshToken?: string
+  tokenType?: string
+  expiresIn?: number
+  refreshExpiresIn?: number
+  needBind?: boolean
+  mustChangePassword?: number
+  passwordExpired?: boolean
+  userInfo?: {
+    userId: number
+    username: string
+    nickname: string
+    roleId: number
+    permissions: string[]
+    dataScope: string
+  }
   // status=2,3 (需绑定/角色)
   tempToken?: string
   // 所有状态都返回
@@ -107,7 +142,15 @@ export interface WxBindResponse {
   username: string
   nickname: string
   roleId: number
+  /** @deprecated 兼容字段，等于 accessToken */
   token: string
+  accessToken: string
+  refreshToken: string
+  tokenType: string
+  expiresIn: number
+  refreshExpiresIn: number
+  mustChangePassword?: number
+  passwordExpired?: boolean
   permissions?: string[]
   dataScope?: string
 }

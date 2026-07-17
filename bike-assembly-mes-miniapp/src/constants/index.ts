@@ -5,8 +5,11 @@
 /** 本地存储 key */
 export const STORAGE_KEYS = {
   TOKEN: 'token',
+  ACCESS_TOKEN: 'accessToken',
   REFRESH_TOKEN: 'refreshToken',
   USER_INFO: 'userInfo',
+  ACCESS_TOKEN_EXPIRES_AT: 'accessTokenExpiresAt',
+  REFRESH_TOKEN_EXPIRES_AT: 'refreshTokenExpiresAt',
 } as const
 
 /** API 基础地址 - 从 Vite 环境变量读取，开发环境默认值同时定义在 .env.development */

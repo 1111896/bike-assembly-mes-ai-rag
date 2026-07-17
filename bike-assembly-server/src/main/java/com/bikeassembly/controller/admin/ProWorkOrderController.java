@@ -30,9 +30,19 @@ import java.util.List;
 @Slf4j
 public class ProWorkOrderController {
 
+    // ========== 工单 ==========
+
     @Autowired
     private ProWorkOrderService proWorkOrderService;
 
+    /**
+     * [答辩入口] 工单分页查询接口。
+     * 完整路径：GET /admin/pro-work-order/list
+     * [请求参数] page（默认1）、size（默认15）、orderNo（可选，订单号模糊查询）、productName（可选，产品名称模糊查询）
+     * [调用链] Controller → ProWorkOrderService.listProWorkOrders → ProWorkOrderMapper.selectPageByCondition（动态 SQL）
+     * [数据库操作] 分页查询 pro_work_order 表，LEFT JOIN base_item 表按产品名称过滤
+     * [前端调用] workOrder.vue 的 fetchList() → getProWorkOrderList() → GET /admin/pro-work-order/list
+     */
     @GetMapping("/list")
     public Result<PageResult<ProWorkOrderVO>> list(@RequestParam(defaultValue = "1") Long page,
                                                     @RequestParam(defaultValue = "15") Long size,
@@ -48,6 +58,13 @@ public class ProWorkOrderController {
         return Result.success(vo);
     }
 
+    //新建工单
+    /**
+     * JSR303参数分组校验说明
+     * 1. Default.class：通用基础校验组，作用于新增、编辑全场景，包含非空、字段长度、数据格式等通用校验规则
+     * 2. OnCreate.class：新增专属校验组，仅新增操作生效，例如校验主键id必须为空、新增特有必填字段等规则
+     * 校验失败时直接返回错误信息，不会进入后续业务保存逻辑
+     */
     @PostMapping
     public Result<ProWorkOrderVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody ProWorkOrderDTO dto) {
         ProWorkOrderVO vo = proWorkOrderService.saveProWorkOrder(dto);

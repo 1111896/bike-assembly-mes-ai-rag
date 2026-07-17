@@ -1,6 +1,7 @@
 package com.bikeassembly.dto;
 
 import lombok.Data;
+import lombok.ToString;
 
 import java.io.Serializable;
 
@@ -11,5 +12,6 @@ public class UserLoginDTO implements Serializable {
 
     private String username;
 
+    @ToString.Exclude
     private String password;
 }

@@ -15,9 +15,14 @@ import com.bikeassembly.vo.WxLoginVO;
 public interface SysUserService extends IService<SysUser> {
 
     /**
-     * 用户登录。
+     * 用户登录（管理端）。
      */
     UserLoginVO login(UserLoginDTO dto);
+
+    /**
+     * App 端用户名密码登录（生成 App 端 Token）。
+     */
+    UserLoginVO appLogin(UserLoginDTO dto);
 
     /**
      * 微信小程序登录。

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bikeassembly.mapper.ProIdempotencyRecordMapper">
+
+    <!-- 原子占位：key 不存在时插入（INSERT IGNORE），已存在时返回 0 -->
+    <insert id="insertIfAbsent">
+        INSERT IGNORE INTO pro_idempotency_record
+            (idempotency_key, business_type, business_id, action,
+             request_hash, process_status, response_code, response_data,
+             operator_id, create_time, expire_time)
+        VALUES
+            (#{record.idempotencyKey}, #{record.businessType}, #{record.businessId}, #{record.action},
+             #{record.requestHash}, #{record.processStatus}, #{record.responseCode}, #{record.responseData},
+             #{record.operatorId}, #{record.createTime}, #{record.expireTime})
+    </insert>
+
+    <!-- 更新处理结果 -->
+    <update id="updateResult">
+        UPDATE pro_idempotency_record
+        SET process_status = #{processStatus},
+            response_code = #{responseCode},
+            response_data = #{responseData},
+            business_id = #{businessId}
+        WHERE id = #{id}
+    </update>
+
+</mapper>

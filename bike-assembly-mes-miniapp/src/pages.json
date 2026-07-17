@@ -15,6 +15,13 @@
       }
     },
     {
+      "path": "pages/security-block/index",
+      "style": {
+        "navigationBarTitleText": "安全提醒",
+        "navigationStyle": "default"
+      }
+    },
+    {
       "path": "pages/home/index",
       "style": {
         "navigationBarTitleText": "自行车组装MES",

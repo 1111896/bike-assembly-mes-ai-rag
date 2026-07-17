@@ -14,8 +14,14 @@ import org.aspectj.lang.annotation.Aspect;
 import org.springframework.stereotype.Component;
 
 /**
- * 权限校验切面。
- * 拦截 @RequirePermission 注解，检查当前用户是否拥有指定权限。
+ * [答辩入口] 权限校验切面 —— 后端 RBAC 权限控制的核心执行点。
+ * [权限控制] 通过 @Around 拦截所有标注 @RequirePermission 的方法：
+ *   1. 从 BaseContext（ThreadLocal）获取当前用户 ID
+ *   2. 调用 PermissionService.hasPermission 判断用户是否有该权限码
+ *   3. 管理员（role_key=admin）自动通过（PermissionService 返回通配符 *）
+ *   4. 无权限时抛 ForbiddenException，由 GlobalExceptionHandler 转为 403 响应
+ * [调用链] 前端请求 → JWT 拦截器（设置 BaseContext） → PermissionAspect → Controller 方法
+ * [实现情况] 前端用 v-permission 指令隐藏按钮，但真正的安全控制在后端切面
  */
 @Aspect
 @Component

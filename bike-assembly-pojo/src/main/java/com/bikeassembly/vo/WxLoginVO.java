@@ -13,7 +13,7 @@ import java.util.List;
  * 微信登录响应 VO。
  *
  * status 含义：
- *   1 — 完整登录成功（返回 full token + 用户信息）
+ *   1 — 完整登录成功（返回双 Token + 用户信息）
  *   2 — 用户已存在但无角色（返回 temp token，前端需引导选角色）
  *   3 — 新用户（返回 temp token，前端需引导绑定或注册）
  */
@@ -34,7 +34,33 @@ public class WxLoginVO implements Serializable {
     private String username;
     private String nickname;
     private Long roleId;
+
+    /** @deprecated 兼容旧小程序，内容始终等于 accessToken */
     private String token;
+
+    /** Access Token（短有效期） */
+    private String accessToken;
+
+    /** Refresh Token（长有效期） */
+    private String refreshToken;
+
+    /** Token 类型，固定为 "Bearer" */
+    private String tokenType;
+
+    /** Access Token 有效期（秒） */
+    private Long expiresIn;
+
+    /** Refresh Token 有效期（秒） */
+    private Long refreshExpiresIn;
+
+    /** 是否必须修改密码 */
+    private Integer mustChangePassword;
+
+    /** 密码是否已过期 */
+    private Boolean passwordExpired;
+
+    /** 是否需要绑定账号（status=2,3 时为 true） */
+    private Boolean needBind;
 
     // ========== status=2,3 字段 ==========
 
@@ -43,4 +69,21 @@ public class WxLoginVO implements Serializable {
 
     /** 可用角色列表（供前端角色选择器使用） */
     private List<RoleOption> availableRoles;
+
+    /** 用户信息（status=1 时返回） */
+    private UserInfo userInfo;
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class UserInfo implements Serializable {
+        private static final long serialVersionUID = 1L;
+        private Long userId;
+        private String username;
+        private String nickname;
+        private Long roleId;
+        private List<String> permissions;
+        private String dataScope;
+    }
 }

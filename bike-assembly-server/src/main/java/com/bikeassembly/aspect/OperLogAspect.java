@@ -17,8 +17,11 @@ import org.springframework.stereotype.Component;
 import java.time.LocalDateTime;
 
 /**
- * 操作日志切面。
- * 拦截 @OperLog 注解，记录操作日志到 sys_oper_log。
+ * [答辩入口] 操作日志 AOP 切面。
+ * [核心业务] 拦截 @OperLog 注解的方法，自动记录操作日志到 sys_oper_log 表。
+ *   成功时 status="0"，异常时 status="1" 并记录错误信息（截断至 250 字符）
+ * [数据库操作] finally 块中写入 sys_oper_log，确保无论成功失败都记录
+ * [权限控制] 操作人信息从 BaseContext.getCurrentId() 获取，无需登录时标记为 "SYSTEM"
  */
 @Aspect
 @Component

@@ -27,25 +27,36 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
                 .allowCredentials(true);
     }
 
+    /**
+     * [答辩入口] JWT 拦截器注册。
+     * [Token] 管理端和小程序端使用不同的拦截器实例，实现双通道隔离：
+     *   - JwtTokenAdminInterceptor：拦截 /admin/**，使用 admin 密钥解析 JWT
+     *   - JwtTokenAppInterceptor：拦截 /app/**，使用 app 密钥解析 JWT
+     * [权限控制] 白名单（excludePathPatterns）：登录、退出、刷新 Token、健康检查不需要携带 Token
+     */
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         log.info("注册 JWT 拦截器...");
+        // [Token] 管理端拦截器：拦截所有 /admin/** 请求
         registry.addInterceptor(jwtTokenAdminInterceptor)
                 .addPathPatterns("/admin/**")
                 .excludePathPatterns(
-                        "/admin/user/login",
-                        "/admin/user/logout",
-                        "/admin/user/refresh-token",
-                        "/admin/health",
+                        "/admin/user/login",          // 登录接口：不需要 Token
+                        "/admin/user/logout",          // 退出接口：拦截器内部从 BaseContext 获取 tokenJti
+                        "/admin/user/refresh-token",   // Token 刷新：使用 Refresh Token 而非 Access Token
+                        "/admin/health",               // 健康检查
                         "/favicon.ico"
                 );
 
         log.info("注册 App JWT 拦截器...");
+        // [Token] 小程序端拦截器：拦截所有 /app/** 请求，白名单逻辑同上
         registry.addInterceptor(jwtTokenAppInterceptor)
                 .addPathPatterns("/app/**")
                 .excludePathPatterns(
-                        "/app/user/wx-login",
-                        "/app/user/refresh-token"
+                        "/app/user/wx-login",          // 微信登录：通过 code 换取 openid
+                        "/app/user/login",             // App 端用户名密码登录
+                        "/app/user/refresh-token",     // App 端 Token 刷新
+                        "/app/user/logout"
                 );
     }
 

@@ -41,15 +41,17 @@ type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE'
  */
 function getToken(): string {
   try {
-    return uni.getStorageSync(STORAGE_KEYS.TOKEN) || ''
+    const userStore = useUserStore()
+    return userStore.getAccessToken()
   } catch {
-    return ''
+    return uni.getStorageSync(STORAGE_KEYS.TOKEN) || ''
   }
 }
 
 function getRefreshToken(): string {
   try {
-    return uni.getStorageSync(STORAGE_KEYS.REFRESH_TOKEN) || ''
+    const userStore = useUserStore()
+    return userStore.getRefreshToken()
   } catch {
     return ''
   }
@@ -57,20 +59,23 @@ function getRefreshToken(): string {
 
 function saveTokens(accessToken: string, refreshToken: string): void {
   try {
+    const userStore = useUserStore()
+    userStore.setAuthTokens(accessToken, refreshToken)
+  } catch {
+    // fallback
     uni.setStorageSync(STORAGE_KEYS.TOKEN, accessToken)
     uni.setStorageSync(STORAGE_KEYS.REFRESH_TOKEN, refreshToken)
-  } catch {
-    // ignore
   }
 }
 
 function clearAllTokens(): void {
   try {
+    const userStore = useUserStore()
+    userStore.clearAuthTokens()
+  } catch {
     uni.removeStorageSync(STORAGE_KEYS.TOKEN)
     uni.removeStorageSync(STORAGE_KEYS.REFRESH_TOKEN)
     uni.removeStorageSync(STORAGE_KEYS.USER_INFO)
-  } catch {
-    // ignore
   }
 }
 
@@ -100,14 +105,29 @@ async function tryRefreshToken(clientType: string): Promise<string> {
 
 /**
  * 清除登录状态并跳转登录页。
- * 内置防重复跳转保护。
+ * 内置防重复跳转保护。尝试调用服务端退出接口。
  */
 function handleAuthExpired(): void {
+  // 尝试调用服务端退出接口（fire-and-forget）
+  const rt = getRefreshToken()
+  if (rt) {
+    uni.request({
+      url: API_BASE_URL + '/app/user/logout',
+      method: 'POST',
+      header: { 'Content-Type': 'application/json', 'token': rt },
+      complete: () => { /* 不关心结果 */ },
+    })
+  }
+
   try {
-    uni.removeStorageSync(STORAGE_KEYS.TOKEN)
-    uni.removeStorageSync(STORAGE_KEYS.USER_INFO)
+    const userStore = useUserStore()
+    userStore.clearAuthTokens()
   } catch {
-    // 存储清理失败不影响跳转
+    uni.removeStorageSync(STORAGE_KEYS.TOKEN)
+    uni.removeStorageSync(STORAGE_KEYS.REFRESH_TOKEN)
+    uni.removeStorageSync(STORAGE_KEYS.ACCESS_TOKEN_EXPIRES_AT)
+    uni.removeStorageSync(STORAGE_KEYS.REFRESH_TOKEN_EXPIRES_AT)
+    uni.removeStorageSync(STORAGE_KEYS.USER_INFO)
   }
 
   if (isRedirecting) return
@@ -136,6 +156,7 @@ async function handleForbidden(
   resolve: (value: any) => void,
   reject: (reason: Error) => void,
   serverMsg?: string,
+  responseData?: any,
 ): Promise<void> {
   const now = Date.now()
   if (now - lastPermissionRefresh > PERMISSION_REFRESH_INTERVAL) {
@@ -148,7 +169,22 @@ async function handleForbidden(
     }
   }
 
-  // 405 = 账号已禁用（来自拦截器）
+  // 安全状态：检查结构化 errorCode
+  const errorCode = responseData?.data?.errorCode || ''
+  if (errorCode === 'SECURITY_PASSWORD_CHANGE_REQUIRED') {
+    const userStore = useUserStore()
+    if (userStore.userInfo) {
+      userStore.userInfo = { ...userStore.userInfo, mustChangePassword: 1 }
+    }
+    uni.showToast({ title: '需要修改密码，请使用管理端', icon: 'none', duration: 2000 })
+    setTimeout(() => {
+      uni.reLaunch({ url: '/pages/security-block/index' })
+    }, 1500)
+    reject(new Error('需要修改密码'))
+    return
+  }
+
+  // 账号已禁用
   if (serverMsg && (serverMsg.includes('禁用') || serverMsg.includes('disabled'))) {
     const userStore = useUserStore()
     userStore.logout()
@@ -287,7 +323,7 @@ function request<T = unknown>(options: RequestOptions): Promise<T> {
         // HTTP 403 或业务响应 code === 403 → 无权限
         // 尝试刷新权限后重试一次
         if (statusCode === 403 || (body && body.code === 403)) {
-          handleForbidden(url, method, data, options, resolve, reject, body?.msg)
+          handleForbidden(url, method, data, options, resolve, reject, body?.msg, body)
           return
         }
 

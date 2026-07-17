@@ -16,6 +16,11 @@ public interface SysUserMapper extends BaseMapper<SysUser> {
     SysUser getByUsername(@Param("username") String username);
 
     /**
+     * 根据用户名查询用户（XML 映射，明确列出所有列）。
+     */
+    SysUser findByUsername(@Param("username") String username);
+
+    /**
      * 根据微信 openid 查询用户。
      */
     SysUser findByOpenid(@Param("openid") String openid);

@@ -139,6 +139,13 @@ public class GlobalExceptionHandler {
 
     // ==================== 兜底：未知异常 ====================
 
+    /**
+     * [答辩重点] 兜底异常处理 —— 所有未被上面具体处理器捕获的异常最终到这里。
+     * [异常处理] 1. 生成 8 位 requestId（UUID 前 8 位）方便排查
+     *   2. 后端日志打印完整堆栈（log.error），前端只展示友好提示 + requestId
+     *   3. 不把 SQL、堆栈、服务器路径暴露给前端（安全要求）
+     * [数据转换] 错误响应包含：code(500) + msg(含 requestId) + path + requestId + timestamp
+     */
     @ExceptionHandler(Exception.class)
     public Result<Object> handleException(Exception ex, HttpServletRequest request) {
         String requestId = java.util.UUID.randomUUID().toString().substring(0, 8);

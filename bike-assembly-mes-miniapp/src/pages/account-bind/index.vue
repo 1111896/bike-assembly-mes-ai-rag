@@ -244,12 +244,18 @@ async function onBindSuccess(res: WxBindResponse): Promise<void> {
     username: res.username,
     nickname: res.nickname,
     roleId: res.roleId,
-    token: res.token,
+    token: res.accessToken || res.token,
+    accessToken: res.accessToken,
+    refreshToken: res.refreshToken,
+    expiresIn: res.expiresIn,
+    refreshExpiresIn: res.refreshExpiresIn,
     permissions: res.permissions,
     dataScope: res.dataScope,
+    mustChangePassword: res.mustChangePassword,
+    passwordExpired: res.passwordExpired,
   })
 
-  await userStore.refreshProfile()
+  await userStore.refreshProfile(res.accessToken || res.token)
 
   uni.removeStorageSync('wxTempToken')
   uni.removeStorageSync('wxUserId')

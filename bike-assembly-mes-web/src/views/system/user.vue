@@ -33,9 +33,18 @@
         </template>
       </el-table-column>
       <el-table-column prop="createTime" label="创建时间" width="180" />
-      <el-table-column label="操作" min-width="150" fixed="right">
+      <el-table-column label="操作" min-width="220" fixed="right">
         <template #default="{ row }">
           <el-button type="primary" link size="small" @click="handleEdit(row)" v-permission="'admin:user:manage'">编辑</el-button>
+          <el-button
+            v-if="row.loginFailCount >= 5"
+            type="warning" link size="small"
+            @click="handleUnlock(row)"
+            v-permission="'admin:user:unlock'"
+          >
+            解锁
+          </el-button>
+          <el-button type="warning" link size="small" @click="showResetPwdDialog(row)" v-permission="'admin:user:manage'">重置密码</el-button>
           <el-popconfirm title="确定删除该用户吗？" @confirm="handleDelete(row.userId)">
             <template #reference>
               <el-button type="danger" link size="small" v-permission="'admin:user:manage'">删除</el-button>
@@ -57,6 +66,33 @@
         @size-change="fetchList"
       />
     </div>
+    <!-- 重置密码对话框 -->
+    <el-dialog
+      v-model="resetPwdVisible"
+      title="重置密码"
+      width="480px"
+      :close-on-click-modal="false"
+    >
+      <el-alert type="warning" :closable="false" show-icon style="margin-bottom: 16px">
+        <template #title>
+          确认重置用户 <strong>{{ resetTargetUser?.username }}</strong> 的密码？
+        </template>
+        <ul style="margin: 8px 0 0 16px; padding: 0">
+          <li>重置后用户下次登录必须修改密码</li>
+          <li>该用户当前所有登录会话将失效</li>
+        </ul>
+      </el-alert>
+      <el-form :model="resetPwdForm" label-width="80px">
+        <el-form-item label="新密码">
+          <el-input v-model="resetPwdForm.newPassword" type="password" show-password placeholder="请输入新密码（至少8位）" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="resetPwdVisible = false">取消</el-button>
+        <el-button type="primary" @click="handleResetPassword" :loading="resettingPwd">确认重置</el-button>
+      </template>
+    </el-dialog>
+
     <!-- 新增/编辑对话框 -->
     <el-dialog
       v-model="dialogVisible"
@@ -104,11 +140,12 @@
 
 <script setup lang="ts">
 import { reactive, ref, computed, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
 import { getSysUserList, createSysUser, updateSysUser, deleteSysUser } from '@/api/sysUser'
 import { getSysRoleList } from '@/api/sysRole'
+import request from '@/api/request'
 import type { SysUser, SysRole } from '@/types/api'
 
 const tableData = ref<SysUser[]>([])
@@ -246,5 +283,55 @@ async function handleDelete(id: number) {
     ElMessage.success('删除成功')
     fetchList()
   } catch { /* 已在 request 拦截器中处理 */ }
+}
+
+// ==================== 重置密码 ====================
+
+const resetPwdVisible = ref(false)
+const resettingPwd = ref(false)
+const resetTargetUser = ref<SysUser | null>(null)
+const resetPwdForm = reactive({ newPassword: '' })
+
+function showResetPwdDialog(row: SysUser) {
+  resetTargetUser.value = row
+  resetPwdForm.newPassword = ''
+  resetPwdVisible.value = true
+}
+
+async function handleResetPassword() {
+  if (!resetPwdForm.newPassword || resetPwdForm.newPassword.length < 8) {
+    ElMessage.warning('请输入至少8位的新密码')
+    return
+  }
+  if (!resetTargetUser.value?.userId) return
+
+  resettingPwd.value = true
+  try {
+    await request.put(`/admin/sys-user/${resetTargetUser.value.userId}/reset-password`, {
+      newPassword: resetPwdForm.newPassword,
+    })
+    ElMessage.success('密码已重置，用户下次登录需修改密码')
+    resetPwdVisible.value = false
+    fetchList()
+  } catch { /* 已在 request 拦截器中处理 */ }
+  finally { resettingPwd.value = false }
+}
+
+// ==================== 解锁账号 ====================
+
+async function handleUnlock(row: SysUser) {
+  if (!row.userId) return
+  try {
+    await ElMessageBox.confirm(
+      `确认解锁用户 "${row.username}" 的账号吗？解锁后该用户可以重新登录。`,
+      '解锁账号',
+      { type: 'warning' }
+    )
+    await request.put(`/admin/sys-user/${row.userId}/unlock`)
+    ElMessage.success('账号已解锁')
+    fetchList()
+  } catch (e: any) {
+    if (e !== 'cancel') { /* 已在 request 拦截器中处理 */ }
+  }
 }
 </script>

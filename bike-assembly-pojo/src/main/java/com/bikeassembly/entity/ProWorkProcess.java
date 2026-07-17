@@ -49,6 +49,9 @@ public class ProWorkProcess implements Serializable {
     /** 状态 */
     @TableField("status")
     private String status;
+    /** 请求幂等键 */
+    @TableField("request_id")
+    private String requestId;
     /** 乐观锁版本号 */
     @TableField("version")
     @com.baomidou.mybatisplus.annotation.Version

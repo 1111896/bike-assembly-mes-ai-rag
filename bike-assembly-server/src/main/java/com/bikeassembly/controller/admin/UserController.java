@@ -23,6 +23,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * [答辩入口] 管理端用户认证控制器。
+ * 基础路径：/admin/user
+ * 负责登录、退出、Token 刷新和菜单获取，不包含用户 CRUD（用户 CRUD 在 SysUserController）。
+ */
 @RestController
 @RequestMapping("/admin/user")
 @Slf4j
@@ -33,15 +38,27 @@ public class UserController {
     @Autowired
     private SysMenuService sysMenuService;
 
+    /**
+     * [答辩入口] 管理端登录接口。
+     * 完整路径：POST /admin/user/login
+     * [请求参数] UserLoginDTO（JSON body）：username + password
+     * [调用链] Controller → SysUserService.login → SysUserMapper.findByUsername → BCrypt 校验 → JwtUtil.createAdminAccessToken/createAdminRefreshToken
+     * [前端调用] 管理端登录页 login/index.vue 的 handleLogin() 直接调用 axios.post('/admin/user/login', form)
+     * [实现情况] 登录页面直接使用 axios，没有经过统一 API 封装文件
+     */
     @PostMapping("/login")
     public Result<UserLoginVO> login(@RequestBody UserLoginDTO dto) {
         log.info("用户登录：{}", dto.getUsername());
+        // [调用链] Controller 不处理登录业务，全部转交 SysUserService.login
         UserLoginVO vo = sysUserService.login(dto);
         return Result.success(vo);
     }
 
     /**
-     * 安全退出：撤销当前 Refresh Token。
+     * [答辩入口] 安全退出接口。
+     * 完整路径：POST /admin/user/logout
+     * [核心业务] 从 BaseContext 获取当前 Token 的 JTI，将对应的 Refresh Token 标记为已撤销（revoked=1）
+     * [调用链] Controller → SysUserService.logout → RefreshTokenService.revokeRefreshToken
      */
     @PostMapping("/logout")
     public Result<Void> logout() {
@@ -52,9 +69,13 @@ public class UserController {
     }
 
     /**
-     * POST /admin/user/refresh-token
-     * 使用 Refresh Token 刷新 Access Token。
-     * Header: token = <refresh_token>
+     * [答辩入口] Access Token 刷新接口（Token Rotation 机制）。
+     * 完整路径：POST /admin/user/refresh-token
+     * [请求参数] Refresh Token 通过请求头 token 传入（而非请求体）
+     * [调用链] Controller → SysUserService.refreshToken → RefreshTokenService.rotateRefreshToken
+     * [核心业务] 验证旧 Refresh Token → 撤销旧 Token → 签发新 Access Token + 新 Refresh Token（轮换）
+     * [前端调用] request.ts 响应拦截器在收到 401 时自动调用此接口
+     * [实现情况] 该接口在 JWT 拦截器中已排除（excludePathPatterns），不需要 Access Token 即可访问
      */
     @PostMapping("/refresh-token")
     public Result<Map<String, Object>> refreshToken(HttpServletRequest request) {
@@ -76,6 +97,13 @@ public class UserController {
         return Result.success(data);
     }
 
+    /**
+     * [答辩入口] 获取当前用户的菜单树和权限码列表。
+     * 完整路径：GET /admin/user/menus
+     * [调用链] Controller → SysMenuService.getCurrentUserMenuTree / getUserPermissionCodes
+     * [前端调用] 路由守卫中调用，用于动态生成侧边栏菜单和注册路由
+     * [权限控制] 根据 userId 从 sys_role_menu 关联表查询该角色拥有的菜单和权限码
+     */
     @GetMapping("/menus")
     public Result<UserMenusVO> getCurrentUserMenus() {
         Long userId = BaseContext.getCurrentId();

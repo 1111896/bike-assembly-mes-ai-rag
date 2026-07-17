@@ -130,12 +130,16 @@ const itemMap = ref<Record<number, string>>({})
 
 const statusFilters = [
   { label: '全部', value: '' },
-  { label: '待生产', value: '0' },
+  { label: '已创建', value: '0' },
+  { label: '已下达', value: '4' },
   { label: '生产中', value: '1' },
-  { label: '已完成', value: '2' },
+  { label: '已暂停', value: '5' },
+  { label: '已完工', value: '2' },
   { label: '已关闭', value: '3' },
+  { label: '已取消', value: '6' },
 ]
 
+//对原始工单列表做筛选过滤
 const filteredList = computed(() => {
   let list = orderList.value
   if (activeFilter.value !== '') {
@@ -151,11 +155,13 @@ const filteredList = computed(() => {
   return list
 })
 
+// [前端调用] 页面每次显示时：检查登录状态 → 检查权限 → 拉取工单数据
 onShow(() => {
   if (!userStore.isLoggedIn) {
     uni.reLaunch({ url: '/pages/login/index' })
     return
   }
+  // [权限控制] 前端权限检查（仅隐藏 UI，后端 @RequirePermission 做真正鉴权）
   if (!hasPermission('app:work-order:view')) {
     uni.showToast({ title: '暂无访问权限', icon: 'none' })
     uni.navigateBack()
@@ -170,10 +176,17 @@ onPullDownRefresh(() => {
   })
 })
 
+/**
+ * [前端调用] 拉取工单列表和物料参考数据。
+ * 调用链：fetchData → getWorkOrderListApi() → GET /app/pro-work-order/list → AppProWorkOrderController.list
+ *   同时通过 getBaseItemListApi() 获取物料名称映射表（itemId → itemName），用于列表展示产品名称
+ * [数据转换] 返回的工单按 createTime 降序排列，物料名称存入 itemMap 供 getItemName() 查询
+ */
 async function fetchData(): Promise<void> {
   loading.value = true
   loadError.value = ''
   try {
+    // [前端调用] 并发请求工单列表和物料列表
     const [orders, items] = await Promise.all([getWorkOrderListApi(), getBaseItemListApi()])
     orders.sort((a, b) => {
       if (a.createTime && b.createTime) {
@@ -410,6 +423,21 @@ function goToDetail(workOrderId: number): void {
 .status-tag--closed {
   color: #86909c;
   background: #f2f3f5;
+}
+
+.status-tag--released {
+  color: #ff7d00;
+  background: #fff7ed;
+}
+
+.status-tag--paused {
+  color: #ff7d00;
+  background: #fff7ed;
+}
+
+.status-tag--cancelled {
+  color: #f53f3f;
+  background: #ffeceb;
 }
 
 .status-tag--default {

@@ -59,19 +59,111 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     private RefreshTokenService refreshTokenService;
     @Autowired
     private com.bikeassembly.mapper.SysUserPasswordHistoryMapper passwordHistoryMapper;
+    @Autowired
+    private com.bikeassembly.mapper.SysConfigMapper sysConfigMapper;
+    @Autowired
+    private LoginFailService loginFailService;
 
     // ========== 登录逻辑 ==========
 
+    /** BCrypt 密码编码器，用于密码加密和校验 */
     private static final BCryptPasswordEncoder ENCODER = new BCryptPasswordEncoder();
+    /** [业务规则] 连续登录失败最大次数，超过则锁定账号 */
     private static final int MAX_FAIL_COUNT = 5;
+    /** [业务规则] 账号锁定时间（分钟），15 分钟后自动解锁 */
     private static final int LOCK_MINUTES = 15;
+    /** [业务规则] 密码历史保留条数，用于防止密码重复使用 */
     private static final int PASSWORD_HISTORY_COUNT = 5;
 
+    /**
+     * [答辩入口] 管理端用户名密码登录。
+     * [事务] 整个登录流程在一个事务中执行，rollbackFor = Exception.class
+     * [核心业务] 登录判断顺序（必须按此顺序）：
+     *   1. 查询用户 → 2. 检查锁定 → 3. BCrypt 密码校验 → 4. 检查禁用 → 5. 重置失败计数 → 6. 签发双 Token → 7. 返回权限
+     * [调用链] Controller → SysUserServiceImpl.login → SysUserMapper.findByUsername → BCrypt → JwtUtil.createAdminAccessToken/createAdminRefreshToken
+     * [数据库操作] 查询 sys_user（findByUsername），更新 sys_user（重置 failCount + lockedUntil + lastLoginTime），
+     *   插入 user_refresh_token（saveRefreshToken），查询 sys_role_menu（加载权限）
+     * [状态变化] loginFailCount → 0, lockedUntil → null, lastLoginTime → 当前时间
+     * [异常处理] 账号不存在 → ACCOUNT_NOT_FOUND，密码错误 → PASSWORD_ERROR（同时递增失败计数），账号禁用 → ACCOUNT_DISABLED
+     * [并发控制] 未发现锁或版本号，仅通过普通 updateById 更新登录状态
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public UserLoginVO login(UserLoginDTO dto) {
+        // [业务规则] 1. 根据用户名查询用户（使用 XML 中明确列出所有列的 findByUsername）
+        SysUser user = sysUserMapper.findByUsername(dto.getUsername());
+        if (user == null) {
+            throw new BaseException(MessageConstant.ACCOUNT_NOT_FOUND);
+        }
+
+        // [业务规则] 2. 检查账号是否被锁定：lockedUntil > 当前时间 表示仍在锁定期
+        if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(LocalDateTime.now())) {
+            throw new BaseException("账号已被锁定，请" + LOCK_MINUTES + "分钟后再试");
+        }
+
+        // [业务规则] 3. BCrypt 密码校验：使用 BCryptPasswordEncoder.matches 比对密文
+        if (!ENCODER.matches(dto.getPassword(), user.getPassword())) {
+            // [事务] 登录失败计数使用独立事务（REQUIRES_NEW），确保即使外层事务回滚，失败计数也会被持久化
+            loginFailService.incrementFailCount(user);
+            throw new BaseException(MessageConstant.PASSWORD_ERROR);
+        }
+
+        // [业务规则] 4. 账号状态检查：status = "1" 表示已禁用，status = "0" 表示正常
+        if ("1".equals(user.getStatus())) {
+            throw new BaseException(MessageConstant.ACCOUNT_DISABLED);
+        }
+
+        // [状态变化] 5. 登录成功：重置连续失败次数为 0，清除锁定截止时间，记录最后登录时间
+        SysUser successUpdate = new SysUser();
+        successUpdate.setUserId(user.getUserId());
+        successUpdate.setLoginFailCount(0);
+        successUpdate.setLockedUntil(null);
+        successUpdate.setLastLoginTime(LocalDateTime.now());
+        sysUserMapper.updateById(successUpdate);
+
+        // [业务规则] 6. 判断密码是否已过期（根据 passwordExpireAt 字段和 password.expire_days 配置）
+        boolean passwordExpired = isPasswordExpired(user);
+
+        // [Token] 7. 生成双 Token：Access Token（短有效期）+ Refresh Token（长有效期）
+        // JWT 签名使用 admin 专属密钥（与 app 端密钥不同，实现双通道隔离）
+        String accessToken = jwtUtil.createAdminAccessToken(user.getUserId(), user.getUsername());
+        String refreshToken = jwtUtil.createAdminRefreshToken(user.getUserId(), user.getUsername());
+
+        // [Token] 8. 将 Refresh Token 的 SHA-256 哈希存入 user_refresh_token 表
+        // 数据库只存哈希不存明文，防止数据库泄露导致 Token 被盗用
+        refreshTokenService.saveRefreshToken(user.getUserId(), JwtUtil.CLIENT_TYPE_ADMIN,
+                jwtUtil.getTokenJti(refreshToken), refreshToken,
+                jwtUtil.getAdminRefreshTtl(), null, null);
+
+        // [权限控制] 9. 加载用户权限码列表和数据范围，随登录响应一起返回给前端
+        List<String> permissions = new ArrayList<>(permissionService.getUserPermissions(user.getUserId()));
+        String dataScope = permissionService.getUserDataScope(user.getUserId());
+
+        return UserLoginVO.builder()
+                .id(user.getUserId())
+                .username(user.getUsername())
+                .nickname(user.getNickname())
+                .roleId(user.getRoleId())
+                .token(accessToken)        // @deprecated 保留字段，内容等同于 accessToken
+                .accessToken(accessToken)
+                .refreshToken(refreshToken)
+                .tokenType("Bearer")
+                .expiresIn(jwtUtil.getAdminAccessTtl() / 1000)        // 毫秒转秒
+                .refreshExpiresIn(jwtUtil.getAdminRefreshTtl() / 1000)
+                .mustChangePassword(user.getMustChangePassword())     // 1=首次登录/管理员重置后必须改密
+                .passwordExpired(passwordExpired)
+                .permissions(permissions)    // 权限码列表，如 ["system:user:list", "pro:workOrder:add"]
+                .dataScope(dataScope)        // 数据范围：ALL / DEPT / SELF
+                .build();
+    }
+
+    // ========== App 端用户名密码登录 ==========
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public UserLoginVO appLogin(UserLoginDTO dto) {
         // 1. 根据用户名查询用户
-        SysUser user = sysUserMapper.getByUsername(dto.getUsername());
+        SysUser user = sysUserMapper.findByUsername(dto.getUsername());
         if (user == null) {
             throw new BaseException(MessageConstant.ACCOUNT_NOT_FOUND);
         }
@@ -83,16 +175,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
 
         // 3. 密码校验
         if (!ENCODER.matches(dto.getPassword(), user.getPassword())) {
-            // 登录失败：增加失败计数
-            int failCount = (user.getLoginFailCount() != null ? user.getLoginFailCount() : 0) + 1;
-            SysUser failUpdate = new SysUser();
-            failUpdate.setUserId(user.getUserId());
-            failUpdate.setLoginFailCount(failCount);
-            if (failCount >= MAX_FAIL_COUNT) {
-                failUpdate.setLockedUntil(LocalDateTime.now().plusMinutes(LOCK_MINUTES));
-                log.warn("账号锁定：userId={}, username={}, failCount={}", user.getUserId(), user.getUsername(), failCount);
-            }
-            sysUserMapper.updateById(failUpdate);
+            loginFailService.incrementFailCount(user);
             throw new BaseException(MessageConstant.PASSWORD_ERROR);
         }
 
@@ -109,16 +192,19 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         successUpdate.setLastLoginTime(LocalDateTime.now());
         sysUserMapper.updateById(successUpdate);
 
-        // 4. 生成双 Token
-        String accessToken = jwtUtil.createAdminAccessToken(user.getUserId(), user.getUsername());
-        String refreshToken = jwtUtil.createAdminRefreshToken(user.getUserId(), user.getUsername());
+        // 6. 判断密码过期
+        boolean passwordExpired = isPasswordExpired(user);
 
-        // 5. 持久化 Refresh Token
-        refreshTokenService.saveRefreshToken(user.getUserId(), JwtUtil.CLIENT_TYPE_ADMIN,
+        // 7. 生成 App 端双 Token（区别于 admin 端的 admin key 签名）
+        String accessToken = jwtUtil.createAppAccessToken(user.getUserId(), user.getUsername());
+        String refreshToken = jwtUtil.createAppRefreshToken(user.getUserId(), user.getUsername());
+
+        // 8. 持久化 Refresh Token（客户端类型为 app）
+        refreshTokenService.saveRefreshToken(user.getUserId(), JwtUtil.CLIENT_TYPE_APP,
                 jwtUtil.getTokenJti(refreshToken), refreshToken,
-                jwtUtil.getAdminTtl() * 336, null, null); // 7 days
+                jwtUtil.getAppRefreshTtl(), null, null);
 
-        // 6. 返回 UserLoginVO（含权限码和数据范围）
+        // 9. 返回 UserLoginVO（含权限码和数据范围）
         List<String> permissions = new ArrayList<>(permissionService.getUserPermissions(user.getUserId()));
         String dataScope = permissionService.getUserDataScope(user.getUserId());
 
@@ -131,8 +217,10 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                 .accessToken(accessToken)
                 .refreshToken(refreshToken)
                 .tokenType("Bearer")
-                .expiresIn(jwtUtil.getAdminTtl() / 1000)
+                .expiresIn(jwtUtil.getAppAccessTtl() / 1000)
+                .refreshExpiresIn(jwtUtil.getAppRefreshTtl() / 1000)
                 .mustChangePassword(user.getMustChangePassword())
+                .passwordExpired(passwordExpired)
                 .permissions(permissions)
                 .dataScope(dataScope)
                 .build();
@@ -161,6 +249,11 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                 throw new BaseException(MessageConstant.ACCOUNT_DISABLED);
             }
 
+            // 检查账号是否被锁定
+            if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(LocalDateTime.now())) {
+                throw new BaseException("账号已被锁定，请" + LOCK_MINUTES + "分钟后再试");
+            }
+
             // 已有用户无角色：自动分配默认小程序角色
             if (user.getRoleId() == null) {
                 SysRole defaultRole = getDefaultAppRole();
@@ -172,15 +265,55 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                 }
             }
 
-            // 完整登录
-            String token = jwtUtil.createToken(user.getUserId());
+            // 更新登录信息
+            SysUser loginUpdate = new SysUser();
+            loginUpdate.setUserId(user.getUserId());
+            loginUpdate.setLoginFailCount(0);
+            loginUpdate.setLockedUntil(null);
+            loginUpdate.setLastLoginTime(LocalDateTime.now());
+            sysUserMapper.updateById(loginUpdate);
+
+            // 判断密码过期
+            boolean passwordExpired = isPasswordExpired(user);
+
+            // 完整登录：签发双 Token
+            String accessToken = jwtUtil.createAppAccessToken(user.getUserId(), user.getUsername());
+            String refreshToken = jwtUtil.createAppRefreshToken(user.getUserId(), user.getUsername());
+
+            // 持久化 Refresh Token
+            refreshTokenService.saveRefreshToken(user.getUserId(), JwtUtil.CLIENT_TYPE_APP,
+                    jwtUtil.getTokenJti(refreshToken), refreshToken,
+                    jwtUtil.getAppRefreshTtl(), null, null);
+
+            // 加载权限
+            List<String> permissions = new ArrayList<>(permissionService.getUserPermissions(user.getUserId()));
+            String dataScope = permissionService.getUserDataScope(user.getUserId());
+
+            WxLoginVO.UserInfo userInfo = WxLoginVO.UserInfo.builder()
+                    .userId(user.getUserId())
+                    .username(user.getUsername())
+                    .nickname(user.getNickname())
+                    .roleId(user.getRoleId())
+                    .permissions(permissions)
+                    .dataScope(dataScope)
+                    .build();
+
             return WxLoginVO.builder()
                     .status(1)
                     .userId(user.getUserId())
                     .username(user.getUsername())
                     .nickname(user.getNickname())
                     .roleId(user.getRoleId())
-                    .token(token)
+                    .token(accessToken)
+                    .accessToken(accessToken)
+                    .refreshToken(refreshToken)
+                    .tokenType("Bearer")
+                    .expiresIn(jwtUtil.getAppAccessTtl() / 1000)
+                    .refreshExpiresIn(jwtUtil.getAppRefreshTtl() / 1000)
+                    .mustChangePassword(user.getMustChangePassword())
+                    .passwordExpired(passwordExpired)
+                    .needBind(false)
+                    .userInfo(userInfo)
                     .availableRoles(availableRoles)
                     .build();
         }
@@ -196,20 +329,48 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         newUser.setPassword(ENCODER.encode(UUID.randomUUID().toString()));
         newUser.setRoleId(defaultRole != null ? defaultRole.getRoleId() : null);
         newUser.setStatus("0");
+        newUser.setMustChangePassword(0); // 微信自动创建的用户不需要强制改密
 
         sysUserMapper.insert(newUser);
         log.info("微信新用户自动创建成功：userId={}, openid={}***, roleId={}",
                 newUser.getUserId(), openid.substring(0, 6), newUser.getRoleId());
 
-        // 新用户也直接完整登录
-        String token = jwtUtil.createToken(newUser.getUserId());
+        // 新用户也签发双 Token
+        String accessToken = jwtUtil.createAppAccessToken(newUser.getUserId(), newUser.getUsername());
+        String refreshToken = jwtUtil.createAppRefreshToken(newUser.getUserId(), newUser.getUsername());
+
+        refreshTokenService.saveRefreshToken(newUser.getUserId(), JwtUtil.CLIENT_TYPE_APP,
+                jwtUtil.getTokenJti(refreshToken), refreshToken,
+                jwtUtil.getAppRefreshTtl(), null, null);
+
+        List<String> permissions = new ArrayList<>(permissionService.getUserPermissions(newUser.getUserId()));
+        String dataScope = permissionService.getUserDataScope(newUser.getUserId());
+
+        WxLoginVO.UserInfo userInfo = WxLoginVO.UserInfo.builder()
+                .userId(newUser.getUserId())
+                .username(newUser.getUsername())
+                .nickname(newUser.getNickname())
+                .roleId(newUser.getRoleId())
+                .permissions(permissions)
+                .dataScope(dataScope)
+                .build();
+
         return WxLoginVO.builder()
                 .status(1)
                 .userId(newUser.getUserId())
                 .username(newUser.getUsername())
                 .nickname(newUser.getNickname())
                 .roleId(newUser.getRoleId())
-                .token(token)
+                .token(accessToken)
+                .accessToken(accessToken)
+                .refreshToken(refreshToken)
+                .tokenType("Bearer")
+                .expiresIn(jwtUtil.getAppAccessTtl() / 1000)
+                .refreshExpiresIn(jwtUtil.getAppRefreshTtl() / 1000)
+                .mustChangePassword(0)
+                .passwordExpired(false)
+                .needBind(false)
+                .userInfo(userInfo)
                 .availableRoles(availableRoles)
                 .build();
     }
@@ -225,6 +386,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public WxBindVO bindUser(Long userId, WxBindDTO dto) {
         SysUser currentUser = sysUserMapper.selectById(userId);
         if (currentUser == null) {
@@ -246,7 +408,16 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             if ("1".equals(targetUser.getStatus())) {
                 throw new BaseException(MessageConstant.ACCOUNT_DISABLED);
             }
+
+            // 检查账号是否被锁定
+            if (targetUser.getLockedUntil() != null && targetUser.getLockedUntil().isAfter(LocalDateTime.now())) {
+                throw new BaseException("账号已被锁定，请" + LOCK_MINUTES + "分钟后再试");
+            }
+
+            // 使用 BCrypt 校验密码 — 不调用 PasswordValidator
             if (!ENCODER.matches(dto.getPassword(), targetUser.getPassword())) {
+                // 登录失败计数（独立事务，不回滚）
+                loginFailService.incrementFailCount(targetUser);
                 throw new BaseException(MessageConstant.PASSWORD_ERROR);
             }
 
@@ -265,17 +436,46 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             sysUserMapper.deleteById(userId);
             log.info("微信用户绑定已有账号成功：targetUserId={}, openid={}***, 已删除临时用户 userId={}",
                     targetUser.getUserId(),
-                    currentUser.getOpenid().substring(0, 6),
+                    currentUser.getOpenid() != null ? currentUser.getOpenid().substring(0, 6) : "******",
                     userId);
 
-            // 生成正式 token 返回
-            String token = jwtUtil.createToken(targetUser.getUserId());
+            // 更新登录信息（重置失败计数）
+            SysUser loginUpdate = new SysUser();
+            loginUpdate.setUserId(targetUser.getUserId());
+            loginUpdate.setLoginFailCount(0);
+            loginUpdate.setLockedUntil(null);
+            loginUpdate.setLastLoginTime(LocalDateTime.now());
+            sysUserMapper.updateById(loginUpdate);
+
+            // 判断密码过期
+            boolean passwordExpired = isPasswordExpired(targetUser);
+
+            // 签发双 Token
+            String accessToken = jwtUtil.createAppAccessToken(targetUser.getUserId(), targetUser.getUsername());
+            String refreshToken = jwtUtil.createAppRefreshToken(targetUser.getUserId(), targetUser.getUsername());
+
+            refreshTokenService.saveRefreshToken(targetUser.getUserId(), JwtUtil.CLIENT_TYPE_APP,
+                    jwtUtil.getTokenJti(refreshToken), refreshToken,
+                    jwtUtil.getAppRefreshTtl(), null, null);
+
+            List<String> permissions = new ArrayList<>(permissionService.getUserPermissions(targetUser.getUserId()));
+            String dataScope = permissionService.getUserDataScope(targetUser.getUserId());
+
             return WxBindVO.builder()
                     .userId(targetUser.getUserId())
                     .username(targetUser.getUsername())
                     .nickname(targetUser.getNickname())
                     .roleId(targetUser.getRoleId())
-                    .token(token)
+                    .token(accessToken)
+                    .accessToken(accessToken)
+                    .refreshToken(refreshToken)
+                    .tokenType("Bearer")
+                    .expiresIn(jwtUtil.getAppAccessTtl() / 1000)
+                    .refreshExpiresIn(jwtUtil.getAppRefreshTtl() / 1000)
+                    .mustChangePassword(targetUser.getMustChangePassword())
+                    .passwordExpired(passwordExpired)
+                    .permissions(permissions)
+                    .dataScope(dataScope)
                     .build();
         } else {
             // ========== 注册新账号 ==========
@@ -292,14 +492,32 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             log.info("微信用户注册成功：userId={}, nickname={}, roleId={}",
                     userId, dto.getNickname(), dto.getRoleId());
 
-            // 生成正式 token 返回
-            String token = jwtUtil.createToken(userId);
+            // 签发双 Token
+            String accessToken = jwtUtil.createAppAccessToken(userId, currentUser.getUsername());
+            String refreshToken = jwtUtil.createAppRefreshToken(userId, currentUser.getUsername());
+
+            refreshTokenService.saveRefreshToken(userId, JwtUtil.CLIENT_TYPE_APP,
+                    jwtUtil.getTokenJti(refreshToken), refreshToken,
+                    jwtUtil.getAppRefreshTtl(), null, null);
+
+            List<String> permissions = new ArrayList<>(permissionService.getUserPermissions(userId));
+            String dataScope = permissionService.getUserDataScope(userId);
+
             return WxBindVO.builder()
                     .userId(userId)
                     .username(currentUser.getUsername())
                     .nickname(dto.getNickname())
                     .roleId(dto.getRoleId())
-                    .token(token)
+                    .token(accessToken)
+                    .accessToken(accessToken)
+                    .refreshToken(refreshToken)
+                    .tokenType("Bearer")
+                    .expiresIn(jwtUtil.getAppAccessTtl() / 1000)
+                    .refreshExpiresIn(jwtUtil.getAppRefreshTtl() / 1000)
+                    .mustChangePassword(currentUser.getMustChangePassword())
+                    .passwordExpired(false)
+                    .permissions(permissions)
+                    .dataScope(dataScope)
                     .build();
         }
     }
@@ -354,6 +572,10 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
 
         checkUsernameUnique(dto.getUsername(), id);
 
+        // 记录修改前的状态，用于判断是否需要撤销 Token
+        String oldStatus = existing.getStatus();
+        Long oldRoleId = existing.getRoleId();
+
         SysUser entity = toEntity(dto);
         entity.setUserId(id);
         // 密码处理：前端可能不传密码（只改昵称/角色），此时保留原密码
@@ -366,8 +588,17 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         log.info("修改用户成功：userId={}", id);
 
         // 角色变更时清除用户权限缓存
-        if (dto.getRoleId() != null && !dto.getRoleId().equals(existing.getRoleId())) {
+        if (dto.getRoleId() != null && !dto.getRoleId().equals(oldRoleId)) {
             permissionService.evictUserCache(id);
+            // 角色发生关键变更：撤销所有 Refresh Token
+            refreshTokenService.revokeAllUserTokens(id);
+            log.info("用户角色变更，已撤销所有 Refresh Token：userId={}", id);
+        }
+
+        // 状态从启用变为禁用时：撤销所有 Refresh Token
+        if ("0".equals(oldStatus) && "1".equals(dto.getStatus())) {
+            refreshTokenService.revokeAllUserTokens(id);
+            log.info("用户被禁用，已撤销所有 Refresh Token：userId={}", id);
         }
 
         SysUser updated = sysUserMapper.selectById(id);
@@ -414,9 +645,15 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         SysUser user = sysUserMapper.selectById(userId);
         if (user == null) throw new BaseException(MessageConstant.DATA_NOT_FOUND);
 
-        // 验证旧密码
-        if (oldPassword == null || !ENCODER.matches(oldPassword, user.getPassword())) {
-            throw new BaseException("旧密码错误");
+        // 验证旧密码：首次强制改密或密码过期时可跳过旧密码校验
+        boolean isForcedChange = (user.getMustChangePassword() != null && user.getMustChangePassword() == 1)
+                || (user.getPasswordExpireAt() != null && user.getPasswordExpireAt().isBefore(LocalDateTime.now()));
+
+        if (!isForcedChange) {
+            // 普通主动修改密码：必须校验旧密码
+            if (oldPassword == null || !ENCODER.matches(oldPassword, user.getPassword())) {
+                throw new BaseException("旧密码错误");
+            }
         }
 
         // 新密码复杂度校验
@@ -445,6 +682,8 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         update.setPassword(ENCODER.encode(newPassword));
         update.setPasswordChangedAt(LocalDateTime.now());
         update.setMustChangePassword(0);
+        // 重新计算密码过期时间
+        update.setPasswordExpireAt(calculatePasswordExpireAt());
         sysUserMapper.updateById(update);
 
         // 撤销所有 Refresh Token
@@ -463,12 +702,13 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         PasswordValidator.Result vr = PasswordValidator.validate(newPassword, user.getUsername(), 8, 64);
         if (!vr.valid) throw new BaseException(vr.message);
 
-        // 更新密码 + 强制下次登录修改
+        // 更新密码 + 强制下次登录修改 + 重新计算过期时间
         SysUser update = new SysUser();
         update.setUserId(userId);
         update.setPassword(ENCODER.encode(newPassword));
         update.setPasswordChangedAt(LocalDateTime.now());
         update.setMustChangePassword(1); // 管理员重置后必须修改
+        update.setPasswordExpireAt(null); // 重置后立即过期，强制修改
         sysUserMapper.updateById(update);
 
         // 撤销所有 Refresh Token
@@ -483,11 +723,13 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         SysUser user = sysUserMapper.selectById(userId);
         if (user == null) throw new BaseException(MessageConstant.DATA_NOT_FOUND);
 
-        SysUser update = new SysUser();
-        update.setUserId(userId);
-        update.setLoginFailCount(0);
-        update.setLockedUntil(null);
-        sysUserMapper.updateById(update);
+        // 使用 LambdaUpdateWrapper 强制更新 null 值（MyBatis-Plus updateById 默认忽略 null）
+        com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<SysUser> wrapper =
+                new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<>();
+        wrapper.eq(SysUser::getUserId, userId)
+               .set(SysUser::getLoginFailCount, 0)
+               .set(SysUser::getLockedUntil, null);
+        sysUserMapper.update(null, wrapper);
 
         log.info("管理员解锁账号：userId={}", userId);
     }
@@ -537,6 +779,50 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     }
 
     // ========== 私有方法 ==========
+
+    /**
+     * 根据系统配置计算密码过期时间。
+     * 返回 null 表示永不过期（expire_days=0 或未配置）。
+     */
+    private LocalDateTime calculatePasswordExpireAt() {
+        int days = 90; // 默认 90 天
+        try {
+            com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.bikeassembly.entity.SysConfig> wrapper =
+                    new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<>();
+            wrapper.eq(com.bikeassembly.entity.SysConfig::getConfigKey, "password.expire_days");
+            com.bikeassembly.entity.SysConfig config = sysConfigMapper.selectOne(wrapper);
+            if (config != null) {
+                days = Integer.parseInt(config.getConfigValue());
+            }
+        } catch (Exception ignored) {
+            // 配置读取失败时使用默认值
+        }
+        if (days <= 0) return null; // 0 或负数表示永不过期
+        return LocalDateTime.now().plusDays(days);
+    }
+
+    /**
+     * 判断用户密码是否已过期。
+     * passwordExpireAt 为空或密码有效期配置为0时，返回 false。
+     */
+    private boolean isPasswordExpired(SysUser user) {
+        if (user.getPasswordExpireAt() == null) {
+            return false;
+        }
+        // 读取密码过期天数配置
+        try {
+            com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.bikeassembly.entity.SysConfig> wrapper =
+                    new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<>();
+            wrapper.eq(com.bikeassembly.entity.SysConfig::getConfigKey, "password.expire_days");
+            com.bikeassembly.entity.SysConfig config = sysConfigMapper.selectOne(wrapper);
+            if (config != null && "0".equals(config.getConfigValue())) {
+                return false; // 密码永不过期
+            }
+        } catch (Exception ignored) {
+            // 读取配置失败时按有到期时间判断
+        }
+        return user.getPasswordExpireAt().isBefore(LocalDateTime.now());
+    }
 
     private void checkUsernameUnique(String username, Long excludeId) {
         LambdaQueryWrapper<SysUser> wrapper = new LambdaQueryWrapper<>();

@@ -3,8 +3,18 @@ package com.bikeassembly.context;
 import java.util.List;
 
 /**
- * 保存当前请求上下文：用户 ID、权限列表、数据范围。
- * 由 JwtTokenInterceptor 在 preHandle 中设置，afterCompletion 中清理。
+ * [答辩重点] 请求上下文容器 —— 基于 ThreadLocal 实现。
+ * 每个 HTTP 请求独占一个线程，ThreadLocal 在线程内全局可访问，
+ * Controller/Service 中无需层层传递 userId，直接通过 BaseContext.getCurrentId() 获取。
+ *
+ * 由 JwtTokenInterceptor.preHandle 设置：
+ *   - currentId：当前登录用户 ID
+ *   - currentPermissions：用户权限码列表
+ *   - currentDataScope：数据范围（ALL/DEPT/SELF）
+ *   - currentClientType：客户端类型（admin/app）
+ *   - currentTokenJti：当前 Access Token 的 JTI（退出登录时需要）
+ *
+ * 由 JwtTokenInterceptor.afterCompletion 清理，防止内存泄漏。
  */
 public class BaseContext {
 

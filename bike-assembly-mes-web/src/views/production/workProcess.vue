@@ -56,10 +56,18 @@
         </template>
       </el-table-column>
       <el-table-column prop="createTime" label="创建时间" width="180" />
-      <el-table-column label="操作" min-width="150" fixed="right">
+      <el-table-column label="操作" min-width="250" fixed="right">
         <template #default="{ row }">
-          <el-button type="primary" link size="small" @click="handleEdit(row)">编辑</el-button>
-          <el-popconfirm title="确定删除该工序记录吗？" @confirm="handleDelete(row.processRecordId)">
+          <!-- V3.4 状态依赖操作按钮 -->
+          <el-button v-if="row.status === '3'" type="success" link size="small" @click="handleQcPass(row.processRecordId)">质检通过</el-button>
+          <el-button v-if="row.status === '3'" type="danger" link size="small" @click="handleQcFail(row.processRecordId)">质检驳回</el-button>
+          <el-button v-if="row.status === '5'" type="warning" link size="small" @click="handleReworkStart(row.processRecordId)">发起返工</el-button>
+          <el-button v-if="row.status === '6'" type="primary" link size="small" @click="handleReworkComplete(row.processRecordId)">返工完成</el-button>
+          <el-button v-if="row.status === '0' || row.status === '9'" type="warning" link size="small" @click="handleSkipProcess(row.processRecordId)">跳过</el-button>
+          <el-button v-if="row.status === '0'" type="danger" link size="small" @click="handleCancelProcess(row.processRecordId)">取消</el-button>
+          <!-- 基础操作（非终态） -->
+          <el-button v-if="row.status !== '2' && row.status !== '7' && row.status !== '8'" type="primary" link size="small" @click="handleEdit(row)">编辑</el-button>
+          <el-popconfirm v-if="row.status !== '2' && row.status !== '7' && row.status !== '8'" title="确定删除该工序记录吗？" @confirm="handleDelete(row.processRecordId)">
             <template #reference>
               <el-button type="danger" link size="small">删除</el-button>
             </template>
@@ -179,8 +187,16 @@ import { reactive, ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
-import { getProWorkProcessList, createProWorkProcess, updateProWorkProcess, deleteProWorkProcess } from '@/api/proWorkProcess'
+import {
+  getProWorkProcessList, createProWorkProcess, updateProWorkProcess, deleteProWorkProcess,
+  qcPassWorkProcess, qcFailWorkProcess, reworkStartWorkProcess, reworkCompleteWorkProcess,
+  skipWorkProcess, cancelWorkProcess
+} from '@/api/proWorkProcess'
 import type { ProWorkProcess } from '@/types/api'
+import {
+  WORK_PROCESS_STATUS_MAP, QC_RESULT_MAP,
+  getStatusLabel, getStatusTagType
+} from '@/constants/statusMap'
 
 const tableData = ref<ProWorkProcess[]>([])
 const loading = ref(false)
@@ -264,36 +280,10 @@ function handleSearch() {
   fetchList()
 }
 
-/** qcResult 编码 → 中文展示 */
-function qcResultLabel(code: string): string {
-  const map: Record<string, string> = {
-    '0': '待检',
-    '1': '合格',
-    '2': '不合格',
-    '3': '待复检'
-  }
-  return map[code] || code
-}
-
-/** 工序状态编码 → 中文展示 */
-function processStatusLabel(status: string): string {
-  const map: Record<string, string> = {
-    '0': '待开始', '1': '进行中', '2': '已完成',
-    '3': '待检', '4': '检验合格', '5': '检验不合格',
-    '6': '返工中', '7': '已跳过', '8': '已取消', '9': '可开工'
-  }
-  return map[status] || status
-}
-
-/** 工序状态 → Element Tag type */
-function processStatusTagType(status: string): 'info' | 'warning' | 'success' | 'danger' | '' {
-  const map: Record<string, 'info' | 'warning' | 'success' | 'danger' | ''> = {
-    '0': 'info', '1': '', '2': 'success', '3': 'warning',
-    '4': 'success', '5': 'danger', '6': 'warning',
-    '7': 'info', '8': 'danger', '9': ''
-  }
-  return map[status] || 'info'
-}
+// V3.4: 使用集中状态映射
+const qcResultLabel = (code: string) => getStatusLabel(QC_RESULT_MAP, code)
+const processStatusLabel = (status: string) => getStatusLabel(WORK_PROCESS_STATUS_MAP, status)
+const processStatusTagType = (status: string) => getStatusTagType(WORK_PROCESS_STATUS_MAP, status)
 
 function resetForm() {
   form.workOrderId = undefined
@@ -354,6 +344,56 @@ async function handleDelete(id: number) {
   try {
     await deleteProWorkProcess(id)
     ElMessage.success('删除成功')
+    fetchList()
+  } catch { /* 已在 request 拦截器中处理 */ }
+}
+
+// ==================== V3.4 状态转换操作 ====================
+
+async function handleQcPass(id: number) {
+  try {
+    await qcPassWorkProcess(id)
+    ElMessage.success('质检通过')
+    fetchList()
+  } catch { /* 已在 request 拦截器中处理 */ }
+}
+
+async function handleQcFail(id: number) {
+  try {
+    await qcFailWorkProcess(id)
+    ElMessage.success('质检驳回')
+    fetchList()
+  } catch { /* 已在 request 拦截器中处理 */ }
+}
+
+async function handleReworkStart(id: number) {
+  try {
+    await reworkStartWorkProcess(id)
+    ElMessage.success('已发起返工')
+    fetchList()
+  } catch { /* 已在 request 拦截器中处理 */ }
+}
+
+async function handleReworkComplete(id: number) {
+  try {
+    await reworkCompleteWorkProcess(id)
+    ElMessage.success('返工已完成，待复检')
+    fetchList()
+  } catch { /* 已在 request 拦截器中处理 */ }
+}
+
+async function handleSkipProcess(id: number) {
+  try {
+    await skipWorkProcess(id)
+    ElMessage.success('工序已跳过')
+    fetchList()
+  } catch { /* 已在 request 拦截器中处理 */ }
+}
+
+async function handleCancelProcess(id: number) {
+  try {
+    await cancelWorkProcess(id)
+    ElMessage.success('工序已取消')
     fetchList()
   } catch { /* 已在 request 拦截器中处理 */ }
 }

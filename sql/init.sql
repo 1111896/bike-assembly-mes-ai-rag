@@ -2,8 +2,8 @@
 -- Project: bike-assembly-mes
 -- Database: bike_assembly_mes
 
-CREATE DATABASE IF NOT EXISTS `bike_assembly_mes` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE `bike_assembly_mes`;
+-- NOTE: 数据库由外部指定（命令行或 JDBC URL），此脚本不包含 CREATE DATABASE / USE 语句
+-- 执行命令: mysql -u root -p <database_name> < sql/init.sql
 
 SET FOREIGN_KEY_CHECKS = 0;
 DROP TABLE IF EXISTS `sys_config`;

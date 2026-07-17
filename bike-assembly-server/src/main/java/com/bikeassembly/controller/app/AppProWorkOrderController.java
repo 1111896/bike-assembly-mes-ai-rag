@@ -33,8 +33,13 @@ public class AppProWorkOrderController {
     private PermissionService permissionService;
 
     /**
-     * 获取工单列表（支持 scope=mine|all）。
-     * GET /app/pro-work-order/list?scope=mine&orderNo=&productName=
+     * [答辩入口] 小程序端工单列表查询。
+     * 完整路径：GET /app/pro-work-order/list?scope=mine&orderNo=&productName=
+     * [请求参数] scope（默认 "mine"，仅返回当前用户被指派的工单）、orderNo/productName（可选模糊查询）
+     * [调用链] Controller → ProWorkOrderService.listProWorkOrders(page=1, size=9999) → ProWorkOrderMapper.selectPageByCondition
+     * [权限控制] @RequirePermission(APP_WORK_ORDER_VIEW)，scope="all" 时额外检查 APP_WORK_ORDER_VIEW_ALL 权限
+     * [前端调用] 小程序 work-order/index.vue 的 fetchData() → getWorkOrderListApi() → GET /app/pro-work-order/list
+     * [实现情况] 小程序端不传分页参数，固定 page=1 size=9999 一次性返回全部工单（前端自己做状态筛选和搜索过滤）
      */
     @GetMapping("/list")
     @RequirePermission(PermissionConstant.APP_WORK_ORDER_VIEW)

@@ -1,6 +1,7 @@
 package com.bikeassembly.controller.app;
 
 import com.bikeassembly.context.BaseContext;
+import com.bikeassembly.dto.UserLoginDTO;
 import com.bikeassembly.dto.WxBindDTO;
 import com.bikeassembly.dto.WxLoginDTO;
 import com.bikeassembly.entity.SysRole;
@@ -11,10 +12,12 @@ import com.bikeassembly.result.Result;
 import com.bikeassembly.service.RefreshTokenService;
 import com.bikeassembly.service.SysUserService;
 import com.bikeassembly.utils.JwtUtil;
+import com.bikeassembly.vo.UserLoginVO;
 import com.bikeassembly.vo.UserProfileVO;
 import com.bikeassembly.vo.WxBindVO;
 import com.bikeassembly.vo.WxLoginVO;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -45,6 +48,8 @@ public class AppUserController {
     private SysRoleMapper sysRoleMapper;
     @Autowired
     private com.bikeassembly.service.PermissionService permissionService;
+    @Autowired
+    private JwtUtil jwtUtil;
 
     /**
      * 微信小程序登录。
@@ -52,8 +57,24 @@ public class AppUserController {
      */
     @PostMapping("/wx-login")
     public Result<WxLoginVO> wxLogin(@RequestBody WxLoginDTO dto) {
+        if (dto.getCode() == null || dto.getCode().isBlank()) {
+            log.warn("微信登录请求缺少 code 参数");
+            return Result.error("缺少微信登录凭证");
+        }
         log.info("微信登录请求，code={}***", dto.getCode().substring(0, Math.min(dto.getCode().length(), 6)));
         WxLoginVO vo = sysUserService.wxLogin(dto);
+        return Result.success(vo);
+    }
+
+    /**
+     * App 端用户名密码登录。
+     * 公开端点（不在拦截器保护范围内）。
+     * 签发 App 端 Token，与 /admin/user/login 生成的管理端 Token 使用不同签名密钥。
+     */
+    @PostMapping("/login")
+    public Result<UserLoginVO> login(@RequestBody @Valid UserLoginDTO dto) {
+        log.info("App端用户名密码登录请求，username={}", dto.getUsername());
+        UserLoginVO vo = sysUserService.appLogin(dto);
         return Result.success(vo);
     }
 
@@ -100,6 +121,9 @@ public class AppUserController {
             }
         }
 
+        boolean passwordExpired = user != null && user.getPasswordExpireAt() != null
+                && user.getPasswordExpireAt().isBefore(java.time.LocalDateTime.now());
+
         UserProfileVO vo = UserProfileVO.builder()
                 .userId(userId)
                 .username(user != null ? user.getUsername() : "")
@@ -107,6 +131,8 @@ public class AppUserController {
                 .roles(roles)
                 .permissions(permissions)
                 .dataScope(dataScope)
+                .mustChangePassword(user != null ? user.getMustChangePassword() : 0)
+                .passwordExpired(passwordExpired)
                 .build();
         return Result.success(vo);
     }
@@ -134,5 +160,29 @@ public class AppUserController {
 
         log.info("App Token 刷新成功");
         return Result.success(data);
+    }
+
+    /**
+     * POST /app/user/logout
+     * 小程序安全退出：撤销当前 Refresh Token 会话。
+     * Header: token = <refresh_token>
+     */
+    @PostMapping("/logout")
+    public Result<Void> logout(HttpServletRequest request) {
+        String tokenHeader = request.getHeader("token");
+        if (tokenHeader != null && !tokenHeader.isBlank()) {
+            try {
+                String tokenJti = jwtUtil.getTokenJti(tokenHeader);
+                String clientType = jwtUtil.getClientType(tokenHeader);
+                if (JwtUtil.CLIENT_TYPE_APP.equals(clientType)) {
+                    sysUserService.logout(tokenJti);
+                    log.info("App用户安全退出：tokenJti={}", tokenJti);
+                }
+            } catch (Exception e) {
+                // Token 无效或已过期，仍然返回成功（幂等退出）
+                log.debug("App退出时Token已失效，跳过服务端撤销");
+            }
+        }
+        return Result.success();
     }
 }

@@ -56,13 +56,13 @@ public class JwtTokenAppInterceptor implements HandlerInterceptor {
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
             throws Exception {
 
-        // 放行 OPTIONS 请求（CORS 预检）
+        // 放行 OPTIONS 请求（CORS 预检），解决跨域报错
         if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
             return true;
         }
 
-        // 从请求头获取 token
-        String tokenName = jwtUtil.getAdminTokenName();
+        // 从请求头获取 token（使用 app 专属 token name）
+        String tokenName = jwtUtil.getAppTokenName();
         String token = request.getHeader(tokenName);
 
         if (token == null || token.isBlank()) {
@@ -98,6 +98,14 @@ public class JwtTokenAppInterceptor implements HandlerInterceptor {
                 return false;
             }
 
+            // 校验 clientType — app 拦截器只接受 app token
+            String clientType = claims.get("clientType", String.class);
+            if (clientType != null && !JwtUtil.CLIENT_TYPE_APP.equals(clientType)) {
+                log.warn("客户端类型不匹配（期望 app，实际 {}），URI={}", clientType, request.getRequestURI());
+                writeErrorResponse(response, HttpStatus.UNAUTHORIZED, "客户端类型不匹配，请使用小程序端登录");
+                return false;
+            }
+
             // full/access token：检查账号是否被禁用
             SysUser user = sysUserMapper.selectById(userId);
             if (user == null) {
@@ -108,6 +116,26 @@ public class JwtTokenAppInterceptor implements HandlerInterceptor {
             if ("1".equals(user.getStatus())) {
                 log.warn("账号已禁用：userId={}", userId);
                 writeErrorResponse(response, HttpStatus.FORBIDDEN, MessageConstant.ACCOUNT_DISABLED_LOGOUT);
+                return false;
+            }
+
+            // 检查安全状态：需要修改密码或密码已过期时，仅放行特定接口
+            String requestUri = request.getRequestURI();
+            boolean isSecurityEndpoint = requestUri.endsWith("/app/user/me")
+                    || requestUri.endsWith("/app/user/refresh-token");
+
+            boolean needChangePassword = user.getMustChangePassword() != null && user.getMustChangePassword() == 1;
+            boolean passwordExpired = user.getPasswordExpireAt() != null
+                    && user.getPasswordExpireAt().isBefore(LocalDateTime.now());
+
+            if (!isSecurityEndpoint && (needChangePassword || passwordExpired)) {
+                log.warn("App用户需修改密码或密码已过期：userId={}, mustChange={}, expired={}, URI={}",
+                        userId, needChangePassword, passwordExpired, requestUri);
+                Map<String, Object> securityData = new LinkedHashMap<>();
+                securityData.put("errorCode", "SECURITY_PASSWORD_CHANGE_REQUIRED");
+                securityData.put("mustChangePassword", needChangePassword);
+                securityData.put("passwordExpired", passwordExpired);
+                writeErrorResponse(response, HttpStatus.FORBIDDEN, "密码需要修改", securityData);
                 return false;
             }
 
@@ -127,7 +155,9 @@ public class JwtTokenAppInterceptor implements HandlerInterceptor {
             return true;
         } catch (ExpiredJwtException e) {
             log.warn("token 已过期，URI={}", request.getRequestURI());
-            writeErrorResponse(response, HttpStatus.UNAUTHORIZED, "token已过期，请重新登录");
+            Map<String, Object> expiredData = new LinkedHashMap<>();
+            expiredData.put("errorCode", "TOKEN_EXPIRED");
+            writeErrorResponse(response, HttpStatus.UNAUTHORIZED, "token已过期，请重新登录", expiredData);
             return false;
         } catch (SignatureException | MalformedJwtException e) {
             log.warn("token 无效，URI={}", request.getRequestURI());
@@ -152,13 +182,21 @@ public class JwtTokenAppInterceptor implements HandlerInterceptor {
      */
     private void writeErrorResponse(HttpServletResponse response, HttpStatus status, String message)
             throws Exception {
+        writeErrorResponse(response, status, message, null);
+    }
+
+    /**
+     * 写 JSON 错误响应，携带 data 字段。
+     */
+    private void writeErrorResponse(HttpServletResponse response, HttpStatus status, String message,
+                                     Map<String, Object> data) throws Exception {
         response.setStatus(status.value());
         response.setContentType("application/json;charset=UTF-8");
 
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("code", 0);
+        body.put("code", status.value());
         body.put("msg", message);
-        body.put("data", null);
+        body.put("data", data);
         body.put("path", null);
         body.put("timestamp", LocalDateTime.now().toString());
         body.put("requestId", null);

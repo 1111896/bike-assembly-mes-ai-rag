@@ -14,8 +14,6 @@ public class SysUserVO implements Serializable {
     private Long userId;
     /** 登录账号 */
     private String username;
-    /** 密码密文 */
-    private String password;
     /** 用户姓名 */
     private String nickname;
     /** 手机号 */

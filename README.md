@@ -12,14 +12,14 @@
 | 微信小程序 | uni-app (Vue 3) + TypeScript + Pinia | 车间一线操作工人 |
 | 后端 API | Spring Boot 3.3.5 + MyBatis-Plus 3.5.7 | — |
 
-当前版本 **V3.2**（`dev-lzy` 分支），已完成全部业务模块的接口开发、RBAC 权限体系、动态菜单路由、微信小程序端、RabbitMQ 消息闭环和完整前端页面覆盖。
+当前版本 **V3.4**（`dev-lzy` 分支），已完成全部业务模块的接口开发、RBAC 权限体系、动态菜单路由、微信小程序端、RabbitMQ 消息闭环、工序流转状态机完整闭环和完整前端页面覆盖。
 
 ### 已覆盖的业务域
 
 | 业务域 | 管理端 | 小程序 | 说明 |
 |--------|:--:|:--:|------|
 | 基础数据 | ✅ | — | 物料、工作单元、工序、设备台账、BOM、工艺路线 |
-| 生产管理 | ✅ | ✅ | 工单下发、工序流转、报工 |
+| 生产管理 | ✅ | ✅ | 工单下发、工序流转状态机、报工质检返工闭环 |
 | 质量管理 | ✅ | ✅ | 质检项标准、质检单、不合格品 |
 | 仓储管理 | ✅ | ✅ | 库位、库存台账、出入库单 |
 | 设备管理 | ✅ | ✅ | 设备维护、维修工单（报修） |
@@ -246,16 +246,56 @@ bike-assembly-mes/
 | 操作日志 | `SysOperLogController` | `system/operLog.vue` | — | @OperLog 自动记录 |
 | ERP 同步日志 | `ErpSyncLogController` | `system/erpSyncLog.vue` | — | ERP 数据同步日志 |
 
-### 4.8 通用接口
+### 4.8 认证接口（双 Token 机制）
+
+本项目使用 **Access Token + Refresh Token** 双 Token 认证机制。
+
+**Token 默认有效期：**
+- Access Token：1800 秒（30 分钟），配置项 `bike.jwt.admin.access-token-ttl` / `bike.jwt.app.access-token-ttl`
+- Refresh Token：604800 秒（7 天），配置项 `bike.jwt.admin.refresh-token-ttl` / `bike.jwt.app.refresh-token-ttl`
+
+**安全机制：**
+- Refresh Token Rotation：每次刷新换发新 Token 对，旧 Refresh Token 立即撤销
+- Refresh Token 重放检测：检测到旧 Token 重用时撤销该用户所有会话
+- 密码修改 / 管理员重置密码 → 撤销所有 Refresh Token
+- 用户禁用 → 撤销所有 Refresh Token
+- 角色变更 → 撤销所有 Refresh Token
+- 首次登录强制改密（mustChangePassword=1）
+- 密码过期需强制修改
+- 连续登录失败 5 次锁定 15 分钟
+- 数据库中 Refresh Token 仅存储 SHA-256 哈希，不存明文
 
 | 接口 | 方法 | 认证 | 说明 |
 |------|------|:--:|------|
-| `/admin/user/login` | POST | ❌ | 管理端登录（返回 JWT + 用户信息） |
-| `/admin/user/logout` | POST | ❌ | 退出登录 |
-| `/admin/user/menus` | GET | ✅ | **动态菜单**：返回当前用户的菜单树 + 权限码 |
+| `/admin/user/login` | POST | ❌ | 管理端登录（返回双 Token + 用户信息 + 权限） |
+| `/admin/user/logout` | POST | ❌ | 退出登录（撤销当前 Refresh Token） |
+| `/admin/user/refresh-token` | POST | ❌ | 刷新双 Token（Token Rotation） |
+| `/admin/user/menus` | GET | ✅ | 动态菜单：返回当前用户的菜单树 + 权限码 |
 | `/admin/health` | GET | ❌ | 健康检查 |
-| `/app/user/wx-login` | POST | ❌ | 微信小程序登录 |
-| `/app/user/bind` | POST | ✅ | 微信账号绑定管理端账号 |
+| `/app/user/wx-login` | POST | ❌ | 微信小程序登录（返回双 Token + 用户信息） |
+| `/app/user/wx-bind` | POST | ✅(temp) | 微信账号绑定管理端账号（返回双 Token） |
+| `/app/user/refresh-token` | POST | ❌ | App 刷新双 Token（Token Rotation） |
+| `/app/user/logout` | POST | ❌ | App 退出登录（撤销当前 Refresh Token，幂等） |
+| `/app/user/me` | GET | ✅ | 获取当前 App 用户档案（含安全状态） |
+| `/admin/sys-user/change-password` | PUT | ✅ | 当前用户修改自己的密码 |
+| `/admin/sys-user/{id}/reset-password` | PUT | ✅ | 管理员重置用户密码 |
+| `/admin/sys-user/{id}/unlock` | PUT | ✅ | 管理员解锁账号 |
+
+**前端自动刷新行为：**
+- 管理端和小程序：401 响应自动触发 Refresh Token 刷新
+- 并发请求只触发一次刷新（isRefreshing + 请求队列）
+- 刷新成功后重放所有等待中的请求
+- 刷新失败后统一清理认证信息，跳转登录页
+- 刷新接口自身不触发二次刷新
+
+**安全状态错误码：**
+
+| 错误码 | HTTP | 说明 |
+|--------|------|------|
+| `TOKEN_EXPIRED` | 401 | Access Token 已过期 |
+| `SECURITY_PASSWORD_CHANGE_REQUIRED` | 403 | 需要修改密码 |
+| `REFRESH_TOKEN_INVALID` | 401 | Refresh Token 无效 |
+| `REFRESH_TOKEN_REUSED` | 401 | Refresh Token 重放攻击
 
 ### 4.9 报表
 
@@ -398,7 +438,7 @@ sys_user ── role_id ──→ sys_role ── role_id ──→ sys_role_men
 **方式一：一键初始化（推荐）**
 
 ```bash
-mysql -u root -p < sql/init_database.sql
+mysql -u root -p bike_assembly_mes < sql/init_database.sql
 ```
 
 此脚本自动完成：建库 → 建表 → 插入菜单种子数据 → 创建 admin/123456 管理员 → 配置完整权限。幂等可重复执行。
@@ -500,18 +540,24 @@ npm run dev:mp-weixin
 
 ### 7.2 鉴权方式
 
-**管理端（Admin）**
-1. `POST /admin/user/login`（username + password）→ JWT token
-2. 后续请求 Header：`token: <jwt_token>`
-3. 前端调用 `GET /admin/user/menus` 获取菜单树和权限码
-4. 根据菜单动态注册路由，根据权限码控制按钮显隐
+**管理端（Admin）双 Token 流程**
+1. `POST /admin/user/login`（username + password）→ accessToken + refreshToken + 用户信息 + 权限
+2. 普通业务请求 Header：`token: <accessToken>`
+3. Access Token 过期 → `POST /admin/user/refresh-token` Header: `token: <refreshToken>` → 新双 Token
+4. Refresh Token Rotation：同时换发新 Access Token 和新 Refresh Token
+5. 前端调用 `GET /admin/user/menus` 获取菜单树和权限码
+6. 根据菜单动态注册路由，根据权限码控制按钮显隐
+7. 退出登录 → `POST /admin/user/logout` → 服务端撤销 Refresh Token
 
-**微信小程序（App）**
-1. `POST /app/user/wx-login`（微信 code）→ JWT token
-2. 首次需 `POST /app/user/bind` 绑定管理端账号
-3. 后续请求 Header：`token: <jwt_token>`
+**微信小程序（App）双 Token 流程**
+1. `POST /app/user/wx-login`（微信 code）→ accessToken + refreshToken + userInfo
+2. 首次需 `POST /app/user/wx-bind`（tempToken + bindType）绑定管理端账号 → 双 Token
+3. 普通业务请求 Header：`token: <accessToken>`
+4. Access Token 过期 → `POST /app/user/refresh-token` → 新双 Token
+5. 小程序前端自动刷新：并发请求只触发一次刷新
+6. 退出登录 → `POST /app/user/logout` → 服务端撤销 Refresh Token
 
-> 管理端和 App 端使用独立的 JWT 拦截器和密钥。
+> 管理端和 App 端使用独立的 JWT 密钥和拦截器。Refresh Token 只能调用刷新接口，不可访问业务接口。
 
 ### 7.3 Apifox
 
@@ -591,7 +637,7 @@ npm run dev:mp-weixin
 
 ```bash
 # 完整初始化（推荐）
-mysql -u root -p < sql/init_database.sql
+mysql -u root -p bike_assembly_mes < sql/init_database.sql
 
 # 仅演示数据
 mysql -u root -p bike_assembly_mes < sql/init_demo_data.sql
@@ -614,15 +660,85 @@ mysql -u root -p bike_assembly_mes < sql/dev-clean-demo-data.sql
 | ✅ | 前端页面全覆盖（角色/菜单/操作日志/403/404） | V3.2 |
 | ✅ | 管理端仪表盘 | V3.2 |
 | ✅ | ERP 同步日志页面 | V3.2 |
-| 🟡 | 工序流转状态机 | 规划中 |
-| 🟡 | Refresh Token 机制 | 规划中 |
-| 🟢 | 积木报表（JimuReport）集成 | 待集成 |
-| 🟢 | 密码复杂度策略 | 规划中 |
-| 🟢 | 小程序离线缓存 | 规划中 |
+| ✅ | 工序流转状态机完整闭环（工单/工序状态机、质检返工闭环、MQ 事务后发送、幂等并发控制） | V3.4 最终验收通过 |
+| ✅ | Refresh Token 双 Token 认证（含 Rotation、重放检测、退出撤销） | 最终验收通过 |
+| ✅ | 密码复杂度与账号安全（锁定、解锁、密码过期、强制改密） | 最终验收通过 |
+| ❌ | 积木报表（JimuReport）集成 | 本版本不实施。保留现有固定报表和 EasyExcel 导出 |
+| ❌ | 小程序离线缓存 | 本版本不实施。关键操作必须联网提交保证数据实时性 |
 
 ---
 
-## 12. 开发规范
+## 12. V3.4 工序流转状态机
+
+### 12.1 工单状态
+
+| Code | 状态 | 说明 |
+|------|------|------|
+| "0" | 已创建 | CREATED - 工单初始状态 |
+| "4" | 已下达 | RELEASED - 下达后可开始生产 |
+| "1" | 生产中 | IN_PROGRESS - 首工序开工自动触发 |
+| "5" | 已暂停 | PAUSED - 暂停期间不可操作工序 |
+| "2" | 已完工 | COMPLETED - 末工序完成自动触发 |
+| "3" | 已关闭 | CLOSED - 终态 |
+| "6" | 已取消 | CANCELLED - 终态 |
+
+### 12.2 工序状态
+
+| Code | 状态 | 说明 |
+|------|------|------|
+| "0" | 待开始 | PENDING - 等待前序完成 |
+| "9" | 可开工 | READY - 前序已完成，可开始生产 |
+| "1" | 进行中 | IN_PROGRESS - 正在生产中 |
+| "3" | 待检 | WAIT_INSPECTION - 报工送检后等待质检 |
+| "4" | 检验合格 | QUALIFIED - 质检通过，自动完成 |
+| "5" | 检验不合格 | REJECTED - 质检不通过，需返工 |
+| "6" | 返工中 | REWORK - 返工生产中 |
+| "2" | 已完成 | COMPLETED - 终态 |
+| "7" | 已跳过 | SKIPPED - 终态 |
+| "8" | 已取消 | CANCELLED - 终态 |
+
+### 12.3 关键规则
+
+- **工序顺序**：从工艺路线 steps_json 解析，fallback 到 max(stepSeq)+1
+- **stepSeq 唯一**：同一工单内 stepSeq 不重复（唯一索引约束）
+- **前序校验**：前序工序未完成前，后序不能开工
+- **报工数量**：原子 SQL 累加，不超过计划数量
+- **并发控制**：乐观锁 version + 原子 UPDATE 条件
+- **质检闭环**：REJECTED → REWORK → WAIT_INSPECTION（必须复检）
+- **自动完工**：所有工序终端 → 工单自动 COMPLETED
+- **MQ 事务后发送**：`@TransactionalEventListener(AFTER_COMMIT)`
+- **幂等**：requestId 唯一索引 + MQ eventId 去重
+
+### 12.4 Migration
+
+- `sql/migration_v3.4_workflow_state_machine.sql` — 幂等 Migration
+- 新增 `request_id` 列（pro_work_order, pro_work_process）
+- 新增 `uk_wp_wo_step` 唯一索引（pro_work_process）
+- 新增 `version` 列（qms_inspection）
+- 新增 `pro_message_consume_log` 表
+
+### 12.5 测试覆盖
+
+| 层 | 测试数 | 说明 |
+|----|--------|------|
+| 后端 - 状态转换 | 32 | StatusTransitionValidator 单元测试 |
+| 后端 - 认证安全 | 54 | AdminDualToken(4) + AppDualToken(3) + PasswordComplexity(10) + TokenChannelIsolation(4) + TokenTTL(4) + AuthIntegration(29) |
+| 后端 - 状态机集成 | 20 | Schema信息查询(9) + 状态转换(4) + 枚举(1) + 幂等(4) + stepSeq(1) + SQL(1) |
+| **后端合计** | **106** | **0 failures, 0 errors, 0 skipped** |
+| 后端 - Testcontainers | 10+ | MySQL Migration + 全流程 + 并发 + MQ（需Docker，`-Ptestcontainers` 启用） |
+| 管理端 - 状态映射 | 10 | 工单/工序/QC 状态标签和颜色 |
+| 管理端 - 认证 | 12 | Token 刷新和权限 |
+| **管理端合计** | **22** | **0 failures** |
+| 小程序 - 状态映射 | 4 | 工单状态标签和 CSS 类 |
+| 小程序 - 认证 | 13 | Token 刷新和权限 |
+| **小程序合计** | **17** | **0 failures** |
+| **总测试数** | **145** | **全部通过** |
+
+注: 测试数据来自 `./mvnw clean test` 和 `npx vitest run` 真实命令输出。
+
+---
+
+## 13. 开发规范
 
 本项目严格遵循 **苍穹外卖** 风格分层架构：
 
@@ -645,7 +761,7 @@ mysql -u root -p bike_assembly_mes < sql/dev-clean-demo-data.sql
 
 ```bash
 # 1. 数据库
-mysql -u root -p < sql/init_database.sql
+mysql -u root -p bike_assembly_mes < sql/init_database.sql
 
 # 2. 修改密码（如需要）
 # 编辑 bike-assembly-server/src/main/resources/application-dev.yml

@@ -9,6 +9,10 @@ const service = axios.create({
 })
 
 // ==================== Token 刷新队列 ====================
+// [Token] 并发请求时的刷新队列机制：
+//   当多个请求同时遇到 401 时，只有第一个请求执行实际的 Token 刷新，
+//   其余请求加入 pendingRequests 队列等待，刷新完成后共享新的 Token。
+//   避免多个请求同时刷新导致 Token 竞争和多次刷新。
 
 let isRefreshing = false
 let pendingRequests: Array<{
@@ -16,27 +20,33 @@ let pendingRequests: Array<{
   reject: (err: any) => void
 }> = []
 
+// [Token] 从 localStorage 读取 Access Token（key: "token"）
 function getAccessToken(): string | null {
   return localStorage.getItem('token')
 }
+// [Token] 从 localStorage 读取 Refresh Token（key: "refreshToken"）
 function getRefreshToken(): string | null {
   return localStorage.getItem('refreshToken')
 }
+// [Token] 刷新后同时更新两个 Token
 function saveTokens(accessToken: string, refreshToken: string) {
   localStorage.setItem('token', accessToken)
   localStorage.setItem('refreshToken', refreshToken)
 }
+// [Token] 清除所有本地存储的认证信息
 function clearTokens() {
   localStorage.removeItem('token')
   localStorage.removeItem('refreshToken')
   localStorage.removeItem('userInfo')
 }
 
+// [Token] 实际执行 Token 刷新：用 Refresh Token 向 /admin/user/refresh-token 换取新的 Token 对
 async function doRefreshToken(): Promise<string> {
   const rt = getRefreshToken()
   if (!rt) throw new Error('No refresh token')
 
   const baseURL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'
+  // [前端调用] POST /admin/user/refresh-token，Refresh Token 放在请求头 token 中
   const response = await axios.post(`${baseURL}/admin/user/refresh-token`, null, {
     headers: { 'token': rt, 'Content-Type': 'application/json' },
     timeout: 10000
@@ -71,10 +81,11 @@ function rejectPendingRequests(err: any) {
 
 service.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
-    // 刷新接口本身不携带旧 access token（由调用方传 refresh token）
+    // [Token] 刷新接口不自动携带 Access Token（它需要的是 Refresh Token，由 doRefreshToken 手动设置）
     if (config.url?.includes('/refresh-token')) {
       return config
     }
+    // [Token] 每次请求自动从 localStorage 取出 Access Token，放在请求头 token 中
     const token = getAccessToken()
     if (token) {
       config.headers['token'] = token
@@ -110,7 +121,7 @@ service.interceptors.response.use(
     const serverMsg = resData?.message || resData?.msg || ''
     const originalRequest = error.config
 
-    // 401 — 尝试刷新 Token
+    // [Token] 401 — Access Token 过期，自动使用 Refresh Token 刷新
     if (status === 401 && originalRequest && !originalRequest._retry) {
       // 排除刷新接口自身，防止无限递归
       if (originalRequest.url?.includes('/refresh-token')) {
@@ -122,7 +133,7 @@ service.interceptors.response.use(
       }
 
       if (isRefreshing) {
-        // 已有刷新在进行中，加入队列等待
+        // [Token] 已有刷新在进行中，当前请求加入等待队列，刷新完成后共享新 Token 并重试
         return addPendingRequest().then(token => {
           originalRequest.headers['token'] = token
           return service(originalRequest)
@@ -133,11 +144,13 @@ service.interceptors.response.use(
       isRefreshing = true
 
       try {
+        // [Token] 执行 Token 刷新 → 成功后通知队列中所有等待的请求
         const newToken = await doRefreshToken()
         resolvePendingRequests(newToken)
         originalRequest.headers['token'] = newToken
-        return service(originalRequest)
+        return service(originalRequest)  // 用新 Token 重试原请求
       } catch (refreshErr) {
+        // [Token] 刷新失败（Refresh Token 也过期/无效）→ 清除本地状态，跳转登录页
         rejectPendingRequests(refreshErr)
         clearTokens()
         ElMessage.error('登录已失效，请重新登录')
@@ -150,11 +163,31 @@ service.interceptors.response.use(
       }
     }
 
-    // 其他状态码
+    // [异常处理] 其他状态码：根据 HTTP 状态码显示不同的错误提示
     switch (status) {
-      case 403:
-        ElMessage.error(serverMsg || '没有权限执行此操作')
+      case 403: {
+        // [业务规则] 403 有两种情况：
+        //   1. 密码安全状态 → 结构化错误码 SECURITY_PASSWORD_CHANGE_REQUIRED，前端自动跳转修改密码页
+        //   2. 普通权限不足 → 显示"没有权限执行此操作"
+        const errorCode = (resData?.data && resData.data.errorCode) ? resData.data.errorCode : null
+        if (errorCode === 'SECURITY_PASSWORD_CHANGE_REQUIRED') {
+          ElMessage.warning('请先修改密码')
+          try {
+            const raw = localStorage.getItem('userInfo')
+            if (raw) {
+              const info = JSON.parse(raw)
+              info.mustChangePassword = 1
+              localStorage.setItem('userInfo', JSON.stringify(info))
+            }
+          } catch { /* ignore */ }
+          if (window.location.pathname !== '/change-password') {
+            window.location.href = '/change-password?forced=1'
+          }
+        } else {
+          ElMessage.error(serverMsg || '没有权限执行此操作')
+        }
         break
+      }
       case 400:
         ElMessage.warning(serverMsg || '请求参数有误')
         break

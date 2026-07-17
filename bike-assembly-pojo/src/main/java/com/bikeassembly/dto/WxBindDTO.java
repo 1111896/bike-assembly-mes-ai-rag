@@ -25,6 +25,7 @@ public class WxBindDTO implements Serializable {
     private String username;
 
     /** 已有账号的密码 */
+    @lombok.ToString.Exclude
     private String password;
 
     // ========== bindType = "new" ==========

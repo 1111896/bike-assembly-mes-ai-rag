@@ -7,9 +7,24 @@ import com.bikeassembly.entity.ProWorkProcess;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.math.BigDecimal;
+
 @Mapper
 public interface ProWorkProcessMapper extends BaseMapper<ProWorkProcess> {
 
     IPage<ProWorkProcess> selectPageByCondition(Page<ProWorkProcess> page,
                                                  @Param("operatorUserId") Long operatorUserId);
+
+    /**
+     * 原子累加报工数量，带计划数量上限校验。
+     * 受影响行数为 0 时表示：版本冲突 / 超量报工 / 记录不存在。
+     */
+    int accumulateReportQty(@Param("processRecordId") Long processRecordId,
+                            @Param("version") Integer version,
+                            @Param("reportQty") BigDecimal reportQty);
+
+    /**
+     * 获取工单下最大工序顺序号。
+     */
+    int selectMaxStepSeqByWorkOrderId(@Param("workOrderId") Long workOrderId);
 }

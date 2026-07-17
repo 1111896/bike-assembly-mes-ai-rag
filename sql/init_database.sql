@@ -1,16 +1,23 @@
 -- ============================================================================
 -- Bike Assembly MES — 数据库初始化脚本
 -- File: sql/init_database.sql
--- Version: 2.0
--- Date: 2026-07-15
+-- Version: 2.1
+-- Date: 2026-07-16
 -- ============================================================================
 -- 用途:
---   1. 创建数据库和所有表结构（基于当前最新实体模型）
+--   1. 创建所有表结构（基于当前最新实体模型）
 --   2. 清空原有数据并插入初始化/种子数据
 --   3. 创建系统管理员 admin / 123456 及完整权限体系
 -- ============================================================================
--- 执行命令:
---   mysql -u root -p < sql/init_database.sql
+-- 执行命令（需先创建数据库并在命令行或 JDBC URL 中指定）:
+--   mysql -u root -p <database_name> < sql/init_database.sql
+--   例: mysql -u root -p bike_assembly_mes < sql/init_database.sql
+--   例: mysql -u root -p bike_mes_v34_test < sql/init_database.sql
+-- ============================================================================
+-- 注意：
+--   · 此脚本不包含 CREATE DATABASE / USE 语句，数据库由外部指定
+--   · 确保执行前目标数据库已存在
+--   · 同一个 SQL 可用于开发数据库、测试数据库和 CI 数据库
 -- ============================================================================
 -- 特性:
 --   · 幂等：可重复执行（DROP TABLE IF EXISTS + ON DUPLICATE KEY UPDATE + NOT EXISTS 守卫）
@@ -30,12 +37,6 @@
 --   Level -1: sys_role_menu
 --   Level -2: sys_user, sys_menu, sys_role
 -- ============================================================================
-
--- ==================== 0. 创建数据库 ====================
-CREATE DATABASE IF NOT EXISTS `bike_assembly_mes`
-    DEFAULT CHARACTER SET utf8mb4
-    COLLATE utf8mb4_unicode_ci;
-USE `bike_assembly_mes`;
 
 -- ==================== 1. 删除全部表（按外键依赖逆序） ====================
 SET FOREIGN_KEY_CHECKS = 0;
@@ -83,6 +84,13 @@ CREATE TABLE `sys_user` (
   `openid` VARCHAR(128) NULL COMMENT '微信openid',
   `avatar` VARCHAR(512) NULL COMMENT '微信头像URL',
   `status` CHAR(1) NOT NULL DEFAULT '0' COMMENT '状态（0=启用 1=停用）',
+  `password_changed_at` DATETIME NULL COMMENT '密码最后修改时间',
+  `password_expire_at` DATETIME NULL COMMENT '密码过期时间',
+  `must_change_password` TINYINT NOT NULL DEFAULT 0 COMMENT '是否必须修改密码: 0=否 1=是',
+  `login_fail_count` INT NOT NULL DEFAULT 0 COMMENT '连续登录失败次数',
+  `locked_until` DATETIME NULL COMMENT '账号锁定截止时间',
+  `last_login_time` DATETIME NULL COMMENT '最后登录时间',
+  `last_login_ip` VARCHAR(64) NULL COMMENT '最后登录IP',
   `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time` DATETIME NULL COMMENT '更新时间',
   PRIMARY KEY (`user_id`),
@@ -443,11 +451,41 @@ CREATE TABLE `sys_config` (
   `config_value` VARCHAR(255) NULL COMMENT '配置值',
   `config_name` VARCHAR(128) NOT NULL COMMENT '配置名称',
   `config_type` VARCHAR(64) NULL COMMENT '配置类型',
+  `remark` VARCHAR(255) NULL COMMENT '备注',
   `status` CHAR(1) NOT NULL DEFAULT '0' COMMENT '状态',
   `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`config_id`),
   UNIQUE KEY `uk_sys_config_config_key` (`config_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='系统参数配置表';
+
+-- 安全认证 / Refresh Token 持久化表
+CREATE TABLE IF NOT EXISTS `user_refresh_token` (
+    `id`              BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `user_id`         BIGINT       NOT NULL COMMENT '用户ID',
+    `client_type`     VARCHAR(16)  NOT NULL COMMENT '客户端类型: admin / app',
+    `token_jti`       VARCHAR(64)  NOT NULL COMMENT 'JWT JTI 唯一标识',
+    `token_hash`      VARCHAR(128) NOT NULL COMMENT 'Refresh Token SHA-256 哈希',
+    `expires_at`      DATETIME     NOT NULL COMMENT '过期时间',
+    `revoked`         TINYINT      NOT NULL DEFAULT 0 COMMENT '是否已撤销: 0=有效 1=已撤销',
+    `revoked_at`      DATETIME     NULL     COMMENT '撤销时间',
+    `replaced_by_jti` VARCHAR(64)  NULL     COMMENT '替换此token的新token JTI（Token Rotation）',
+    `device_info`     VARCHAR(256) NULL     COMMENT '设备信息',
+    `ip_address`      VARCHAR(64)  NULL     COMMENT 'IP地址',
+    `create_time`     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_token_jti` (`token_jti`),
+    INDEX `idx_ut_user_client` (`user_id`, `client_type`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Refresh Token 持久化表';
+
+-- 安全认证 / 密码历史表
+CREATE TABLE IF NOT EXISTS `sys_user_password_history` (
+    `history_id`   BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `user_id`      BIGINT       NOT NULL COMMENT '用户ID',
+    `password_hash` VARCHAR(128) NOT NULL COMMENT 'BCrypt 密码哈希',
+    `create_time`  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (`history_id`),
+    INDEX `idx_uph_user` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='密码历史表';
 
 -- ==================== 3. 外键约束 ====================
 ALTER TABLE `sys_user` ADD CONSTRAINT `fk_sys_user_role_id` FOREIGN KEY (`role_id`) REFERENCES `sys_role` (`role_id`);
@@ -781,6 +819,16 @@ WHERE r.role_key = 'warehouse' AND m.perms IN (
 INSERT INTO `sys_config` (`config_id`, `config_key`, `config_value`, `config_name`, `config_type`, `status`, `update_time`) VALUES
   (1, 'system.name', 'Bike Assembly MES', '系统名称', 'system', '0', NOW())
 ON DUPLICATE KEY UPDATE `config_value` = VALUES(`config_value`);
+
+-- 密码安全策略配置
+INSERT INTO `sys_config` (`config_key`, `config_value`, `config_name`, `remark`) VALUES
+('password.min_length', '8', '密码最小长度', '默认8位'),
+('password.max_length', '64', '密码最大长度', '默认64位'),
+('password.history_count', '5', '密码历史保留数', '最近N次密码不可重复使用'),
+('password.expire_days', '90', '密码过期天数', '0=永不过期'),
+('login.max_fail_count', '5', '登录最大失败次数', '连续失败N次锁定'),
+('login.lock_minutes', '15', '登录锁定分钟数', '锁定N分钟后自动解锁')
+ON DUPLICATE KEY UPDATE `config_name` = VALUES(`config_name`), `remark` = VALUES(`remark`);
 
 -- ==================== 5. 提交事务 ====================
 COMMIT;

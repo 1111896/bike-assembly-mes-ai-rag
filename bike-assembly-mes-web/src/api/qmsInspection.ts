@@ -22,3 +22,9 @@ export function updateQmsInspection(id: number, data: QmsInspection) {
 export function deleteQmsInspection(id: number) {
   return request.delete(`${BASE}/${id}`)
 }
+
+// ==================== V3.4 状态转换操作 ====================
+
+export function confirmInspection(id: number) {
+  return request.put(`${BASE}/${id}/confirm`)
+}

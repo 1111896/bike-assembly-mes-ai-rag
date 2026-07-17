@@ -98,7 +98,7 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { loginApi, wxLoginApi } from '@/api/auth'
+import { appLoginApi, loginApi, wxLoginApi } from '@/api/auth'
 import { useUserStore } from '@/stores/user'
 import type { LoginRequest, WxLoginResponse } from '@/types/api'
 
@@ -130,7 +130,7 @@ async function handleLogin(): Promise<void> {
 
   submitting.value = true
   try {
-    const data = await loginApi({
+    const data = await appLoginApi({
       username: form.username.trim(),
       password: form.password,
     })
@@ -140,12 +140,20 @@ async function handleLogin(): Promise<void> {
       username: data.username,
       nickname: data.nickname,
       roleId: data.roleId,
-      token: data.token,
+      token: data.accessToken || data.token,
+      accessToken: data.accessToken,
+      refreshToken: data.refreshToken,
+      expiresIn: data.expiresIn,
+      refreshExpiresIn: data.refreshExpiresIn,
+      permissions: data.permissions,
+      dataScope: data.dataScope,
+      mustChangePassword: data.mustChangePassword,
+      passwordExpired: data.passwordExpired,
     }
     userStore.login(userInfo)
 
     try {
-      await userStore.refreshProfile()
+      await userStore.refreshProfile(data.accessToken || data.token)
     } catch {
       // 权限刷新失败不阻塞登录
     }
@@ -165,8 +173,28 @@ async function handleLogin(): Promise<void> {
 async function handleWxLogin(): Promise<void> {
   submitting.value = true
   try {
-    const loginRes = await uni.login({ provider: 'weixin' })
+    // 1. 调用微信登录获取临时 code
+    console.log('[wx-login] 开始调用 uni.login...')
+    let loginRes: UniApp.LoginRes
+    try {
+      loginRes = await uni.login({ provider: 'weixin' })
+      console.log('[wx-login] uni.login 成功，code 前缀:', loginRes.code?.substring(0, 10))
+    } catch (loginErr: any) {
+      console.error('[wx-login] uni.login 失败:', loginErr)
+      uni.showToast({ title: '微信登录初始化失败，请检查小程序 AppID 配置', icon: 'none', duration: 3000 })
+      return
+    }
+
+    if (!loginRes.code) {
+      console.error('[wx-login] uni.login 返回的 code 为空')
+      uni.showToast({ title: '获取微信登录凭证失败，请重试', icon: 'none' })
+      return
+    }
+
+    // 2. 调用后端 wx-login 接口
+    console.log('[wx-login] 正在调用后端 /app/user/wx-login...')
     const res: WxLoginResponse = await wxLoginApi({ code: loginRes.code })
+    console.log('[wx-login] 后端返回 status:', res.status)
 
     if (res.status === 1) {
       userStore.login({
@@ -174,25 +202,49 @@ async function handleWxLogin(): Promise<void> {
         username: res.username!,
         nickname: res.nickname!,
         roleId: res.roleId!,
-        token: res.token!,
+        token: res.accessToken || res.token!,
+        accessToken: res.accessToken,
+        refreshToken: res.refreshToken,
+        expiresIn: res.expiresIn,
+        refreshExpiresIn: res.refreshExpiresIn,
+        permissions: res.userInfo?.permissions || res.permissions,
+        dataScope: res.userInfo?.dataScope || res.dataScope,
+        mustChangePassword: res.mustChangePassword,
+        passwordExpired: res.passwordExpired,
       })
       try {
-        await userStore.refreshProfile()
+        await userStore.refreshProfile(res.accessToken || res.token)
       } catch {
         // 权限刷新失败不阻塞登录
       }
+
+      // 强制改密或密码过期：跳转阻断页
+      if (res.mustChangePassword === 1 || res.passwordExpired === true) {
+        uni.setStorageSync('securityMustChange', res.mustChangePassword === 1)
+        uni.setStorageSync('securityPwdExpired', res.passwordExpired === true)
+        uni.reLaunch({ url: '/pages/security-block/index' })
+        return
+      }
+
       uni.showToast({ title: '登录成功', icon: 'success', duration: 1000 })
       setTimeout(() => {
         uni.reLaunch({ url: '/pages/home/index' })
       }, 1000)
     } else {
+      console.log('[wx-login] 需要绑定账号，status:', res.status)
       uni.setStorageSync('wxTempToken', res.tempToken)
       uni.setStorageSync('wxUserId', res.userId)
       uni.setStorageSync('wxAvailableRoles', JSON.stringify(res.availableRoles || []))
       uni.navigateTo({ url: '/pages/account-bind/index' })
     }
-  } catch {
-    // 错误信息已由 request 层统一展示
+  } catch (err: any) {
+    // 这里捕获的是 wxLoginApi（HTTP 请求层）已经展示过 toast 的错误
+    // 以及任何未被内层 try/catch 处理的异常
+    console.error('[wx-login] 微信登录流程异常:', err?.message || err)
+    // 如果 request 层没有展示 toast（例如非 HTTP 错误），这里补一个兜底提示
+    if (err?.message && !err.message.includes('请求失败') && !err.message.includes('网络异常')) {
+      uni.showToast({ title: err.message || '微信登录失败，请稍后重试', icon: 'none', duration: 2500 })
+    }
   } finally {
     submitting.value = false
   }

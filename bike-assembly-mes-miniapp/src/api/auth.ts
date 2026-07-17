@@ -33,7 +33,7 @@ export function wxBindApi(data: WxBindRequest): Promise<WxBindResponse> {
 }
 
 /**
- * 用户名密码登录（Web 管理端 / 开发备用）。
+ * 用户名密码登录（Web 管理端）。
  * POST /admin/user/login
  */
 export function loginApi(data: LoginRequest): Promise<LoginResponse> {
@@ -44,9 +44,30 @@ export function loginApi(data: LoginRequest): Promise<LoginResponse> {
 }
 
 /**
+ * App 端（小程序）用户名密码登录。
+ * POST /app/user/login — 签发 App 端 Token，与 admin 端使用不同签名密钥。
+ */
+export function appLoginApi(data: LoginRequest): Promise<LoginResponse> {
+  return http.post<LoginResponse>('/app/user/login', data as unknown as Record<string, unknown>, {
+    showLoading: true,
+    loadingText: '登录中...',
+  })
+}
+
+/**
  * 获取当前登录用户档案信息（权限、角色等）。
  * GET /app/user/me
+ * @param tokenOverride 可选，直接传入 token 绕过 storage 读取（用于登录后立即刷新权限的场景）
  */
-export function getUserProfile(): Promise<UserProfileVO> {
-  return http.get<UserProfileVO>('/app/user/me')
+export function getUserProfile(tokenOverride?: string): Promise<UserProfileVO> {
+  const options = tokenOverride ? { header: { 'token': tokenOverride } } : {}
+  return http.get<UserProfileVO>('/app/user/me', options)
+}
+
+/**
+ * App 安全退出（撤销服务端 Refresh Token 会话）。
+ * POST /app/user/logout
+ */
+export function appLogoutApi(): Promise<void> {
+  return http.post<void>('/app/user/logout', undefined, { showLoading: false })
 }

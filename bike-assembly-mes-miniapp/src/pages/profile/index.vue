@@ -93,6 +93,7 @@
 import { computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { useUserStore } from '@/stores/user'
+import { appLogoutApi } from '@/api/auth'
 import { updateActiveTab } from '@/stores/tabBar'
 import TabBar from '@/components/tab-bar/index.vue'
 
@@ -126,20 +127,30 @@ function onTapItem(type: string): void {
 }
 
 /** 退出登录 */
-function handleLogout(): void {
-  uni.showModal({
-    title: '退出登录',
-    content: '确定要退出当前账号吗？',
-    confirmText: '退出登录',
-    cancelText: '取消',
-    confirmColor: '#F53F3F',
-    success: (res) => {
-      if (res.confirm) {
-        userStore.logout()
-        uni.reLaunch({ url: '/pages/login/index' })
-      }
-    },
+async function handleLogout(): Promise<void> {
+  const confirmed = await new Promise<boolean>((resolve) => {
+    uni.showModal({
+      title: '退出登录',
+      content: '确定要退出当前账号吗？',
+      confirmText: '退出登录',
+      cancelText: '取消',
+      confirmColor: '#F53F3F',
+      success: (res) => { resolve(res.confirm) },
+      fail: () => { resolve(false) },
+    })
   })
+  if (!confirmed) return
+
+  // 先尝试调用服务端退出接口撤销 Refresh Token
+  try {
+    await appLogoutApi()
+  } catch {
+    // 服务端调用失败不影响本地退出
+  }
+
+  // 清理本地所有认证数据
+  userStore.logout()
+  uni.reLaunch({ url: '/pages/login/index' })
 }
 </script>
 

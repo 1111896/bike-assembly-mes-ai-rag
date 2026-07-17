@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Bike Assembly MES API
   description: 自行车装配 MES 系统后端接口文档
-  version: 1.0.0
+  version: "3.4"
   contact:
     name: Bike Assembly Team
 servers:
@@ -98,9 +98,48 @@ components:
           type: string
           description: 密码
           example: '123456'
+    WxLoginDTO:
+      type: object
+      description: 微信小程序登录请求
+      required:
+        - code
+      properties:
+        code:
+          type: string
+          description: 'wx.login 返回的临时 code'
+        nickname:
+          type: string
+          description: 微信昵称（可选）
+        avatar:
+          type: string
+          description: 微信头像 URL（可选）
+    WxBindDTO:
+      type: object
+      description: 微信账号绑定请求
+      required:
+        - bindType
+      properties:
+        bindType:
+          type: string
+          description: '绑定类型：existing（绑定已有账号）/ new（注册新账号）'
+          enum: [existing, new]
+        username:
+          type: string
+          description: 已有账号用户名（bindType=existing 时必填）
+        password:
+          type: string
+          description: 已有账号密码（bindType=existing 时必填）
+        nickname:
+          type: string
+          description: 新账号昵称（bindType=new 时必填）
+        roleId:
+          type: integer
+          format: int64
+          description: 新账号角色ID（bindType=new 时必填）
+    # ==================== 认证 Schema ====================
     UserLoginVO:
       type: object
-      description: 登录响应
+      description: 管理端登录响应 — 双 Token 认证
       properties:
         id:
           type: integer
@@ -118,7 +157,208 @@ components:
           description: 角色ID
         token:
           type: string
-          description: JWT 令牌
+          description: '【已弃用】兼容字段，内容始终等于 accessToken'
+          deprecated: true
+        accessToken:
+          type: string
+          description: Access Token（短有效期，默认 1800 秒）
+        refreshToken:
+          type: string
+          description: Refresh Token（长有效期，默认 604800 秒）
+        tokenType:
+          type: string
+          description: Token 类型，固定为 "Bearer"
+        expiresIn:
+          type: integer
+          format: int64
+          description: Access Token 有效期（秒）
+        refreshExpiresIn:
+          type: integer
+          format: int64
+          description: Refresh Token 有效期（秒）
+        mustChangePassword:
+          type: integer
+          description: 是否必须修改密码（0=否 1=是）
+        passwordExpired:
+          type: boolean
+          description: 密码是否已过期
+        permissions:
+          type: array
+          items:
+            type: string
+          description: 权限码列表
+        dataScope:
+          type: string
+          description: 数据范围（SELF / ALL）
+    WxLoginVO:
+      type: object
+      description: 微信小程序登录响应 — 双 Token 认证
+      properties:
+        status:
+          type: integer
+          description: '登录状态：1=完整登录 2=需选角色 3=需绑定'
+        userId:
+          type: integer
+          format: int64
+        username:
+          type: string
+        nickname:
+          type: string
+        roleId:
+          type: integer
+          format: int64
+        token:
+          type: string
+          description: '【已弃用】兼容字段，内容始终等于 accessToken'
+          deprecated: true
+        accessToken:
+          type: string
+          description: Access Token（短有效期）
+        refreshToken:
+          type: string
+          description: Refresh Token（长有效期）
+        tokenType:
+          type: string
+        expiresIn:
+          type: integer
+          format: int64
+        refreshExpiresIn:
+          type: integer
+          format: int64
+        mustChangePassword:
+          type: integer
+        passwordExpired:
+          type: boolean
+        needBind:
+          type: boolean
+          description: 是否需要绑定账号
+        tempToken:
+          type: string
+          description: 临时 Token（status=2,3 时返回，5 分钟有效）
+        availableRoles:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoleOption'
+        userInfo:
+          $ref: '#/components/schemas/UserInfo'
+    WxBindVO:
+      type: object
+      description: 微信账号绑定/注册响应 — 双 Token 认证
+      properties:
+        userId:
+          type: integer
+          format: int64
+        username:
+          type: string
+        nickname:
+          type: string
+        roleId:
+          type: integer
+          format: int64
+        token:
+          type: string
+          description: '【已弃用】兼容字段，内容始终等于 accessToken'
+          deprecated: true
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        tokenType:
+          type: string
+        expiresIn:
+          type: integer
+          format: int64
+        refreshExpiresIn:
+          type: integer
+          format: int64
+        mustChangePassword:
+          type: integer
+        passwordExpired:
+          type: boolean
+        permissions:
+          type: array
+          items:
+            type: string
+        dataScope:
+          type: string
+    UserInfo:
+      type: object
+      description: 内嵌用户信息
+      properties:
+        userId:
+          type: integer
+          format: int64
+        username:
+          type: string
+        nickname:
+          type: string
+        roleId:
+          type: integer
+          format: int64
+        permissions:
+          type: array
+          items:
+            type: string
+        dataScope:
+          type: string
+    RoleOption:
+      type: object
+      properties:
+        roleId:
+          type: integer
+          format: int64
+        roleName:
+          type: string
+    # ==================== 安全错误码 Schema ====================
+    SecurityErrorData:
+      type: object
+      description: 安全状态错误附加数据（在 Result.data 中返回）
+      properties:
+        errorCode:
+          type: string
+          description: '机器可读错误码：SECURITY_PASSWORD_CHANGE_REQUIRED / TOKEN_EXPIRED / REFRESH_TOKEN_INVALID / REFRESH_TOKEN_REUSED'
+        mustChangePassword:
+          type: boolean
+        passwordExpired:
+          type: boolean
+    RefreshTokenResponse:
+      type: object
+      description: Token 刷新响应
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        tokenType:
+          type: string
+        expiresIn:
+          type: integer
+          format: int64
+    UserProfileVO:
+      type: object
+      description: 当前用户档案（GET /app/user/me）
+      properties:
+        userId:
+          type: integer
+          format: int64
+        username:
+          type: string
+        nickname:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+        permissions:
+          type: array
+          items:
+            type: string
+        dataScope:
+          type: string
+        mustChangePassword:
+          type: integer
+        passwordExpired:
+          type: boolean
     SysUserDTO:
       type: object
       description: 系统用户 - 新增/编辑请求
@@ -153,14 +393,12 @@ components:
           maxLength: 1
     SysUserVO:
       type: object
-      description: 系统用户响应
+      description: 系统用户响应（不含密码，密码永不出现在响应中）
       properties:
         userId:
           type: integer
           format: int64
         username:
-          type: string
-        password:
           type: string
         nickname:
           type: string
@@ -1743,7 +1981,9 @@ components:
           format: date-time
 tags:
   - name: auth
-    description: 登录认证、登出、健康检查（无需 Token）
+    description: 管理端认证（登录、退出、刷新、健康检查）
+  - name: app-auth
+    description: 小程序认证（微信登录、绑定、刷新、退出、用户信息）
   - name: system-user
     description: 系统用户管理
   - name: system-role
@@ -1851,16 +2091,236 @@ paths:
     post:
       tags:
         - auth
-      summary: 用户登出
-      description: 退出登录
+      summary: 管理端安全退出
+      description: 撤销当前 Refresh Token 会话。请求需携带 accessToken（可选，用于获取 tokenJti）
       security: []
       responses:
         '200':
-          description: 登出成功
+          description: 退出成功
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ResultVoid'
+  /admin/user/refresh-token:
+    post:
+      tags:
+        - auth
+      summary: 管理端刷新 Token（Token Rotation）
+      description: 使用 Refresh Token 换发新的 Access Token + Refresh Token。旧 Refresh Token 被撤销。
+      security: []
+      parameters:
+        - in: header
+          name: token
+          required: true
+          schema:
+            type: string
+          description: Refresh Token
+      responses:
+        '200':
+          description: 刷新成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/RefreshTokenResponse'
+        '401':
+          description: Refresh Token 无效或已过期
+  /app/user/wx-login:
+    post:
+      tags:
+        - app-auth
+      summary: 微信小程序登录
+      description: 小程序调用 wx.login 获取 code 后换取双 Token。已绑定用户返回完整会话，新用户返回临时 Token。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WxLoginDTO'
+      responses:
+        '200':
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/WxLoginVO'
+  /app/user/wx-bind:
+    post:
+      tags:
+        - app-auth
+      summary: 微信账号绑定/注册
+      description: 绑定已有管理端账号或注册新账号，成功后返回双 Token。
+      security: []
+      parameters:
+        - in: header
+          name: token
+          required: true
+          schema:
+            type: string
+          description: 临时 Token（wx-login 返回的 tempToken）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WxBindDTO'
+      responses:
+        '200':
+          description: 绑定成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/WxBindVO'
+  /app/user/refresh-token:
+    post:
+      tags:
+        - app-auth
+      summary: App 刷新 Token（Token Rotation）
+      description: 使用 Refresh Token 换发新的 Access Token + Refresh Token。
+      security: []
+      parameters:
+        - in: header
+          name: token
+          required: true
+          schema:
+            type: string
+          description: Refresh Token
+      responses:
+        '200':
+          description: 刷新成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/RefreshTokenResponse'
+        '401':
+          description: Refresh Token 无效或已过期
+  /app/user/logout:
+    post:
+      tags:
+        - app-auth
+      summary: App 安全退出
+      description: 撤销当前 Refresh Token 会话。幂等操作，令牌无效时也返回成功。
+      security: []
+      parameters:
+        - in: header
+          name: token
+          required: false
+          schema:
+            type: string
+          description: Refresh Token（可选，用于服务端会话撤销）
+      responses:
+        '200':
+          description: 退出成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultVoid'
+  /app/user/me:
+    get:
+      tags:
+        - app-auth
+      summary: 获取当前 App 用户档案
+      security: []
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Result'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/UserProfileVO'
+  /admin/sys-user/change-password:
+    put:
+      tags:
+        - system-user
+      summary: 当前用户修改自己的密码
+      description: 修改密码后所有 Refresh Token 被撤销，需重新登录。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                oldPassword:
+                  type: string
+                  description: 原密码（首次强制改密时可不传）
+                newPassword:
+                  type: string
+                  description: 新密码
+      responses:
+        '200':
+          description: 修改成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultVoid'
+  /admin/sys-user/{id}/reset-password:
+    put:
+      tags:
+        - system-user
+      summary: 管理员重置用户密码
+      description: 重置后 mustChangePassword=1，用户所有 Refresh Token 被撤销。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                newPassword:
+                  type: string
+                  description: 新密码
+      responses:
+        '200':
+          description: 重置成功
+  /admin/sys-user/{id}/unlock:
+    put:
+      tags:
+        - system-user
+      summary: 管理员解锁账号
+      description: 清零 loginFailCount，清空 lockedUntil。
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: 解锁成功
   /admin/sys-user/list:
     get:
       tags:
@@ -3562,6 +4022,78 @@ paths:
                     properties:
                       data:
                         $ref: '#/components/schemas/ProWorkOrderVO'
+
+  # ==================== V3.4 工单状态转换 ====================
+
+  /admin/pro-work-order/{id}/release:
+    put:
+      tags: [pro-work-order]
+      summary: 下达工单 (V3.4)
+      description: CREATED(0) → RELEASED(4)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        "200": { description: 成功 }
+        "409": { description: 状态冲突或并发冲突 }
+
+  /admin/pro-work-order/{id}/pause:
+    put:
+      tags: [pro-work-order]
+      summary: 暂停工单 (V3.4)
+      description: IN_PROGRESS(1) → PAUSED(5)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        "200": { description: 成功 }
+
+  /admin/pro-work-order/{id}/resume:
+    put:
+      tags: [pro-work-order]
+      summary: 恢复工单 (V3.4)
+      description: PAUSED(5) → IN_PROGRESS(1)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        "200": { description: 成功 }
+
+  /admin/pro-work-order/{id}/close:
+    put:
+      tags: [pro-work-order]
+      summary: 关闭工单 (V3.4)
+      description: COMPLETED(2) → CLOSED(3)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        "200": { description: 成功 }
+
+  /admin/pro-work-order/{id}/cancel:
+    put:
+      tags: [pro-work-order]
+      summary: 取消工单 (V3.4)
+      description: CREATED(0) 或 RELEASED(4) → CANCELLED(6)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+        - name: remark
+          in: query
+          schema: { type: string }
+      responses:
+        "200": { description: 成功 }
+# ==================== V3.4 工序状态转换 ====================  /admin/pro-work-process/{id}/qc-pass:    put:      tags: [pro-work-process]      summary: 质检通过 (V3.4)      description: WAIT_INSPECTION(3) → QUALIFIED(4) → COMPLETED(2)      parameters:        - name: id          in: path          required: true          schema: { type: integer, format: int64 }        - name: qcNote          in: query          schema: { type: string }      responses:        200: { description: 成功 }  /admin/pro-work-process/{id}/qc-fail:    put:      tags: [pro-work-process]      summary: 质检驳回 (V3.4)      description: WAIT_INSPECTION(3) → REJECTED(5)      parameters:        - name: id          in: path          required: true          schema: { type: integer, format: int64 }        - name: qcNote          in: query          schema: { type: string }      responses:        200: { description: 成功 }  /admin/pro-work-process/{id}/rework-start:    put:      tags: [pro-work-process]      summary: 发起返工 (V3.4)      description: REJECTED(5) → REWORK(6)      parameters:        - name: id          in: path          required: true          schema: { type: integer, format: int64 }      responses:        200: { description: 成功 }  /admin/pro-work-process/{id}/rework-complete:    put:      tags: [pro-work-process]      summary: 返工完成 (V3.4)      description: REWORK(6) → WAIT_INSPECTION(3) (必须重新质检)      parameters:        - name: id          in: path          required: true          schema: { type: integer, format: int64 }        - name: reportQty          in: query          schema: { type: number }      responses:        200: { description: 成功 }  /admin/pro-work-process/{id}/skip:    put:      tags: [pro-work-process]      summary: 跳过工序 (V3.4)      description: PENDING(0) 或 READY(9) → SKIPPED(7)      parameters:        - name: id          in: path          required: true          schema: { type: integer, format: int64 }        - name: remark          in: query          schema: { type: string }      responses:        200: { description: 成功 }  /admin/pro-work-process/{id}/cancel:    put:      tags: [pro-work-process]      summary: 取消工序 (V3.4)      description: PENDING(0) → CANCELLED(8)      parameters:        - name: id          in: path          required: true          schema: { type: integer, format: int64 }        - name: remark          in: query          schema: { type: string }      responses:        200: { description: 成功 }
   /admin/pro-work-process/list:
     get:
       tags:
@@ -3832,6 +4364,23 @@ paths:
                     properties:
                       data:
                         $ref: '#/components/schemas/QmsInspectionVO'
+
+  # ==================== V3.4 质检状态转换 ====================
+
+  /admin/qms-inspection/{id}/confirm:
+    put:
+      tags: [qms-inspection]
+      summary: 确认质检单 (V3.4)
+      description: ENTERED(1) → CONFIRMED(2)，联动工序状态机
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200': { description: 成功 }
+        '409': { description: 并发冲突或重复确认 }
+
   /admin/qms-inspection-item/list:
     get:
       tags:
@@ -3958,6 +4507,88 @@ paths:
                     properties:
                       data:
                         $ref: '#/components/schemas/QmsInspectionItemVO'
+
+  # ==================== V3.4 小程序端工序操作 ====================
+
+  /app/pro-work-process/{id}/start:
+    put:
+      tags: [pro-work-process]
+      summary: 工序开工 (V3.4 小程序)
+      description: READY(9) → IN_PROGRESS(1)，首工序开工时工单自动进入 IN_PROGRESS
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200': { description: 成功 }
+
+  /app/pro-work-process/{id}/report:
+    put:
+      tags: [pro-work-process]
+      summary: 报工送检 (V3.4 小程序)
+      description: IN_PROGRESS(1) → WAIT_INSPECTION(3)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+        - name: reportQty
+          in: query
+          required: true
+          schema: { type: number }
+        - name: qcResultNote
+          in: query
+          schema: { type: string }
+      responses:
+        '200': { description: 成功 }
+
+  /app/pro-work-process/{id}/report-complete:
+    put:
+      tags: [pro-work-process]
+      summary: 报工完成 (V3.4 小程序)
+      description: IN_PROGRESS(1) → COMPLETED(2)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+        - name: reportQty
+          in: query
+          required: true
+          schema: { type: number }
+      responses:
+        '200': { description: 成功 }
+
+  /app/pro-work-process/{id}/rework-start:
+    put:
+      tags: [pro-work-process]
+      summary: 发起返工 (V3.4 小程序)
+      description: REJECTED(5) → REWORK(6)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200': { description: 成功 }
+
+  /app/pro-work-process/{id}/rework-complete:
+    put:
+      tags: [pro-work-process]
+      summary: 返工完成 (V3.4 小程序)
+      description: REWORK(6) → WAIT_INSPECTION(3)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+        - name: reportQty
+          in: query
+          schema: { type: number }
+      responses:
+        '200': { description: 成功 }
+
   /admin/qms-defect/list:
     get:
       tags:
@@ -5628,3 +6259,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ResultVoid'
+
+
+  # ==================== V3.4 状态流转日志 ====================
+
+  /admin/status-transition-log/{entityType}/{entityId}:
+    get:
+      tags: [pro-work-order]
+      summary: 查询状态流转日志 (V3.4)
+      parameters:
+        - name: entityType
+          in: path
+          required: true
+          schema: { type: string, enum: [WORK_ORDER, WORK_PROCESS] }
+        - name: entityId
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+      responses:
+        '200':
+          description: 状态流转日志列表
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    logId: { type: integer, format: int64 }
+                    entityType: { type: string }
+                    entityId: { type: integer, format: int64 }
+                    fromStatus: { type: string }
+                    toStatus: { type: string }
+                    action: { type: string }
+                    operatorUserId: { type: integer, format: int64 }
+                    operatorName: { type: string }
+                    requestId: { type: string }
+                    remark: { type: string }
+                    transitionTime: { type: string, format: date-time }

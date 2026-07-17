@@ -60,6 +60,13 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
 
     // ==================== 基础 CRUD ====================
 
+    /**
+     * [答辩入口] 新增工单。
+     * [业务规则] 1. 检查工单号唯一性 → 2. 验证物料和外键存在 → 3. 设置默认状态为 CREATED（"0"） → 4. 插入数据库 → 5. 发送 RabbitMQ 消息
+     * [状态变化] status 初始值为 "0"（已创建/CREATED）
+     * [消息发送] 新增成功后通过 MessageProducerService 发送 WORK_ORDER_CREATED 事件（发送失败不影响主业务）
+     */
+    //没有校验 routeId 对应的工艺路线是否存在
     @Override
     public ProWorkOrderVO saveProWorkOrder(ProWorkOrderDTO dto) {
         checkWorkOrderNoUnique(dto.getWorkOrderNo(), null);
@@ -81,6 +88,7 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
         proWorkOrderMapper.insert(entity);
         log.info("新增生产工单成功：workOrderId={}, workOrderNo={}", entity.getWorkOrderId(), entity.getWorkOrderNo());
 
+        //尝试发送 RabbitMQ 工单创建消息
         sendWorkOrderMessageSafely(entity);
         return toVO(entity);
     }
@@ -122,9 +130,19 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
         return toVO(entity);
     }
 
+    /**
+     * [答辩入口] 工单分页查询。
+     * [核心业务] 支持两种查询模式：
+     *   1. 无条件时使用 MyBatis-Plus 默认分页
+     *   2. 有条件时（orderNo/productName/指派给我）使用自定义 XML 分页 SQL
+     * [数据库操作] 分页查询 pro_work_order 表 LEFT JOIN base_item 表
+     * [数据转换] Entity → VO 通过 BeanUtils.copyProperties
+     * [权限控制] scope="mine" 时过滤当前登录用户被指派的工单
+     */
     @Override
     public PageResult<ProWorkOrderVO> listProWorkOrders(Long page, Long size, String orderNo, String productName, String scope) {
         boolean isMine = "mine".equals(scope) && !"ALL".equals(BaseContext.getCurrentDataScope());
+        //只要填了单号 / 产品名，或勾选 “我的工单”，就走带条件的 SQL 查询
         boolean hasFilter = (orderNo != null && !orderNo.isBlank())
                 || (productName != null && !productName.isBlank())
                 || isMine;
@@ -281,13 +299,17 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ProWorkOrderVO releaseWorkOrder(Long workOrderId) {
+        // 1. 查询工单，获取当前状态
         ProWorkOrder existing = getByIdOrThrow(workOrderId);
         WorkOrderStatus currentStatus = WorkOrderStatus.fromCode(existing.getStatus());
 
+        // 2. 状态转换校验：CREATED（已创建）→ RELEASED（已下达）
         requireWorkOrderTransition(currentStatus, WorkOrderStatus.RELEASED, workOrderId);
 
+        // 3. 乐观锁更新状态
         optimisticUpdateStatus(workOrderId, existing.getVersion(), WorkOrderStatus.RELEASED.getCode());
 
+        // 4. 记录状态转换日志
         statusTransitionLogService.logTransition("WORK_ORDER", workOrderId,
                 currentStatus.getCode(), WorkOrderStatus.RELEASED.getCode(), "release", null);
 
@@ -298,13 +320,17 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ProWorkOrderVO pauseWorkOrder(Long workOrderId) {
+        // 1. 查询工单，获取当前状态
         ProWorkOrder existing = getByIdOrThrow(workOrderId);
         WorkOrderStatus currentStatus = WorkOrderStatus.fromCode(existing.getStatus());
 
+        // 2. 状态转换校验：IN_PROGRESS（生产中）→ PAUSED（已暂停）
         requireWorkOrderTransition(currentStatus, WorkOrderStatus.PAUSED, workOrderId);
 
+        // 3. 乐观锁更新状态
         optimisticUpdateStatus(workOrderId, existing.getVersion(), WorkOrderStatus.PAUSED.getCode());
 
+        // 4. 记录状态转换日志
         statusTransitionLogService.logTransition("WORK_ORDER", workOrderId,
                 currentStatus.getCode(), WorkOrderStatus.PAUSED.getCode(), "pause", null);
 
@@ -315,13 +341,17 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ProWorkOrderVO resumeWorkOrder(Long workOrderId) {
+        // 1. 查询工单，获取当前状态
         ProWorkOrder existing = getByIdOrThrow(workOrderId);
         WorkOrderStatus currentStatus = WorkOrderStatus.fromCode(existing.getStatus());
 
+        // 2. 状态转换校验：PAUSED（已暂停）→ IN_PROGRESS（生产中）
         requireWorkOrderTransition(currentStatus, WorkOrderStatus.IN_PROGRESS, workOrderId);
 
+        // 3. 乐观锁更新状态
         optimisticUpdateStatus(workOrderId, existing.getVersion(), WorkOrderStatus.IN_PROGRESS.getCode());
 
+        // 4. 记录状态转换日志
         statusTransitionLogService.logTransition("WORK_ORDER", workOrderId,
                 currentStatus.getCode(), WorkOrderStatus.IN_PROGRESS.getCode(), "resume", null);
 
@@ -332,13 +362,17 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ProWorkOrderVO closeWorkOrder(Long workOrderId) {
+        // 1. 查询工单，获取当前状态
         ProWorkOrder existing = getByIdOrThrow(workOrderId);
         WorkOrderStatus currentStatus = WorkOrderStatus.fromCode(existing.getStatus());
 
+        // 2. 状态转换校验：COMPLETED（已完工）→ CLOSED（已关闭）
         requireWorkOrderTransition(currentStatus, WorkOrderStatus.CLOSED, workOrderId);
 
+        // 3. 乐观锁更新状态
         optimisticUpdateStatus(workOrderId, existing.getVersion(), WorkOrderStatus.CLOSED.getCode());
 
+        // 4. 记录状态转换日志
         statusTransitionLogService.logTransition("WORK_ORDER", workOrderId,
                 currentStatus.getCode(), WorkOrderStatus.CLOSED.getCode(), "close", null);
 
@@ -349,18 +383,17 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ProWorkOrderVO cancelWorkOrder(Long workOrderId, String remark) {
+        // 1. 查询工单，获取当前状态
         ProWorkOrder existing = getByIdOrThrow(workOrderId);
         WorkOrderStatus currentStatus = WorkOrderStatus.fromCode(existing.getStatus());
 
-        // cancel 允许从 CREATED 或 RELEASED 取消
-        if (currentStatus != WorkOrderStatus.CREATED && currentStatus != WorkOrderStatus.RELEASED) {
-            throw new StateMachineException(
-                    String.format("工单[%d]当前状态为[%s]，只有已创建或已下达的工单可以取消",
-                            workOrderId, currentStatus.getLabel()));
-        }
+        // 2. 状态转换校验：允许从 CREATED（已创建）或 RELEASED（已下达）→ CANCELLED（已取消）
+        requireWorkOrderTransition(currentStatus, WorkOrderStatus.CANCELLED, workOrderId);
 
+        // 3. 乐观锁更新状态
         optimisticUpdateStatus(workOrderId, existing.getVersion(), WorkOrderStatus.CANCELLED.getCode());
 
+        // 4. 记录状态转换日志
         statusTransitionLogService.logTransition("WORK_ORDER", workOrderId,
                 currentStatus.getCode(), WorkOrderStatus.CANCELLED.getCode(), "cancel", remark);
 
@@ -435,8 +468,12 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
     }
 
     /**
-     * 带乐观锁的状态更新。
-     * 使用 version 字段进行乐观锁控制，防止并发修改。
+     * [答辩重点] 带乐观锁的状态更新。
+     * [并发控制] 使用 MyBatis-Plus @Version 乐观锁机制：
+     *   updateById 时 MyBatis-Plus 自动在 WHERE 条件中追加 version = #{version}，
+     *   如果并发请求中 version 已被其他事务修改，update 影响行数为 0，
+     *   此时抛出 StateMachineException("数据已被其他用户修改，请刷新后重试")。
+     * [数据库操作] UPDATE pro_work_order SET status = ?, version = version + 1 WHERE work_order_id = ? AND version = ?
      */
     private void optimisticUpdateStatus(Long workOrderId, Integer expectedVersion, String newStatus) {
         ProWorkOrder update = new ProWorkOrder();
@@ -451,7 +488,8 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
     }
 
     /**
-     * 封装状态转换校验，不合法时抛出 StateMachineException。
+     * [状态判断] 状态转换校验：调用 StatusTransitionValidator.canTransition 判断转换是否合法。
+     * 不合法时抛出 StateMachineException，前端展示"当前状态不允许此操作"。
      */
     static void requireWorkOrderTransition(WorkOrderStatus from, WorkOrderStatus to, Long entityId) {
         if (!StatusTransitionValidator.canTransition(from, to)) {
@@ -460,9 +498,12 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
         }
     }
 
+    //校验工单号唯一性，新增 / 编辑时防止重复工单号
     private void checkWorkOrderNoUnique(String workOrderNo, Long excludeId) {
+        //MyBatis-Plus 条件构造器，用来拼接查询条件
         LambdaQueryWrapper<ProWorkOrder> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(ProWorkOrder::getWorkOrderNo, workOrderNo);
+        //如果是编辑操作，排除当前id
         if (excludeId != null) {
             wrapper.ne(ProWorkOrder::getWorkOrderId, excludeId);
         }

@@ -349,6 +349,21 @@ function goBack(): void {
   background: #f2f3f5;
 }
 
+.status-tag--released {
+  color: #ff7d00;
+  background: #fff7ed;
+}
+
+.status-tag--paused {
+  color: #ff7d00;
+  background: #fff7ed;
+}
+
+.status-tag--cancelled {
+  color: #f53f3f;
+  background: #ffeceb;
+}
+
 .status-tag--default {
   color: #4e5969;
   background: #f2f3f5;
@@ -434,6 +449,13 @@ function goBack(): void {
 .step-dot--0 { background: #c9cdd4; }
 .step-dot--1 { background: #2d63ff; }
 .step-dot--2 { background: #00b42a; }
+.step-dot--3 { background: #ff7d00; }
+.step-dot--4 { background: #00b42a; }
+.step-dot--5 { background: #f53f3f; }
+.step-dot--6 { background: #ff7d00; }
+.step-dot--7 { background: #86909c; }
+.step-dot--8 { background: #86909c; }
+.step-dot--9 { background: #2d63ff; }
 
 .step-name {
   font-size: 28rpx;
@@ -468,7 +490,8 @@ function goBack(): void {
   color: #4e5969;
 }
 
+.qc--0 { color: #ff7d00; font-weight: 500; }
 .qc--1 { color: #00b42a; font-weight: 500; }
 .qc--2 { color: #f53f3f; font-weight: 500; }
-.qc--0 { color: #ff7d00; font-weight: 500; }
+.qc--3 { color: #ff7d00; font-weight: 500; }
 </style>

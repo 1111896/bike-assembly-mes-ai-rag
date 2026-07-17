@@ -10,6 +10,7 @@ import type { WorkOrderVO } from '@/types/workOrder'
  * GET /app/pro-work-order/list
  */
 export function getWorkOrderListApi(): Promise<WorkOrderVO[]> {
+    //http.get：封装好的 axios 发起 GET 请求
   return http.get<WorkOrderVO[]>('/app/pro-work-order/list', { showLoading: false })
 }
 

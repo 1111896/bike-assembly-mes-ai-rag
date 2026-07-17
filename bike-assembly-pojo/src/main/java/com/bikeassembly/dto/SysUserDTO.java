@@ -4,6 +4,7 @@ import com.bikeassembly.validation.OnCreate;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
+import lombok.ToString;
 import java.time.LocalDateTime;
 
 import java.io.Serializable;
@@ -21,6 +22,7 @@ public class SysUserDTO implements Serializable {
     /** 密码密文 */
     @NotBlank(message = "密码不能为空", groups = OnCreate.class)
     @Size(min = 6, max = 128, message = "密码长度6-128位")
+    @ToString.Exclude
     private String password;
     /** 用户姓名 */
     private String nickname;

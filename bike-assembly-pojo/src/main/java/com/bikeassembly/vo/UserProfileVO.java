@@ -31,4 +31,8 @@ public class UserProfileVO implements Serializable {
     private List<String> permissions;
     /** 数据范围：SELF / ALL */
     private String dataScope;
+    /** 是否必须修改密码 */
+    private Integer mustChangePassword;
+    /** 密码是否已过期 */
+    private Boolean passwordExpired;
 }

@@ -46,16 +46,30 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
         this.sysUserMapper = sysUserMapper;
     }
 
+    /**
+     * [答辩入口] JWT 拦截器 preHandle：每个 /admin/** 请求（除登录等白名单外）都会经过此方法。
+     * [Token] 从请求头 token 中提取 JWT，仅使用 admin 密钥解析（拒绝 app 密钥签发的 Token）
+     * [权限控制] 校验顺序：
+     *   1. 放行 OPTIONS（CORS 预检）
+     *   2. 检查请求头 token 是否存在
+     *   3. 解析 JWT（admin 密钥）→ 校验签名和过期
+     *   4. 校验 tokenType 必须是 access（拒绝 refresh token 访问业务接口）
+     *   5. 校验 clientType 必须是 admin（拒绝 app token 访问管理端接口）
+     *   6. 查询用户状态（不存在 → 401，已禁用 → 403）
+     *   7. 检查密码安全状态（mustChangePassword / passwordExpired → 403 + 结构化错误码）
+     *   8. 加载权限列表和数据范围到 BaseContext（ThreadLocal）
+     * [实现情况] 拦截器中的异常不会被 @RestControllerAdvice 捕获，因此直接写 JSON 响应
+     */
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
             throws Exception {
 
-        // 放行 OPTIONS 请求（CORS 预检）
+        // 放行 OPTIONS 请求（CORS 预检请求不携带 Token）
         if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
             return true;
         }
 
-        // 从请求头获取 token
+        // [Token] 从请求头获取 token（请求头名称从配置 bike.jwt.admin.token-name 读取）
         String tokenName = jwtUtil.getAdminTokenName();
         String token = request.getHeader(tokenName);
 
@@ -65,12 +79,12 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
             return false;
         }
 
-        // 解析 JWT（仅使用 admin 密钥）
+        // [Token] 解析 JWT：仅使用 admin 密钥，app 密钥签发的 Token 会因签名不匹配而失败
         try {
             Claims claims = jwtUtil.parseTokenWithAdminKey(token);
             Long userId = claims.get("userId", Long.class);
 
-            // 校验 tokenType — 仅接受 access 类型（向后兼容 full）
+            // [Token] 校验 tokenType：业务接口只接受 access 类型，Refresh Token 不能用于业务访问
             String tokenType = claims.get("tokenType", String.class);
             if (tokenType != null && !JwtUtil.TOKEN_TYPE_ACCESS.equals(tokenType)
                     && !JwtUtil.TOKEN_TYPE_FULL.equals(tokenType)) {
@@ -79,7 +93,7 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
                 return false;
             }
 
-            // 校验 clientType
+            // [Token] 校验 clientType：管理端接口只接受 clientType=admin 的 Token
             String clientType = claims.get("clientType", String.class);
             if (clientType != null && !JwtUtil.CLIENT_TYPE_ADMIN.equals(clientType)) {
                 log.warn("客户端类型不匹配：{}, URI={}", clientType, request.getRequestURI());
@@ -87,24 +101,52 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
                 return false;
             }
 
-            // 检查账号状态
+            // [权限控制] 检查账号状态：用户是否存在、是否被禁用
             SysUser user = sysUserMapper.selectById(userId);
             if (user == null) {
                 log.warn("用户不存在：userId={}", userId);
                 writeErrorResponse(response, HttpStatus.UNAUTHORIZED, "用户不存在");
                 return false;
             }
+            // status = "1" 表示账号已禁用
             if ("1".equals(user.getStatus())) {
                 log.warn("账号已禁用：userId={}", userId);
                 writeErrorResponse(response, HttpStatus.FORBIDDEN, MessageConstant.ACCOUNT_DISABLED_LOGOUT);
                 return false;
             }
 
+            // [业务规则] 密码安全状态检查：需要改密或密码过期时，只允许访问安全相关接口
+            // 安全白名单：修改密码、退出、获取菜单、刷新 Token
+            String requestUri = request.getRequestURI();
+            boolean isSecurityEndpoint = requestUri.endsWith("/admin/sys-user/change-password")
+                    || requestUri.endsWith("/admin/user/logout")
+                    || requestUri.endsWith("/admin/user/menus")
+                    || requestUri.endsWith("/admin/user/refresh-token");
+
+            boolean needChangePassword = user.getMustChangePassword() != null && user.getMustChangePassword() == 1;
+            boolean passwordExpired = user.getPasswordExpireAt() != null
+                    && user.getPasswordExpireAt().isBefore(LocalDateTime.now());
+
+            if (!isSecurityEndpoint && (needChangePassword || passwordExpired)) {
+                // [业务规则] 非安全接口 + 需要改密 → 返回 403 + 结构化错误码 SECURITY_PASSWORD_CHANGE_REQUIRED
+                // 前端根据 errorCode 自动跳转到修改密码页
+                log.warn("用户需修改密码或密码已过期：userId={}, mustChange={}, expired={}, URI={}",
+                        userId, needChangePassword, passwordExpired, requestUri);
+                Map<String, Object> securityData = new LinkedHashMap<>();
+                securityData.put("errorCode", "SECURITY_PASSWORD_CHANGE_REQUIRED");
+                securityData.put("mustChangePassword", needChangePassword);
+                securityData.put("passwordExpired", passwordExpired);
+                writeErrorResponse(response, HttpStatus.FORBIDDEN, "密码需要修改", securityData);
+                return false;
+            }
+
+            // [答辩重点] 将当前请求的上下文信息存入 ThreadLocal（BaseContext），后续 Controller/Service 可通过 BaseContext.getCurrentId() 获取
             BaseContext.setCurrentId(userId);
             BaseContext.setCurrentClientType(JwtUtil.CLIENT_TYPE_ADMIN);
             BaseContext.setCurrentTokenJti(claims.getId());
 
-            // 加载权限和数据范围
+            // [权限控制] 加载用户权限码列表和数据范围到 BaseContext
+            // 权限从 Caffeine 缓存加载（30分钟 TTL），缓存未命中时查询 sys_role_menu 表
             List<String> permissions = List.copyOf(permissionService.getUserPermissions(userId));
             BaseContext.setCurrentPermissions(permissions);
             String dataScope = permissionService.getUserDataScope(userId);
@@ -115,7 +157,9 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
             return true;
         } catch (ExpiredJwtException e) {
             log.warn("token 已过期，URI={}", request.getRequestURI());
-            writeErrorResponse(response, HttpStatus.UNAUTHORIZED, "token已过期，请重新登录");
+            Map<String, Object> expiredData = new LinkedHashMap<>();
+            expiredData.put("errorCode", "TOKEN_EXPIRED");
+            writeErrorResponse(response, HttpStatus.UNAUTHORIZED, "token已过期，请重新登录", expiredData);
             return false;
         } catch (SignatureException | MalformedJwtException e) {
             log.warn("token 无效，URI={}", request.getRequestURI());
@@ -140,13 +184,21 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
      */
     private void writeErrorResponse(HttpServletResponse response, HttpStatus status, String message)
             throws Exception {
+        writeErrorResponse(response, status, message, null);
+    }
+
+    /**
+     * 写 JSON 错误响应，携带 data 字段（用于安全状态等结构化错误码）。
+     */
+    private void writeErrorResponse(HttpServletResponse response, HttpStatus status, String message,
+                                     Map<String, Object> data) throws Exception {
         response.setStatus(status.value());
         response.setContentType("application/json;charset=UTF-8");
 
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("code", 0);
+        body.put("code", status.value());
         body.put("msg", message);
-        body.put("data", null);
+        body.put("data", data);
         body.put("path", null);
         body.put("timestamp", LocalDateTime.now().toString());
         body.put("requestId", null);

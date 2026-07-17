@@ -33,10 +33,17 @@
       <el-table-column prop="planStartTime" label="计划开始" width="180" />
       <el-table-column prop="planEndTime" label="计划结束" width="180" />
       <el-table-column prop="createTime" label="创建时间" width="180" />
-      <el-table-column label="操作" min-width="150" fixed="right">
+      <el-table-column label="操作" min-width="250" fixed="right">
         <template #default="{ row }">
-          <el-button type="primary" link size="small" @click="handleEdit(row)">编辑</el-button>
-          <el-popconfirm title="确定删除该工单吗？" @confirm="handleDelete(row.workOrderId!)">
+          <!-- 状态依赖操作按钮 -->
+          <el-button v-if="row.status === '0'" type="success" link size="small" @click="handleRelease(row.workOrderId!)">下达</el-button>
+          <el-button v-if="row.status === '1'" type="warning" link size="small" @click="handlePause(row.workOrderId!)">暂停</el-button>
+          <el-button v-if="row.status === '5'" type="primary" link size="small" @click="handleResume(row.workOrderId!)">恢复</el-button>
+          <el-button v-if="row.status === '2'" type="success" link size="small" @click="handleClose(row.workOrderId!)">关闭</el-button>
+          <el-button v-if="row.status === '0' || row.status === '4'" type="danger" link size="small" @click="handleCancel(row.workOrderId!)">取消</el-button>
+          <!-- 基础操作（非终态） -->
+          <el-button v-if="row.status !== '3' && row.status !== '6'" type="primary" link size="small" @click="handleEdit(row)">编辑</el-button>
+          <el-popconfirm v-if="row.status !== '3' && row.status !== '6'" title="确定删除该工单吗？" @confirm="handleDelete(row.workOrderId!)">
             <template #reference>
               <el-button type="danger" link size="small">删除</el-button>
             </template>
@@ -130,8 +137,12 @@ import { reactive, ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
-import { getProWorkOrderList, createProWorkOrder, updateProWorkOrder, deleteProWorkOrder } from '@/api/proWorkOrder'
+import {
+  getProWorkOrderList, createProWorkOrder, updateProWorkOrder, deleteProWorkOrder,
+  releaseWorkOrder, pauseWorkOrder, resumeWorkOrder, closeWorkOrder, cancelWorkOrder
+} from '@/api/proWorkOrder'
 import type { ProWorkOrder } from '@/types/api'
+import { WORK_ORDER_STATUS_MAP, getStatusLabel as getWoStatusLabel, getStatusTagType as getWoStatusTagType } from '@/constants/statusMap'
 
 const tableData = ref<ProWorkOrder[]>([])
 const loading = ref(false)
@@ -142,11 +153,13 @@ const submitting = ref(false)
 const formRef = ref<FormInstance>()
 const editId = ref<number>()
 
+// [前端调用] 分页参数：page 和 size 通过 v-model 双向绑定到 el-pagination 组件
 const query = reactive({
   page: 1,
   size: 15
 })
 
+// [前端调用] 搜索表单数据，绑定到搜索栏的 el-input
 const searchForm = reactive({
   orderNo: '',
   productName: ''
@@ -172,41 +185,31 @@ const rules: FormRules = {
   status: [{ required: true, message: '请选择状态', trigger: 'change' }]
 }
 
-function statusTagType(status: string): 'info' | 'warning' | 'success' | 'danger' | '' {
-  const map: Record<string, 'info' | 'warning' | 'success' | 'danger' | ''> = {
-    '0': 'info',     // 已创建
-    '1': '',         // 生产中
-    '2': 'success',  // 已完工
-    '3': '',         // 已关闭
-    '4': 'warning',  // 已下达
-    '5': 'warning',  // 已暂停
-    '6': 'danger'    // 已取消
-  }
-  return map[status] || 'info'
-}
-
-function statusLabel(status: string): string {
-  const map: Record<string, string> = {
-    '0': '已创建', '1': '生产中', '2': '已完工',
-    '3': '已关闭', '4': '已下达', '5': '已暂停', '6': '已取消'
-  }
-  return map[status] || '未知'
-}
+// [前端调用] V3.4: 使用集中状态映射（WORK_ORDER_STATUS_MAP 定义在 constants/statusMap.ts）
+const statusTagType = (status: string) => getWoStatusTagType(WORK_ORDER_STATUS_MAP, status)
+const statusLabel = (status: string) => getWoStatusLabel(WORK_ORDER_STATUS_MAP, status)
 
 onMounted(() => {
-  fetchList()
+  fetchList()  // 页面挂载时自动加载第一页数据
 })
 
+/**
+ * [前端调用] 分页查询工单列表。
+ * 调用链：fetchList → getProWorkOrderList → GET /admin/pro-work-order/list → ProWorkOrderController.list
+ * [数据转换] 后端返回 PageResult.records 存入 tableData（el-table 的 :data 绑定），total 存入分页组件
+ */
 async function fetchList() {
   loading.value = true
   try {
     const res = await getProWorkOrderList({ page: query.page, size: query.size, ...searchForm })
+    // res.records：后端返回的当前页数据数组
     tableData.value = Array.isArray(res?.records) ? res.records : []
     total.value = res?.total ?? 0
   } catch { /* 已在 request 拦截器中处理 */ }
   finally { loading.value = false }
 }
 
+// [前端调用] 搜索：重置搜索条件并回到第一页
 function resetSearch() {
   searchForm.orderNo = ''
   searchForm.productName = ''
@@ -214,6 +217,7 @@ function resetSearch() {
   fetchList()
 }
 
+// [前端调用] 查询：页码重置为 1 后重新请求（因为搜索条件变了）
 function handleSearch() {
   query.page = 1
   fetchList()
@@ -232,6 +236,7 @@ function resetForm() {
   form.status = '0'
 }
 
+//点击【新增】按钮，打开空白新增弹窗
 function handleAdd() {
   isEdit.value = false
   editId.value = undefined
@@ -255,7 +260,9 @@ function handleEdit(row: ProWorkOrder) {
   dialogVisible.value = true
 }
 
+//新增函数:标记为清空模式，清空表单，打开弹窗
 async function handleSubmit() {
+  //校验是否填完
   const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) return
 
@@ -265,6 +272,7 @@ async function handleSubmit() {
       await updateProWorkOrder(editId.value, { ...form })
       ElMessage.success('编辑成功')
     } else {
+      //传给后端
       await createProWorkOrder({ ...form })
       ElMessage.success('新增成功')
     }
@@ -278,6 +286,55 @@ async function handleDelete(id: number) {
   try {
     await deleteProWorkOrder(id)
     ElMessage.success('删除成功')
+    fetchList()
+  } catch { /* 已在 request 拦截器中处理 */ }
+}
+
+// ==================== V3.4 状态转换操作 ====================
+// [状态变化] 每个按钮根据工单当前状态显示（v-if 条件），调用对应的后端状态转换接口
+// 状态对应关系：0=已创建, 1=生产中, 2=已完工, 3=已关闭, 4=已下达, 5=已暂停, 6=已取消
+
+// [状态变化] 已创建(0) → 已下达(4)
+async function handleRelease(id: number) {
+  try {
+    await releaseWorkOrder(id)
+    ElMessage.success('工单已下达')
+    fetchList()
+  } catch { /* 已在 request 拦截器中处理 */ }
+}
+
+// [状态变化] 生产中(1) → 已暂停(5)
+async function handlePause(id: number) {
+  try {
+    await pauseWorkOrder(id)
+    ElMessage.success('工单已暂停')
+    fetchList()
+  } catch { /* 已在 request 拦截器中处理 */ }
+}
+
+// [状态变化] 已暂停(5) → 生产中(1)
+async function handleResume(id: number) {
+  try {
+    await resumeWorkOrder(id)
+    ElMessage.success('工单已恢复')
+    fetchList()
+  } catch { /* 已在 request 拦截器中处理 */ }
+}
+
+// [状态变化] 已完工(2) → 已关闭(3)
+async function handleClose(id: number) {
+  try {
+    await closeWorkOrder(id)
+    ElMessage.success('工单已关闭')
+    fetchList()
+  } catch { /* 已在 request 拦截器中处理 */ }
+}
+
+// [状态变化] 已创建(0) 或 已下达(4) → 已取消(6)
+async function handleCancel(id: number) {
+  try {
+    await cancelWorkOrder(id)
+    ElMessage.success('工单已取消')
     fetchList()
   } catch { /* 已在 request 拦截器中处理 */ }
 }

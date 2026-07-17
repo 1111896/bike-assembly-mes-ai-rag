@@ -13,6 +13,12 @@ const staticRoutes: RouteRecordRaw[] = [
     meta: { title: '登录', noAuth: true }
   },
   {
+    path: '/change-password',
+    name: 'ChangePassword',
+    component: () => import('@/views/system/changePassword.vue'),
+    meta: { title: '修改密码', noAuth: false, skipSecurityCheck: true }
+  },
+  {
     path: '/403',
     name: 'Forbidden',
     component: () => import('@/views/error/403.vue').catch(() => ({
@@ -51,6 +57,24 @@ const router = createRouter({
 // ==================== 路由守卫 ====================
 
 const WHITE_LIST = ['/login', '/403', '/404']
+// 安全相关：即使未加载动态路由也可访问的页面
+const SECURITY_PAGES = ['/change-password']
+
+function getSecurityState(): { mustChangePassword: boolean; passwordExpired: boolean } {
+  try {
+    const raw = localStorage.getItem('userInfo')
+    if (raw) {
+      const info = JSON.parse(raw)
+      return {
+        mustChangePassword: info.mustChangePassword === 1 || info.mustChangePassword === true,
+        passwordExpired: info.passwordExpired === true,
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return { mustChangePassword: false, passwordExpired: false }
+}
 
 router.beforeEach(async (to) => {
   const token = localStorage.getItem('token')
@@ -73,7 +97,22 @@ router.beforeEach(async (to) => {
     return { path: '/login', query: { redirect: to.fullPath } }
   }
 
-  // ===== 4. 有 Token 但动态路由未加载 =====
+  // ===== 4. 安全检查：强制改密/密码过期 → 只能访问安全页面 =====
+  const security = getSecurityState()
+  const needsSecurityRedirect = (security.mustChangePassword || security.passwordExpired)
+    && !SECURITY_PAGES.includes(to.path)
+
+  if (needsSecurityRedirect) {
+    console.log('[Router Guard] 需强制改密，重定向到修改密码页')
+    return { path: '/change-password', query: { forced: '1' }, replace: true }
+  }
+
+  // ===== 5. 安全页面放行（即使是强制改密场景） =====
+  if (SECURITY_PAGES.includes(to.path)) {
+    return true
+  }
+
+  // ===== 6. 有 Token 但动态路由未加载 =====
   const permissionStore = usePermissionStore()
   const userStore = useUserStore()
 
@@ -118,7 +157,7 @@ router.beforeEach(async (to) => {
     }
   }
 
-  // ===== 5. 路由已加载 → 正常放行 =====
+  // ===== 7. 路由已加载 → 正常放行 =====
   if (to.path === '/') {
     const firstRoute = permissionStore.getFirstAccessibleRoute()
     console.log('[Router Guard] 已登录, 根路径→', firstRoute)

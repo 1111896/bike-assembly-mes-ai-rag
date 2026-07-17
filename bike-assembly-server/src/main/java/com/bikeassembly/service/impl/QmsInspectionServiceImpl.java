@@ -126,7 +126,12 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
         entity.setInspectionId(id);
         entity.setStatus(STATUS_CONFIRMED);
         entity.setInspectorUserId(currentUserId);
-        qmsInspectionMapper.updateById(entity);
+        // 乐观锁：防止并发重复确认
+        entity.setVersion(existing.getVersion());
+        int rows = qmsInspectionMapper.updateById(entity);
+        if (rows == 0) {
+            throw new BaseException("数据已被其他用户修改，请刷新后重试");
+        }
         log.info("确认质检单成功：inspectionId={}, inspectorUserId={}", id, currentUserId);
 
         // ====== 联动工序状态机 ======

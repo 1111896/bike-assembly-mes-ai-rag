@@ -60,6 +60,19 @@ public final class StatusTransitionValidator {
         // COMPLETED, SKIPPED, CANCELLED: terminal — no outbound transitions
     }
 
+    // ==================== 质检单状态转换规则 ====================
+
+    private static final Map<InspectionStatus, Set<InspectionStatus>> INSPECTION_TRANSITIONS =
+            new EnumMap<>(InspectionStatus.class);
+
+    static {
+        INSPECTION_TRANSITIONS.put(InspectionStatus.PENDING,
+                EnumSet.of(InspectionStatus.ENTERED));
+        INSPECTION_TRANSITIONS.put(InspectionStatus.ENTERED,
+                EnumSet.of(InspectionStatus.CONFIRMED));
+        // CONFIRMED: terminal — no outbound transitions
+    }
+
     // ==================== 公开校验方法 ====================
 
     /**
@@ -75,6 +88,14 @@ public final class StatusTransitionValidator {
      */
     public static boolean canTransition(WorkProcessStatus from, WorkProcessStatus to) {
         Set<WorkProcessStatus> allowed = WORK_PROCESS_TRANSITIONS.get(from);
+        return allowed != null && allowed.contains(to);
+    }
+
+    /**
+     * 校验质检单状态转换是否合法。
+     */
+    public static boolean canTransition(InspectionStatus from, InspectionStatus to) {
+        Set<InspectionStatus> allowed = INSPECTION_TRANSITIONS.get(from);
         return allowed != null && allowed.contains(to);
     }
 }

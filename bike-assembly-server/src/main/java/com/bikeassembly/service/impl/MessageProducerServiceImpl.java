@@ -14,9 +14,11 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 /**
- * 消息生产者服务实现。
- * <p>
- * 由 {@code app.rabbitmq.enabled} 控制是否加载。
+ * [答辩入口] RabbitMQ 消息生产者。
+ * [消息发送] 使用 RabbitTemplate.convertAndSend 发送消息到 Topic Exchange（bike.mes.exchange）
+ * [核心业务] 5 类消息：工单(WORK_ORDER_KEY)、库存(INVENTORY_KEY)、质检(QUALITY_KEY)、设备(EQUIPMENT_KEY)、安灯(ANDON_KEY)
+ * [实现情况] @ConditionalOnProperty 控制：app.rabbitmq.enabled=false 时该 Bean 不会被加载，ProWorkOrderServiceImpl 中有安全降级（发送失败不影响主业务）
+ * [调用方] ProWorkOrderServiceImpl.saveProWorkOrder（工单创建后发送）
  */
 @Service
 @Slf4j
@@ -26,6 +28,7 @@ public class MessageProducerServiceImpl implements MessageProducerService {
 
     private final RabbitTemplate rabbitTemplate;
 
+    /** [消息发送] 发送工单消息：Exchange=bike.mes.exchange, RoutingKey=bike.mes.work.order */
     @Override
     public void sendWorkOrderMessage(WorkOrderMessageDTO message) {
         log.info("发送工单消息 -> exchange={}, key={}, payload={}",
