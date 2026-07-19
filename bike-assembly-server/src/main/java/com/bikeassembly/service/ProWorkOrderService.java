@@ -15,7 +15,7 @@ public interface ProWorkOrderService extends IService<ProWorkOrder> {
 
     ProWorkOrderVO getProWorkOrderById(Long id);
 
-    PageResult<ProWorkOrderVO> listProWorkOrders(Long page, Long size, String orderNo, String productName, String scope);
+    PageResult<ProWorkOrderVO> listProWorkOrders(Long page, Long size, String workOrderNo, String orderNo, String productName, String scope);
 
     void deleteProWorkOrder(Long id);
 

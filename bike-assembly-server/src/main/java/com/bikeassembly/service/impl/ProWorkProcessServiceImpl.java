@@ -10,6 +10,9 @@ import com.bikeassembly.dto.ProWorkProcessDTO;
 import com.bikeassembly.entity.BaseRoute;
 import com.bikeassembly.entity.ProWorkOrder;
 import com.bikeassembly.entity.ProWorkProcess;
+import com.bikeassembly.entity.QmsInspection;
+import com.bikeassembly.entity.QmsInspectionItem;
+import com.bikeassembly.enums.InspectionStatus;
 import com.bikeassembly.enums.StatusTransitionValidator;
 import com.bikeassembly.enums.WorkOrderStatus;
 import com.bikeassembly.enums.WorkProcessStatus;
@@ -20,6 +23,8 @@ import com.bikeassembly.mapper.BaseProcessMapper;
 import com.bikeassembly.mapper.BaseRouteMapper;
 import com.bikeassembly.mapper.ProWorkOrderMapper;
 import com.bikeassembly.mapper.ProWorkProcessMapper;
+import com.bikeassembly.mapper.QmsInspectionItemMapper;
+import com.bikeassembly.mapper.QmsInspectionMapper;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.ProWorkProcessService;
 import com.bikeassembly.service.StatusTransitionLogService;
@@ -56,6 +61,10 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
     private StatusTransitionLogService statusTransitionLogService;
     @Autowired
     private ProWorkOrderServiceImpl proWorkOrderServiceImpl;
+    @Autowired
+    private QmsInspectionMapper qmsInspectionMapper;
+    @Autowired
+    private QmsInspectionItemMapper qmsInspectionItemMapper;
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -73,14 +82,25 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
         }
 
         ProWorkProcess entity = toEntity(dto);
-        // 新创建的工序记录默认为 PENDING
-        if (entity.getStatus() == null) {
-            entity.setStatus(WorkProcessStatus.PENDING.getCode());
-        }
+        // 新增工序记录时强制由后端控制字段，不允许前端任意传入：
+        // - 状态强制为 PENDING（待开始），由工艺路线下达或手动指派时再设置
+        entity.setStatus(WorkProcessStatus.PENDING.getCode());
+        // - 报工数量初始为 0（实际数量在报工时原子累加）
+        entity.setReportQty(BigDecimal.ZERO);
+        // - 开始/结束时间在实际操作时由状态机端点写入（start/complete/report）
+        entity.setStartTime(null);
+        entity.setEndTime(null);
+        // - 质检结果初始为空
+        entity.setQcResult(null);
+        // - 操作人字段在实际开工时由状态机端点写入
+        entity.setOperator(null);
+        entity.setOperatorUserId(null);
         // 尝试从工艺路线解析工序顺序号
         if (entity.getStepSeq() == null || entity.getStepSeq() == 0) {
             entity.setStepSeq(resolveStepSeq(dto.getWorkOrderId(), dto.getProcessId()));
         }
+        entity.setVersion(0);
+        entity.setReworkCount(0);
         proWorkProcessMapper.insert(entity);
         log.info("新增生产工序记录成功：processRecordId={}", entity.getProcessRecordId());
 
@@ -99,18 +119,58 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
             throw new BaseException("已" + currentStatus.getLabel() + "的工序记录不可修改");
         }
 
-        checkBusinessRules(dto);
+        // 生产开始后（非PENDING/READY）禁止通过普通CRUD修改
+        if (currentStatus != WorkProcessStatus.PENDING && currentStatus != WorkProcessStatus.READY) {
+            throw new BaseException("已" + currentStatus.getLabel() + "的工序不可通过普通编辑修改，请使用专用状态操作");
+        }
 
-        dto.setOperatorUserId(null);
+        // 拒绝客户端提交受业务状态机保护的字段
+        rejectProtectedField(dto.getWorkOrderId(), existing.getWorkOrderId(), "workOrderId");
+        rejectProtectedField(dto.getProcessId(), existing.getProcessId(), "processId");
+        rejectProtectedField(dto.getStepSeq(), existing.getStepSeq(), "stepSeq");
+        rejectProtectedField(dto.getStatus(), existing.getStatus(), "status");
+        rejectProtectedField(dto.getReportQty(), existing.getReportQty(), "reportQty");
+        rejectProtectedField(dto.getStartTime(), existing.getStartTime(), "startTime");
+        rejectProtectedField(dto.getEndTime(), existing.getEndTime(), "endTime");
+        rejectProtectedField(dto.getReworkCount(), existing.getReworkCount(), "reworkCount");
+        rejectProtectedField(dto.getQcResult(), existing.getQcResult(), "qcResult");
+        rejectProtectedField(dto.getOperatorUserId(), existing.getOperatorUserId(), "operatorUserId");
+        rejectProtectedField(dto.getOperator(), existing.getOperator(), "operator");
+        rejectProtectedField(dto.getVersion(), existing.getVersion(), "version");
+        rejectProtectedField(dto.getCreateTime(), existing.getCreateTime(), "createTime");
+
+        checkBusinessRules(dto);
 
         ProWorkProcess entity = toEntity(dto);
         entity.setProcessRecordId(id);
         entity.setVersion(existing.getVersion());
-        proWorkProcessMapper.updateById(entity);
+        // 覆盖所有受保护字段为原始值
+        entity.setWorkOrderId(existing.getWorkOrderId());
+        entity.setProcessId(existing.getProcessId());
+        entity.setStepSeq(existing.getStepSeq());
+        entity.setStatus(existing.getStatus());
+        entity.setStartTime(existing.getStartTime());
+        entity.setEndTime(existing.getEndTime());
+        entity.setReportQty(existing.getReportQty());
+        entity.setOperator(existing.getOperator());
+        entity.setOperatorUserId(existing.getOperatorUserId());
+        entity.setQcResult(existing.getQcResult());
+        entity.setReworkCount(existing.getReworkCount());
+        int rows = proWorkProcessMapper.updateById(entity);
+        if (rows == 0) {
+            throw new BaseException(MessageConstant.DATA_CONCURRENT_MODIFIED);
+        }
         log.info("修改生产工序记录成功：processRecordId={}", id);
 
         ProWorkProcess updated = proWorkProcessMapper.selectById(id);
         return toVO(updated);
+    }
+
+    /** 如果DTO提交了与现有值不同的受保护字段，直接抛出业务异常 */
+    private void rejectProtectedField(Object dtoValue, Object existingValue, String fieldName) {
+        if (dtoValue != null && !dtoValue.equals(existingValue)) {
+            throw new BaseException("字段[" + fieldName + "]不允许通过普通编辑修改");
+        }
     }
 
     @Override
@@ -122,14 +182,21 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
         return toVO(entity);
     }
 
+    /**
+     * [答辩入口] 工序记录分页查询，支持 scope=mine|all。
+     * scope=mine：返回当前用户操作的工序 OR 工单指派给当前用户的工序（JOIN pro_work_order）
+     * scope=all：返回全部（需 APP_WORK_PROCESS_VIEW_ALL 权限，由 Controller 校验）
+     */
     @Override
     public PageResult<ProWorkProcessVO> listProWorkProcesses(Long page, Long size, String scope) {
         Page<ProWorkProcess> pageParam = new Page<>(page, size);
         IPage<ProWorkProcess> pageResult;
 
-        if ("mine".equals(scope) && !"ALL".equals(BaseContext.getCurrentDataScope())) {
+        // mine 永远表示"当前用户的工序"，即使 data_scope=ALL 也不自动变 all
+        if ("mine".equals(scope)) {
             Long currentUserId = BaseContext.getCurrentId();
-            pageResult = proWorkProcessMapper.selectPageByCondition(pageParam, currentUserId);
+            // 传 assigneeUserId 触发 JOIN pro_work_order，匹配工单指派人
+            pageResult = proWorkProcessMapper.selectPageByCondition(pageParam, null, currentUserId);
         } else {
             pageResult = proWorkProcessMapper.selectPage(pageParam, null);
         }
@@ -142,12 +209,9 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
 
     @Override
     public void deleteProWorkProcess(Long id) {
-        ProWorkProcess existing = proWorkProcessMapper.selectById(id);
-        if (existing == null) {
-            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
-        }
-        proWorkProcessMapper.deleteById(id);
-        log.info("删除生产工序记录成功：processRecordId={}", id);
+        // 生产执行工序由工单下达自动生成，不允许物理删除。
+        // 需要移除工序时，使用 SKIPPED 或 CANCELLED 专用状态动作。
+        throw new BaseException("生产工序不支持物理删除，请使用跳过或取消操作");
     }
 
     // ==================== 状态机：开始工序 ====================
@@ -171,30 +235,33 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
         ProWorkProcess existing = getByIdOrThrow(id);
         WorkProcessStatus currentStatus = WorkProcessStatus.fromCode(existing.getStatus());
 
-        // 2. 校验工单必须处于可生产状态（RELEASED 或 IN_PROGRESS），暂停中不可操作
+        // 2. 校验当前用户是工单执行人
+        validateProcessOwnership(existing);
+
+        // 3. 校验工单必须处于可生产状态（RELEASED 或 IN_PROGRESS），暂停中不可操作
         validateWorkOrderActive(existing.getWorkOrderId());
 
-        // 3. 校验工序状态：只能从 READY 开始
+        // 4. 校验工序状态：只能从 READY 开始
         if (currentStatus != WorkProcessStatus.READY) {
             throw new StateMachineException(
                     String.format("工序[%d]当前状态为[%s]，只有可开工的工序才能开始", id, currentStatus.getLabel()));
         }
 
-        // 4. 校验前序工序：前序必须已完成（COMPLETED）或被跳过（SKIPPED）
+        // 5. 校验前序工序：前序必须已完成（COMPLETED）或被跳过（SKIPPED）
         validatePredecessorCompletion(existing.getWorkOrderId(), existing.getStepSeq());
 
-        // 5. 状态转换校验：READY → IN_PROGRESS
+        // 6. 状态转换校验：READY → IN_PROGRESS
         requireProcessTransition(currentStatus, WorkProcessStatus.IN_PROGRESS, id);
 
-        // 6. 乐观锁更新：状态改为 IN_PROGRESS，记录开始时间和操作人
+        // 7. 乐观锁更新：状态改为 IN_PROGRESS，记录开始时间和操作人
         optimisticUpdate(id, existing.getVersion(),
                 WorkProcessStatus.IN_PROGRESS.getCode(), LocalDateTime.now(), BaseContext.getCurrentId());
 
-        // 7. 记录状态转换日志
+        // 8. 记录状态转换日志
         statusTransitionLogService.logTransition("WORK_PROCESS", id,
                 currentStatus.getCode(), WorkProcessStatus.IN_PROGRESS.getCode(), "start", null);
 
-        // 8. 联动：首道工序开工 → 工单自动从 RELEASED 转为 IN_PROGRESS
+        // 9. 联动：首道工序开工 → 工单自动从 RELEASED 转为 IN_PROGRESS
         if (existing.getStepSeq() != null && existing.getStepSeq() == 1) {
             proWorkOrderServiceImpl.onFirstProcessStarted(existing.getWorkOrderId());
         }
@@ -228,27 +295,30 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
         ProWorkProcess existing = getByIdOrThrow(id);
         WorkProcessStatus currentStatus = WorkProcessStatus.fromCode(existing.getStatus());
 
-        // 2. 校验工序状态：只有进行中（IN_PROGRESS）的工序才能报工完成
+        // 2. 校验当前用户是工单执行人
+        validateProcessOwnership(existing);
+
+        // 3. 校验工序状态：只有进行中（IN_PROGRESS）的工序才能报工完成
         if (currentStatus != WorkProcessStatus.IN_PROGRESS) {
             throw new StateMachineException(
                     String.format("工序[%d]当前状态为[%s]，只有进行中的工序才能报工完成", id, currentStatus.getLabel()));
         }
 
-        // 3. 校验工单必须处于可生产状态
+        // 4. 校验工单必须处于可生产状态
         validateWorkOrderActive(existing.getWorkOrderId());
 
-        // 4. 状态转换校验：IN_PROGRESS → COMPLETED
+        // 5. 状态转换校验：IN_PROGRESS → COMPLETED
         requireProcessTransition(currentStatus, WorkProcessStatus.COMPLETED, id);
 
-        // 5. 乐观锁更新：原子累加报工数量，同时更新状态为 COMPLETED
+        // 6. 乐观锁更新：原子累加报工数量，同时更新状态为 COMPLETED
         optimisticUpdateWithReport(id, existing.getVersion(),
                 WorkProcessStatus.COMPLETED.getCode(), reportQty, null, null);
 
-        // 6. 记录状态转换日志
+        // 7. 记录状态转换日志
         statusTransitionLogService.logTransition("WORK_PROCESS", id,
                 currentStatus.getCode(), WorkProcessStatus.COMPLETED.getCode(), "report_complete", null);
 
-        // 7. 联动：自动推进下一道工序（PENDING → READY），或自动完工工单
+        // 8. 联动：自动推进下一道工序（PENDING → READY），或自动完工工单
         advanceToNextProcess(existing.getWorkOrderId(), existing.getStepSeq());
 
         log.info("报工完成成功：processRecordId={}, reportQty={}", id, reportQty);
@@ -270,28 +340,139 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
         ProWorkProcess existing = getByIdOrThrow(id);
         WorkProcessStatus currentStatus = WorkProcessStatus.fromCode(existing.getStatus());
 
-        // 2. 校验工序状态：只有进行中（IN_PROGRESS）的工序才能报工送检
+        // 2. 校验当前用户是工单执行人
+        validateProcessOwnership(existing);
+
+        // 3. 校验工序状态：只有进行中（IN_PROGRESS）的工序才能报工送检
         if (currentStatus != WorkProcessStatus.IN_PROGRESS) {
             throw new StateMachineException(
                     String.format("工序[%d]当前状态为[%s]，只有进行中的工序才能报工送检", id, currentStatus.getLabel()));
         }
 
-        // 3. 校验工单必须处于可生产状态
+        // 4. 校验工单必须处于可生产状态
         validateWorkOrderActive(existing.getWorkOrderId());
 
-        // 4. 状态转换校验：IN_PROGRESS → WAIT_INSPECTION（待检）
+        // 5. 状态转换校验：IN_PROGRESS → WAIT_INSPECTION（待检）
         requireProcessTransition(currentStatus, WorkProcessStatus.WAIT_INSPECTION, id);
 
-        // 5. 乐观锁更新：原子累加报工数量，状态改为 WAIT_INSPECTION，qcResult 设为 "0"（待检）
+        // 6. 乐观锁更新：原子累加报工数量，状态改为 WAIT_INSPECTION，qcResult 设为 "0"（待检）
         optimisticUpdateWithReport(id, existing.getVersion(),
                 WorkProcessStatus.WAIT_INSPECTION.getCode(), reportQty, "0", qcResultNote);
 
-        // 6. 记录状态转换日志
+        // 7. 自动生成质检任务（同一事务）
+        autoCreateInspection(existing.getWorkOrderId(), existing.getProcessId(), id);
+
+        // 8. 记录状态转换日志
         statusTransitionLogService.logTransition("WORK_PROCESS", id,
                 currentStatus.getCode(), WorkProcessStatus.WAIT_INSPECTION.getCode(),
                 "report_with_qc", qcResultNote);
 
         log.info("报工送检成功：processRecordId={}, reportQty={}", id, reportQty);
+        return getByIdAsVO(id);
+    }
+
+    // ==================== 状态机：统一报工 ====================
+
+    /**
+     * 统一报工入口：后端根据当前工序是否存在启用的质检项，自动决定目标状态。
+     * - 无需质检：IN_PROGRESS → COMPLETED，推进下一道
+     * - 需质检：IN_PROGRESS → WAIT_INSPECTION，自动创建质检任务
+     * - 部分报工（reportQty 累计 < plan_qty）：保持 IN_PROGRESS，不推进
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public ProWorkProcessVO unifiedReport(Long id, BigDecimal reportQty, String qcResultNote) {
+        // 1. 校验报工数量
+        if (reportQty == null || reportQty.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BaseException("报工数量必须大于0");
+        }
+
+        // 2. 查询当前工序
+        ProWorkProcess existing = getByIdOrThrow(id);
+        WorkProcessStatus currentStatus = WorkProcessStatus.fromCode(existing.getStatus());
+
+        // 3. 校验归属和工单状态
+        validateProcessOwnership(existing);
+        validateWorkOrderActive(existing.getWorkOrderId());
+
+        // 4. 只允许 IN_PROGRESS 状态报工
+        if (currentStatus != WorkProcessStatus.IN_PROGRESS) {
+            throw new StateMachineException(
+                    String.format("工序[%d]当前状态为[%s]，只有进行中的工序才能报工", id, currentStatus.getLabel()));
+        }
+
+        // 5. 原子累加报工数量
+        int rows = proWorkProcessMapper.accumulateReportQty(id, existing.getVersion(), reportQty);
+        if (rows == 0) {
+            ProWorkProcess current = proWorkProcessMapper.selectById(id);
+            if (current == null) {
+                throw new StateMachineException(MessageConstant.DATA_NOT_FOUND);
+            }
+            if (!existing.getVersion().equals(current.getVersion())) {
+                throw new StateMachineException(MessageConstant.DATA_CONCURRENT_MODIFIED);
+            }
+            throw new StateMachineException("报工数量超出计划数量或工序状态已变更，请刷新后重试");
+        }
+
+        // 6. 重新读取当前工序（version 已被 accumulateReportQty +1）
+        ProWorkProcess refreshed = proWorkProcessMapper.selectById(id);
+        BigDecimal cumulativeQty = refreshed.getReportQty();
+        ProWorkOrder order = proWorkOrderMapper.selectById(refreshed.getWorkOrderId());
+        BigDecimal planQty = order != null ? order.getPlanQty() : BigDecimal.ZERO;
+
+        // 7. 判断是否报满
+        if (cumulativeQty.compareTo(planQty) < 0) {
+            // 部分报工：保持 IN_PROGRESS，不设置 endTime，不解锁下一道
+            // accumulateReportQty 已原子累加数量并自增 version，无需额外更新
+            log.info("部分报工成功：processRecordId={}, cumulativeQty={}, planQty={}", id, cumulativeQty, planQty);
+            return getByIdAsVO(id);
+        }
+
+        // 8. 报满：判断是否需要质检
+        boolean needsQc = hasInspectionItems(refreshed.getProcessId());
+
+        if (!needsQc) {
+            // 无需质检：IN_PROGRESS → COMPLETED
+            requireProcessTransition(currentStatus, WorkProcessStatus.COMPLETED, id);
+            ProWorkProcess update = new ProWorkProcess();
+            update.setProcessRecordId(id);
+            update.setStatus(WorkProcessStatus.COMPLETED.getCode());
+            update.setEndTime(LocalDateTime.now());
+            update.setVersion(refreshed.getVersion());
+            int statusRows = proWorkProcessMapper.updateById(update);
+            if (statusRows == 0) {
+                throw new StateMachineException(MessageConstant.DATA_CONCURRENT_MODIFIED);
+            }
+            statusTransitionLogService.logTransition("WORK_PROCESS", id,
+                    currentStatus.getCode(), WorkProcessStatus.COMPLETED.getCode(),
+                    "unified_report_complete", qcResultNote);
+            // 推进下一道
+            advanceToNextProcess(refreshed.getWorkOrderId(), refreshed.getStepSeq());
+            log.info("统一报工完成（无需质检）：processRecordId={}, reportQty={}", id, reportQty);
+        } else {
+            // 需要质检：IN_PROGRESS → WAIT_INSPECTION
+            requireProcessTransition(currentStatus, WorkProcessStatus.WAIT_INSPECTION, id);
+            ProWorkProcess update = new ProWorkProcess();
+            update.setProcessRecordId(id);
+            update.setStatus(WorkProcessStatus.WAIT_INSPECTION.getCode());
+            update.setQcResult("0"); // 待检
+            update.setEndTime(LocalDateTime.now());
+            if (qcResultNote != null) {
+                update.setQcResultNote(qcResultNote);
+            }
+            update.setVersion(refreshed.getVersion());
+            int statusRows = proWorkProcessMapper.updateById(update);
+            if (statusRows == 0) {
+                throw new StateMachineException(MessageConstant.DATA_CONCURRENT_MODIFIED);
+            }
+            // 自动创建质检任务
+            autoCreateInspection(refreshed.getWorkOrderId(), refreshed.getProcessId(), id);
+            statusTransitionLogService.logTransition("WORK_PROCESS", id,
+                    currentStatus.getCode(), WorkProcessStatus.WAIT_INSPECTION.getCode(),
+                    "unified_report_qc", qcResultNote);
+            log.info("统一报工送检：processRecordId={}, reportQty={}", id, reportQty);
+        }
+
         return getByIdAsVO(id);
     }
 
@@ -390,7 +571,10 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
         ProWorkProcess existing = getByIdOrThrow(id);
         WorkProcessStatus currentStatus = WorkProcessStatus.fromCode(existing.getStatus());
 
-        // 2. 校验工序状态：只有检验不合格（REJECTED）的工序才能发起返工
+        // 2. 校验当前用户是工单执行人
+        validateProcessOwnership(existing);
+
+        // 3. 校验工序状态：只有检验不合格（REJECTED）的工序才能发起返工
         if (currentStatus != WorkProcessStatus.REJECTED) {
             throw new StateMachineException(
                     String.format("工序[%d]当前状态为[%s]，只有检验不合格的工序才能发起返工", id, currentStatus.getLabel()));
@@ -431,32 +615,35 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public ProWorkProcessVO reworkComplete(Long id, BigDecimal reportQty) {
+    public ProWorkProcessVO reworkComplete(Long id) {
         // 1. 查询当前工序记录，获取当前状态
         ProWorkProcess existing = getByIdOrThrow(id);
         WorkProcessStatus currentStatus = WorkProcessStatus.fromCode(existing.getStatus());
 
-        // 2. 校验工序状态：只有返工中（REWORK）的工序才能完成返工
+        // 2. 校验当前用户是工单执行人
+        validateProcessOwnership(existing);
+
+        // 3. 校验工序状态：只有返工中（REWORK）的工序才能完成返工
         if (currentStatus != WorkProcessStatus.REWORK) {
             throw new StateMachineException(
                     String.format("工序[%d]当前状态为[%s]，只有返工中的工序才能完成返工", id, currentStatus.getLabel()));
         }
 
-        // 3. 状态转换校验：REWORK → WAIT_INSPECTION（返工完成后必须重新送检，不可直接完成）
+        // 4. 状态转换校验：REWORK → WAIT_INSPECTION
         requireProcessTransition(currentStatus, WorkProcessStatus.WAIT_INSPECTION, id);
 
-        // 4. 乐观锁更新：状态改为 WAIT_INSPECTION，qcResult 设为 "3"（待复检）
+        // 5. 乐观锁更新：状态→WAIT_INSPECTION，qcResult→3(待复检)，不累加报告数量
         ProWorkProcess update = new ProWorkProcess();
         update.setStatus(WorkProcessStatus.WAIT_INSPECTION.getCode());
         update.setQcResult("3"); // 待复检
         update.setEndTime(LocalDateTime.now());
-        if (reportQty != null) {
-            update.setReportQty(reportQty);
-        }
 
         optimisticUpdateEntity(id, existing.getVersion(), update);
 
-        // 5. 记录返工完成日志
+        // 6. 自动生成新的复检任务
+        autoCreateInspection(existing.getWorkOrderId(), existing.getProcessId(), id);
+
+        // 7. 记录返工完成日志
         statusTransitionLogService.logTransition("WORK_PROCESS", id,
                 currentStatus.getCode(), WorkProcessStatus.WAIT_INSPECTION.getCode(),
                 "rework_complete", "返工完成，待复检");
@@ -531,7 +718,9 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
      */
     private void validateWorkOrderActive(Long workOrderId) {
         ProWorkOrder order = proWorkOrderMapper.selectById(workOrderId);
-        if (order == null) return;
+        if (order == null) {
+            throw new BaseException("工单不存在：workOrderId=" + workOrderId);
+        }
         WorkOrderStatus orderStatus = WorkOrderStatus.fromCode(order.getStatus());
         if (!orderStatus.isProductionActive()) {
             throw new StateMachineException(
@@ -544,6 +733,7 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
 
     /**
      * 校验前序工序是否已完成。
+     * 前序工序不存在时必须抛异常，不能静默跳过。
      */
     private void validatePredecessorCompletion(Long workOrderId, int stepSeq) {
         if (stepSeq <= 1) return;
@@ -553,13 +743,48 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
                 .eq(ProWorkProcess::getStepSeq, stepSeq - 1));
 
         if (predecessor == null) {
-            log.warn("前序工序不存在：workOrderId={}, stepSeq={}", workOrderId, stepSeq);
-            return;
+            throw new StateMachineException(String.format(
+                    "前序工序不存在：workOrderId=%d, stepSeq=%d", workOrderId, stepSeq - 1));
         }
 
         WorkProcessStatus predStatus = WorkProcessStatus.fromCode(predecessor.getStatus());
         if (predStatus != WorkProcessStatus.COMPLETED && predStatus != WorkProcessStatus.SKIPPED) {
             throw new StateMachineException(MessageConstant.PREDECESSOR_NOT_COMPLETED);
+        }
+    }
+
+    /**
+     * 校验工序读取归属：非 view-all 用户只能读取自己工单的工序。
+     * Controller 层会先检查 view-all 权限，无权限时才调用此方法。
+     */
+    @Override
+    public void validateProcessOwnershipForRead(Long processRecordId) {
+        ProWorkProcess process = proWorkProcessMapper.selectById(processRecordId);
+        if (process == null) {
+            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+        ProWorkOrder order = proWorkOrderMapper.selectById(process.getWorkOrderId());
+        if (order == null) {
+            throw new BaseException("工单不存在：workOrderId=" + process.getWorkOrderId());
+        }
+        Long currentUserId = BaseContext.getCurrentId();
+        if (!currentUserId.equals(order.getAssigneeUserId())) {
+            throw new BaseException("您不是该工单的执行人，无权查看此工序");
+        }
+    }
+
+    /**
+     * 校验当前用户是否是该工序所属工单的执行人。
+     * 拥有 view-all 权限的用户由 Controller 层放行，此处仅做生产操作员的归属校验。
+     */
+    private void validateProcessOwnership(ProWorkProcess process) {
+        ProWorkOrder order = proWorkOrderMapper.selectById(process.getWorkOrderId());
+        if (order == null) {
+            throw new BaseException("工单不存在：workOrderId=" + process.getWorkOrderId());
+        }
+        Long currentUserId = BaseContext.getCurrentId();
+        if (!currentUserId.equals(order.getAssigneeUserId())) {
+            throw new BaseException("您不是该工单的执行人，无权操作此工序");
         }
     }
 
@@ -591,23 +816,29 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
     }
 
     /**
-     * 如果工单所有工序都已到达终端状态，自动完工。
+     * 如果工单所有工序均为 COMPLETED 或 SKIPPED，自动完工。
+     * CANCELLED 工序不算正常完成——存在任何 CANCELLED、REJECTED、WAIT_INSPECTION 等状态时拒绝自动完工。
      */
     private void autoCompleteWorkOrderIfAllDone(Long workOrderId) {
         List<ProWorkProcess> allProcesses = list(new LambdaQueryWrapper<ProWorkProcess>()
                 .eq(ProWorkProcess::getWorkOrderId, workOrderId));
 
-        boolean allDone = allProcesses.stream().allMatch(p -> {
-            try {
-                return WorkProcessStatus.fromCode(p.getStatus()).isTerminal();
-            } catch (Exception e) {
-                return false;
-            }
-        });
-
-        if (allDone && !allProcesses.isEmpty()) {
-            proWorkOrderServiceImpl.onLastProcessCompleted(workOrderId);
+        if (allProcesses.isEmpty()) {
+            return;
         }
+
+        for (ProWorkProcess p : allProcesses) {
+            String statusCode = p.getStatus();
+            if (!WorkProcessStatus.COMPLETED.getCode().equals(statusCode)
+                    && !WorkProcessStatus.SKIPPED.getCode().equals(statusCode)) {
+                // 存在非 COMPLETED/SKIPPED 的工序，不能自动完工
+                log.debug("工单[{}]存在{}状态的工序[{}]，不触发自动完工",
+                        workOrderId, statusCode, p.getProcessRecordId());
+                return;
+            }
+        }
+
+        proWorkOrderServiceImpl.onLastProcessCompleted(workOrderId);
     }
 
     /**
@@ -782,6 +1013,78 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
         if (rows == 0) {
             throw new StateMachineException(MessageConstant.DATA_CONCURRENT_MODIFIED);
         }
+    }
+
+    /**
+     * 检查工序是否有启用的质检项。
+     */
+    private boolean hasInspectionItems(Long processId) {
+        Long count = qmsInspectionItemMapper.selectCount(
+                new LambdaQueryWrapper<QmsInspectionItem>()
+                        .eq(QmsInspectionItem::getProcessId, processId)
+                        .eq(QmsInspectionItem::getStatus, "0"));
+        return count != null && count > 0;
+    }
+
+    /**
+     * 自动创建质检任务（在工序进入 WAIT_INSPECTION 时调用）。
+     * [业务规则] 同一次待检周期不重复创建；insert 失败时工序回滚（同一事务）。
+     * [并发控制] 唯一索引 uk_qc_wo_process_pending (work_order_id, process_id) WHERE status='0'
+     *   保证同一工序同一时刻只有一张待检单。selectCount 仅做快速跳过，实际并发保护依靠数据库约束。
+     * [轮次机制] 质检确认后 status 变为 1→2，不再匹配 WHERE status='0'，
+     *   返工完成后的新一轮质检可以创建新的 PENDING 记录。
+     * inspectionNo 使用纳秒时间戳 + 随机数保证并发唯一。
+     */
+    private void autoCreateInspection(Long workOrderId, Long processId, Long processRecordId) {
+        // 快速跳过：已有活动质检单（同一processRecordId下status=0待检或status=1已录入）
+        Long existingCount = qmsInspectionMapper.selectCount(
+                new LambdaQueryWrapper<QmsInspection>()
+                        .eq(QmsInspection::getProcessRecordId, processRecordId)
+                        .in(QmsInspection::getStatus,
+                                InspectionStatus.PENDING.getCode(), InspectionStatus.ENTERED.getCode()));
+        if (existingCount != null && existingCount > 0) {
+            log.info("已存在活动质检单（待检或已录入），跳过重复创建：processRecordId={}", processRecordId);
+            return;
+        }
+
+        QmsInspection inspection = new QmsInspection();
+        inspection.setInspectionNo(generateUniqueInspectionNo());
+        inspection.setWorkOrderId(workOrderId);
+        inspection.setProcessId(processId);
+        inspection.setProcessRecordId(processRecordId);
+        inspection.setResult("0");
+        inspection.setDetailsJson("[]");
+        inspection.setInspector(null);
+        inspection.setInspectorUserId(null);
+        inspection.setInspectionTime(null);
+        inspection.setStatus(InspectionStatus.PENDING.getCode());
+        inspection.setVersion(0);
+
+        try {
+            qmsInspectionMapper.insert(inspection);
+            log.info("自动创建质检单成功：inspectionId={}, inspectionNo={}, processRecordId={}",
+                    inspection.getInspectionId(), inspection.getInspectionNo(), processRecordId);
+        } catch (org.springframework.dao.DuplicateKeyException e) {
+            String msg = e.getMessage() != null ? e.getMessage() : "";
+            // 仅活动任务唯一索引冲突 → 业务提示；其他冲突（如inspection_no）→ 重新抛出
+            if (msg.contains("uk_qms_active_by_record") || msg.contains("active_task_key")) {
+                log.info("并发创建质检单被活动唯一约束拦截：processRecordId={}", processRecordId);
+            } else {
+                log.error("质检单创建失败(非活动任务冲突)：processRecordId={}, msg={}", processRecordId, msg);
+                throw e;
+            }
+        }
+    }
+
+    /**
+     * 生成唯一质检单号：QC + yyyyMMddHHmmss + 纳秒后6位 + 2位随机数。
+     */
+    private String generateUniqueInspectionNo() {
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        String timestamp = now.format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+        String nano = String.format("%06d", now.getNano() / 1000 % 1000000);
+        String rand = String.format("%02d", (int) (Math.random() * 100));
+        return "QC" + timestamp + nano + rand;
     }
 
     /**

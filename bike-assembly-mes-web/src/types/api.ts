@@ -65,6 +65,7 @@ export interface BaseEquipment {
   model: string
   unitId?: number
   status: string
+  runningStatus?: string
   createTime?: string
 }
 

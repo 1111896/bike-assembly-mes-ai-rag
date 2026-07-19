@@ -25,6 +25,7 @@ public final class PermissionConstant {
     // ==================== 质量检验 ====================
     public static final String APP_INSPECTION_VIEW = "app:inspection:view";
     public static final String APP_INSPECTION_VIEW_ALL = "app:inspection:view-all";
+    public static final String APP_INSPECTION_VIEW_PENDING = "app:inspection:view-pending";
     public static final String APP_INSPECTION_CREATE = "app:inspection:create";
     public static final String APP_INSPECTION_CONFIRM = "app:inspection:confirm";
 
@@ -54,6 +55,23 @@ public final class PermissionConstant {
     public static final String ADMIN_ROLE_MANAGE = "admin:role:manage";
     public static final String ADMIN_PERMISSION_MANAGE = "admin:permission:manage";
     public static final String ADMIN_WORK_ORDER_ASSIGN = "admin:work-order:assign";
+
+    // 管理端 CRUD 权限
+    public static final String ADMIN_WORK_ORDER_VIEW = "admin:work-order:view";
+    public static final String ADMIN_WORK_ORDER_MANAGE = "admin:work-order:manage";
+    public static final String ADMIN_WORK_PROCESS_VIEW = "admin:work-process:view";
+    public static final String ADMIN_WORK_PROCESS_MANAGE = "admin:work-process:manage";
+    public static final String ADMIN_INSPECTION_VIEW = "admin:inspection:view";
+    public static final String ADMIN_INSPECTION_MANAGE = "admin:inspection:manage";
+    public static final String ADMIN_REPAIR_VIEW = "admin:repair:view";
+    public static final String ADMIN_REPAIR_MANAGE = "admin:repair:manage";
+    public static final String ADMIN_MAINTENANCE_VIEW = "admin:maintenance:view";
+    public static final String ADMIN_MAINTENANCE_MANAGE = "admin:maintenance:manage";
+    public static final String ADMIN_EQUIPMENT_VIEW = "admin:equipment:view";
+    public static final String ADMIN_EQUIPMENT_MANAGE = "admin:equipment:manage";
+    public static final String ADMIN_ANDON_VIEW = "admin:andon:view";
+    public static final String ADMIN_ANDON_MANAGE = "admin:andon:manage";
+    public static final String ADMIN_MESSAGE_TEST = "admin:message-test";
 
     // ==================== 管理端状态机 ====================
     public static final String ADMIN_WORK_ORDER_RELEASE = "admin:work-order:release";

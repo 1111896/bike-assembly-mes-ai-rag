@@ -14,6 +14,15 @@ spring:
     password: ${MYSQL_PASSWORD:123456}
   sql:
     init:
-      mode: always
-      schema-locations: classpath:schema-test.sql
-      continue-on-error: true
+      mode: never
+
+bike:
+  jwt:
+    admin:
+      secret-key: test-admin-secret-for-integration-tests-only
+    app:
+      secret-key: test-app-secret-for-integration-tests-only
+
+wechat:
+  miniapp:
+    secret: test-wechat-secret-placeholder

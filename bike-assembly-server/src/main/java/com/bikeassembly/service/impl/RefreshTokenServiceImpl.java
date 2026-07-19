@@ -39,6 +39,8 @@ public class RefreshTokenServiceImpl
     @Autowired
     private SysUserMapper sysUserMapper;
     @Autowired
+    private RefreshTokenRevocationService revocationService;
+    @Autowired
     private JwtUtil jwtUtil;
 
     /**
@@ -120,15 +122,15 @@ public class RefreshTokenServiceImpl
         if (stored == null) {
             // [业务规则] Token 的 jti 在数据库中找不到 → 已被使用过（上一轮刷新时被撤销）
             // → 判定为重放攻击 → 撤销该用户所有会话，强制重新登录
+            // 先独立事务撤销所有会话（不可回滚），再抛异常
+            revocationService.revokeAllUserTokensInNewTransaction(userId);
             log.warn("Refresh Token 重放攻击检测：jti={}, userId={}", jti, userId);
-            revokeAllUserTokens(userId);
             throw new BaseException("Refresh Token 已被使用，请重新登录");
         }
 
         if (stored.getRevoked() != null && stored.getRevoked() == 1) {
-            // [业务规则] revoked=1 表示已被显式撤销 → 同样撤销所有会话
+            revocationService.revokeAllUserTokensInNewTransaction(userId);
             log.warn("已撤销的 Refresh Token 被使用：jti={}, userId={}", jti, userId);
-            revokeAllUserTokens(userId);
             throw new BaseException("Refresh Token 已被撤销，请重新登录");
         }
 
@@ -144,7 +146,7 @@ public class RefreshTokenServiceImpl
             throw new BaseException("用户不存在");
         }
         if ("1".equals(user.getStatus())) {
-            revokeAllUserTokens(userId);
+            revocationService.revokeAllUserTokensInNewTransaction(userId);
             throw new BaseException("账号已被禁用，请重新登录");
         }
 
@@ -169,11 +171,20 @@ public class RefreshTokenServiceImpl
 
         String newJti = jwtUtil.getTokenJti(newRefreshToken);
 
-        // 6. 撤销旧 token，记录替换关系
-        stored.setRevoked(1);
-        stored.setRevokedAt(LocalDateTime.now());
-        stored.setReplacedByJti(newJti);
-        updateById(stored);
+        // 6. 撤销旧 token，记录替换关系（并发安全：条件更新，仅 revoked=0 时成功）
+        LambdaUpdateWrapper<UserRefreshToken> revokeWrapper = new LambdaUpdateWrapper<>();
+        revokeWrapper.eq(UserRefreshToken::getId, stored.getId())
+                     .eq(UserRefreshToken::getRevoked, 0)
+                     .set(UserRefreshToken::getRevoked, 1)
+                     .set(UserRefreshToken::getRevokedAt, LocalDateTime.now())
+                     .set(UserRefreshToken::getReplacedByJti, newJti);
+        int revokeRows = refreshTokenMapper.update(null, revokeWrapper);
+        if (revokeRows == 0) {
+            // 并发刷新：先独立事务撤销所有会话（不可回滚），再抛异常
+            revocationService.revokeAllUserTokensInNewTransaction(userId);
+            log.warn("Refresh Token 并发刷新冲突：jti={}, userId={}", jti, userId);
+            throw new BaseException("Refresh Token 已被使用，请重新登录");
+        }
 
         // 7. 保存新 token
         saveRefreshToken(userId, clientType, newJti, newRefreshToken, refreshTtl,
@@ -187,12 +198,14 @@ public class RefreshTokenServiceImpl
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void revokeRefreshToken(String tokenJti) {
-        UserRefreshToken stored = getOne(new LambdaQueryWrapper<UserRefreshToken>()
-                .eq(UserRefreshToken::getTokenJti, tokenJti));
-        if (stored != null && (stored.getRevoked() == null || stored.getRevoked() == 0)) {
-            stored.setRevoked(1);
-            stored.setRevokedAt(LocalDateTime.now());
-            updateById(stored);
+        // 并发安全：条件更新 WHERE token_jti=? AND revoked=0
+        LambdaUpdateWrapper<UserRefreshToken> wrapper = new LambdaUpdateWrapper<>();
+        wrapper.eq(UserRefreshToken::getTokenJti, tokenJti)
+               .eq(UserRefreshToken::getRevoked, 0)
+               .set(UserRefreshToken::getRevoked, 1)
+               .set(UserRefreshToken::getRevokedAt, LocalDateTime.now());
+        int rows = refreshTokenMapper.update(null, wrapper);
+        if (rows > 0) {
             log.info("Refresh Token 已撤销：jti={}", tokenJti);
         }
     }

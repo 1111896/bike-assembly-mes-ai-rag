@@ -5,6 +5,7 @@ import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.constant.PermissionConstant;
 import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.dto.ProWorkProcessDTO;
+import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.exception.ForbiddenException;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
@@ -62,11 +63,17 @@ public class AppProWorkProcessController {
 
     /**
      * GET /app/pro-work-process/{id}
+     * 含归属校验：非 view-all 用户只能查看自己工单的工序。
      */
     @GetMapping("/{id}")
     @RequirePermission(PermissionConstant.APP_WORK_PROCESS_VIEW)
     public Result<ProWorkProcessVO> getById(@PathVariable Long id) {
         ProWorkProcessVO vo = proWorkProcessService.getProWorkProcessById(id);
+        // 归属校验：检查工序所属工单是否指派给当前用户
+        if (!permissionService.hasPermission(BaseContext.getCurrentId(),
+                PermissionConstant.APP_WORK_PROCESS_VIEW_ALL)) {
+            proWorkProcessService.validateProcessOwnershipForRead(id);
+        }
         return Result.success(vo);
     }
 
@@ -77,14 +84,7 @@ public class AppProWorkProcessController {
     @PostMapping
     @RequirePermission(PermissionConstant.APP_WORK_PROCESS_CREATE)
     public Result<ProWorkProcessVO> create(@Validated({Default.class, OnCreate.class}) @RequestBody ProWorkProcessDTO dto) {
-        dto.setOperatorUserId(null);
-        String operatorName = userContextHelper.getCurrentUserDisplayName();
-        dto.setOperator(operatorName);
-        dto.setOperatorUserId(userContextHelper.getCurrentUserId());
-        log.info("小程序新建工序报工：workOrderId={}, processId={}, operator={}",
-                dto.getWorkOrderId(), dto.getProcessId(), operatorName);
-        ProWorkProcessVO vo = proWorkProcessService.saveProWorkProcess(dto);
-        return Result.success(vo);
+        throw new BaseException("生产工序由工单下达自动生成，不支持手工创建");
     }
 
     /**
@@ -108,15 +108,16 @@ public class AppProWorkProcessController {
     @RequirePermission(PermissionConstant.APP_WORK_PROCESS_COMPLETE)
     public Result<ProWorkProcessVO> complete(@PathVariable Long id) {
         log.info("小程序完成工序：processRecordId={}, userId={}", id, BaseContext.getCurrentId());
-        ProWorkProcessVO vo = proWorkProcessService.completeProWorkProcess(id);
-        return Result.success(vo);
+        throw new com.bikeassembly.exception.BaseException("该接口已废弃，请使用统一报工接口 PUT /app/pro-work-process/{id}/report");
     }
 
     // ==================== 状态机新端点 ====================
 
     /**
      * PUT /app/pro-work-process/{id}/report
-     * 报工并送检：IN_PROGRESS → WAIT_INSPECTION。
+     * 统一报工入口：后端自动判断是否需要质检。
+     * - 无需质检工序：IN_PROGRESS → COMPLETED
+     * - 需质检工序：IN_PROGRESS → WAIT_INSPECTION + 自动创建质检单
      * 请求参数：reportQty（必填），qcResultNote（选填）
      */
     @PutMapping("/{id}/report")
@@ -124,8 +125,8 @@ public class AppProWorkProcessController {
     public Result<ProWorkProcessVO> report(@PathVariable Long id,
                                             @RequestParam BigDecimal reportQty,
                                             @RequestParam(required = false) String qcResultNote) {
-        log.info("小程序报工送检：processRecordId={}, reportQty={}", id, reportQty);
-        ProWorkProcessVO vo = proWorkProcessService.reportWithInspection(id, reportQty, qcResultNote);
+        log.info("小程序统一报工：processRecordId={}, reportQty={}", id, reportQty);
+        ProWorkProcessVO vo = proWorkProcessService.unifiedReport(id, reportQty, qcResultNote);
         return Result.success(vo);
     }
 
@@ -137,9 +138,7 @@ public class AppProWorkProcessController {
     @RequirePermission(PermissionConstant.APP_WORK_PROCESS_REPORT)
     public Result<ProWorkProcessVO> reportComplete(@PathVariable Long id,
                                                     @RequestParam BigDecimal reportQty) {
-        log.info("小程序报工完成：processRecordId={}, reportQty={}", id, reportQty);
-        ProWorkProcessVO vo = proWorkProcessService.reportComplete(id, reportQty);
-        return Result.success(vo);
+        throw new com.bikeassembly.exception.BaseException("该接口已废弃，请使用统一报工接口 PUT /app/pro-work-process/{id}/report");
     }
 
     /**
@@ -157,13 +156,13 @@ public class AppProWorkProcessController {
     /**
      * PUT /app/pro-work-process/{id}/rework-complete
      * 返工完成：REWORK → WAIT_INSPECTION（必须复检）。
+     * 不累加报工数量，只更新状态和生成复检任务。
      */
     @PutMapping("/{id}/rework-complete")
     @RequirePermission(PermissionConstant.APP_WORK_PROCESS_REWORK_COMPLETE)
-    public Result<ProWorkProcessVO> reworkComplete(@PathVariable Long id,
-                                                    @RequestParam BigDecimal reportQty) {
-        log.info("小程序返工完成：processRecordId={}, reportQty={}", id, reportQty);
-        ProWorkProcessVO vo = proWorkProcessService.reworkComplete(id, reportQty);
+    public Result<ProWorkProcessVO> reworkComplete(@PathVariable Long id) {
+        log.info("小程序返工完成：processRecordId={}", id);
+        ProWorkProcessVO vo = proWorkProcessService.reworkComplete(id);
         return Result.success(vo);
     }
 }

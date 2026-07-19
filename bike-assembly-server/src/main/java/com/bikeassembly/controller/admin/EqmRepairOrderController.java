@@ -1,5 +1,7 @@
 package com.bikeassembly.controller.admin;
 
+import com.bikeassembly.annotation.RequirePermission;
+import com.bikeassembly.constant.PermissionConstant;
 import com.bikeassembly.dto.EqmRepairOrderDTO;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
@@ -29,6 +31,7 @@ public class EqmRepairOrderController {
     private EqmRepairOrderService eqmRepairOrderService;
 
     @GetMapping("/list")
+    @RequirePermission(PermissionConstant.ADMIN_REPAIR_VIEW)
     public Result<PageResult<EqmRepairOrderVO>> list(@RequestParam(defaultValue = "1") Long page,
                                                       @RequestParam(defaultValue = "15") Long size) {
         PageResult<EqmRepairOrderVO> pageResult = eqmRepairOrderService.listEqmRepairOrders(page, size, null, null);
@@ -36,24 +39,28 @@ public class EqmRepairOrderController {
     }
 
     @GetMapping("/{id}")
+    @RequirePermission(PermissionConstant.ADMIN_REPAIR_VIEW)
     public Result<EqmRepairOrderVO> getById(@PathVariable Long id) {
         EqmRepairOrderVO vo = eqmRepairOrderService.getEqmRepairOrderById(id);
         return Result.success(vo);
     }
 
     @PostMapping
+    @RequirePermission(PermissionConstant.ADMIN_REPAIR_MANAGE)
     public Result<EqmRepairOrderVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody EqmRepairOrderDTO dto) {
         EqmRepairOrderVO vo = eqmRepairOrderService.saveEqmRepairOrder(dto);
         return Result.success(vo);
     }
 
     @PutMapping("/{id}")
+    @RequirePermission(PermissionConstant.ADMIN_REPAIR_MANAGE)
     public Result<EqmRepairOrderVO> update(@PathVariable Long id, @Validated @RequestBody EqmRepairOrderDTO dto) {
         EqmRepairOrderVO vo = eqmRepairOrderService.updateEqmRepairOrder(id, dto);
         return Result.success(vo);
     }
 
     @DeleteMapping("/{id}")
+    @RequirePermission(PermissionConstant.ADMIN_REPAIR_MANAGE)
     public Result<Void> delete(@PathVariable Long id) {
         eqmRepairOrderService.deleteEqmRepairOrder(id);
         return Result.success();

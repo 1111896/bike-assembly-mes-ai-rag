@@ -102,7 +102,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
 import { useUserStore } from '@/stores/user'
 import { hasPermission, hasAllDataScope } from '@/utils/permission'
@@ -120,10 +120,21 @@ const searchText = ref('')
 const activeFilter = ref('')
 const activeScope = ref('mine')
 
-const scopeFilters = [
-  { label: '我的工单', value: 'mine' },
-  { label: '全部工单', value: 'all' },
-]
+// 只有拥有 view-all 权限时才显示"全部工单"选项
+const scopeFilters = computed(() => {
+  const filters = [{ label: '我的工单', value: 'mine' }]
+  if (hasPermission('app:work-order:view-all')) {
+    filters.push({ label: '全部工单', value: 'all' })
+  }
+  return filters
+})
+
+// 权限变化后如果当前为 all 但失去权限，自动切回 mine
+watch(() => hasPermission('app:work-order:view-all'), (canViewAll) => {
+  if (!canViewAll && activeScope.value === 'all') {
+    activeScope.value = 'mine'
+  }
+})
 
 const orderList = ref<WorkOrderVO[]>([])
 const itemMap = ref<Record<number, string>>({})
@@ -176,6 +187,11 @@ onPullDownRefresh(() => {
   })
 })
 
+// [前端调用] scope 切换时立即重新加载数据（mine ↔ all）
+watch(activeScope, () => {
+  fetchData()
+})
+
 /**
  * [前端调用] 拉取工单列表和物料参考数据。
  * 调用链：fetchData → getWorkOrderListApi() → GET /app/pro-work-order/list → AppProWorkOrderController.list
@@ -187,7 +203,10 @@ async function fetchData(): Promise<void> {
   loadError.value = ''
   try {
     // [前端调用] 并发请求工单列表和物料列表
-    const [orders, items] = await Promise.all([getWorkOrderListApi(), getBaseItemListApi()])
+    const [orders, items] = await Promise.all([
+      getWorkOrderListApi(activeScope.value),
+      getBaseItemListApi()
+    ])
     orders.sort((a, b) => {
       if (a.createTime && b.createTime) {
         return b.createTime.localeCompare(a.createTime)

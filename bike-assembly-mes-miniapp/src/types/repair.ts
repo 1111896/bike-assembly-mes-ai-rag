@@ -13,6 +13,8 @@ export interface EqmRepairOrderVO {
   reportTime: string
   repairUser: string | null
   finishTime: string | null
+  /** 维修人ID */
+  handlerUserId: number | null
   /** 0=待维修, 1=维修中, 2=已完成 */
   status: string
   resultDesc: string | null

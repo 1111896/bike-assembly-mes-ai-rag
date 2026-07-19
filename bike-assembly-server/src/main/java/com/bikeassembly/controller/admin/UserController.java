@@ -2,6 +2,7 @@ package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.dto.UserLoginDTO;
+import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.RefreshTokenService;
 import com.bikeassembly.service.SysMenuService;
@@ -16,7 +17,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.LinkedHashMap;
@@ -55,16 +58,23 @@ public class UserController {
     }
 
     /**
-     * [答辩入口] 安全退出接口。
-     * 完整路径：POST /admin/user/logout
-     * [核心业务] 从 BaseContext 获取当前 Token 的 JTI，将对应的 Refresh Token 标记为已撤销（revoked=1）
-     * [调用链] Controller → SysUserService.logout → RefreshTokenService.revokeRefreshToken
+     * 安全退出接口。
+     * POST /admin/user/logout
+     *
+     * 接收 Refresh Token（通过 header 或 query param）并撤销其 JTI。
+     * 不使用 Access Token JTI（数据库存储的是 Refresh Token JTI）。
+     *
+     * Access Token 在剩余短有效期内仍然可用（本系统不实现 Access Token 黑名单）。
      */
     @PostMapping("/logout")
-    public Result<Void> logout() {
-        String tokenJti = BaseContext.getCurrentTokenJti();
-        sysUserService.logout(tokenJti);
-        log.info("用户安全退出：tokenJti={}, userId={}", tokenJti, BaseContext.getCurrentId());
+    public Result<Void> logout(@RequestParam(required = false) String refreshToken,
+                                @RequestHeader(value = "X-Refresh-Token", required = false) String refreshTokenHeader) {
+        String rt = refreshTokenHeader != null ? refreshTokenHeader : refreshToken;
+        if (rt == null || rt.isBlank()) {
+            throw new BaseException("请提供 Refresh Token");
+        }
+        sysUserService.logout(rt);
+        log.info("用户安全退出：userId={}", BaseContext.getCurrentId());
         return Result.success();
     }
 

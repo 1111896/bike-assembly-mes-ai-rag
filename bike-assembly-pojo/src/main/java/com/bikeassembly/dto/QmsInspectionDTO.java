@@ -22,8 +22,10 @@ public class QmsInspectionDTO implements Serializable {
     /** 工单ID */
     @NotNull(message = "工单不能为空", groups = OnCreate.class)
     private Long workOrderId;
-    /** 工序ID */
+    /** 工序ID（基础工序） */
     private Long processId;
+    /** 工序执行记录ID */
+    private Long processRecordId;
     /** 检验结果 */
     @Size(max = 1, message = "检验结果长度不能超过1")
     private String result;

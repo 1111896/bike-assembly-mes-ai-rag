@@ -54,6 +54,9 @@
         FROM pro_work_order wo
         LEFT JOIN base_item bi ON bi.item_id = wo.item_id
         <where>
+            <if test="workOrderNo != null and workOrderNo != ''">
+                AND wo.work_order_no LIKE concat('%', #{workOrderNo}, '%')
+            </if>
             <if test="orderNo != null and orderNo != ''">
                 AND wo.order_no LIKE concat('%', #{orderNo}, '%')
             </if>

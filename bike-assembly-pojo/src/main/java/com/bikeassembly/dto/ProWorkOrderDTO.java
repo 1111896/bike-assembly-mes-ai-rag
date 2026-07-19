@@ -1,8 +1,10 @@
 package com.bikeassembly.dto;
 
 import com.bikeassembly.validation.OnCreate;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 import java.math.BigDecimal;
@@ -24,8 +26,11 @@ public class ProWorkOrderDTO implements Serializable {
     private String orderNo;
     /** 产品ID */
     @NotNull(message = "物料不能为空", groups = OnCreate.class)
+    @Positive(message = "物料ID必须大于0", groups = OnCreate.class)
     private Long itemId;
     /** 计划数量 */
+    @NotNull(message = "计划数量不能为空", groups = OnCreate.class)
+    @Positive(message = "计划数量必须大于0", groups = OnCreate.class)
     private BigDecimal planQty;
     /** 单位 */
     private String unit;

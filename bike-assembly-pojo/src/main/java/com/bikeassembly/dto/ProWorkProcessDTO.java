@@ -2,6 +2,7 @@ package com.bikeassembly.dto;
 
 import com.bikeassembly.validation.OnCreate;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 import java.math.BigDecimal;
@@ -18,9 +19,11 @@ public class ProWorkProcessDTO implements Serializable {
     private Long processRecordId;
     /** 工单ID */
     @NotNull(message = "工单ID不能为空", groups = OnCreate.class)
+    @Positive(message = "工单ID必须大于0", groups = OnCreate.class)
     private Long workOrderId;
     /** 工序ID */
     @NotNull(message = "工序ID不能为空", groups = OnCreate.class)
+    @Positive(message = "工序ID必须大于0", groups = OnCreate.class)
     private Long processId;
     /** 设备ID（选填，非空时校验存在性） */
     private Long equipmentId;

@@ -10,14 +10,17 @@ export interface QmsInspectionVO {
   inspectionNo: string
   workOrderId: number
   processId: number | null
-  /** P=合格, F=不合格, 0=待检 */
+  /** P=合格, F=不合格, 0=尚未录入 */
   result: string
   /** 质检明细 JSON 字符串 */
   detailsJson: string
   inspector: string | null
-  inspectionTime: string
-  /** 1=正常, 0=作废 */
+  inspectorUserId: number | null
+  inspectionTime: string | null
+  /** 0=待检, 1=已录入, 2=已确认 */
   status: string
+  /** 乐观锁版本号 */
+  version: number
 }
 
 /** 质检项 VO — 对应 QmsInspectionItemVO */
@@ -53,6 +56,14 @@ export interface CreateInspectionDTO {
   detailsJson: string
 }
 
+/** 录入质检结果请求 DTO — 更新已有待检质检单 */
+export interface EnterInspectionResultDTO {
+  /** P=合格, F=不合格 */
+  result: string
+  /** 质检明细 JSON 字符串 */
+  detailsJson: string
+}
+
 /** 获取质检结果标签 */
 export function getInspectionResultLabel(result: string): string {
   switch (result) {
@@ -79,13 +90,15 @@ export function getInspectionResultClass(result: string): string {
   }
 }
 
-/** 获取质检状态标签 */
+/** 获取质检状态标签：0=待检, 1=已录入, 2=已确认 */
 export function getInspectionStatusLabel(status: string): string {
   switch (status) {
-    case '1':
-      return '正常'
     case '0':
-      return '已作废'
+      return '待检'
+    case '1':
+      return '已录入'
+    case '2':
+      return '已确认'
     default:
       return '未知'
   }

@@ -68,8 +68,13 @@ public class BaseEquipmentServiceImpl extends ServiceImpl<BaseEquipmentMapper, B
             checkWorkUnitExists(dto.getUnitId());
         }
 
+        // 运行状态只能由维修/保养专用业务动作改变，普通编辑不可修改
+        if (dto.getRunningStatus() != null && !dto.getRunningStatus().equals(existing.getRunningStatus())) {
+            throw new BaseException("运行状态不允许通过普通编辑修改");
+        }
         BaseEquipment entity = toEntity(dto);
         entity.setEquipmentId(id);
+        entity.setRunningStatus(existing.getRunningStatus());
         baseEquipmentMapper.updateById(entity);
         log.info("修改设备成功：equipmentId={}", id);
 

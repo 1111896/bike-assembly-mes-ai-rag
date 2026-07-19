@@ -1,5 +1,7 @@
 package com.bikeassembly.controller.admin;
 
+import com.bikeassembly.annotation.RequirePermission;
+import com.bikeassembly.constant.PermissionConstant;
 import com.bikeassembly.dto.QmsInspectionDTO;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
@@ -29,6 +31,7 @@ public class QmsInspectionController {
     private QmsInspectionService qmsInspectionService;
 
     @GetMapping("/list")
+    @RequirePermission(PermissionConstant.ADMIN_INSPECTION_VIEW)
     public Result<PageResult<QmsInspectionVO>> list(@RequestParam(defaultValue = "1") Long page,
                                                      @RequestParam(defaultValue = "15") Long size,
                                                      @RequestParam(required = false) String inspectionNo,
@@ -39,24 +42,28 @@ public class QmsInspectionController {
     }
 
     @GetMapping("/{id}")
+    @RequirePermission(PermissionConstant.ADMIN_INSPECTION_VIEW)
     public Result<QmsInspectionVO> getById(@PathVariable Long id) {
         QmsInspectionVO vo = qmsInspectionService.getQmsInspectionById(id);
         return Result.success(vo);
     }
 
     @PostMapping
+    @RequirePermission(PermissionConstant.ADMIN_INSPECTION_MANAGE)
     public Result<QmsInspectionVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody QmsInspectionDTO dto) {
         QmsInspectionVO vo = qmsInspectionService.saveQmsInspection(dto);
         return Result.success(vo);
     }
 
     @PutMapping("/{id}")
+    @RequirePermission(PermissionConstant.ADMIN_INSPECTION_MANAGE)
     public Result<QmsInspectionVO> update(@PathVariable Long id, @Validated @RequestBody QmsInspectionDTO dto) {
         QmsInspectionVO vo = qmsInspectionService.updateQmsInspection(id, dto);
         return Result.success(vo);
     }
 
     @DeleteMapping("/{id}")
+    @RequirePermission(PermissionConstant.ADMIN_INSPECTION_MANAGE)
     public Result<Void> delete(@PathVariable Long id) {
         qmsInspectionService.deleteQmsInspection(id);
         return Result.success();

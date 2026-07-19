@@ -9,13 +9,16 @@ import type { EqmRepairOrderVO, EqmRepairOrderDTO } from '@/types/repair'
  * 获取维修单列表（非分页，返回纯数组）。
  * GET /app/eqm-repair-order/list
  *
- * 支持按设备 ID 筛选。
+ * scope: mine=我提交的, pending=待我维修, all=全部
+ * relation: submitted=我提交的, assigned=待我维修
  */
-export function getRepairListApi(equipmentId?: number): Promise<EqmRepairOrderVO[]> {
-  const url = equipmentId
-    ? `/app/eqm-repair-order/list?equipmentId=${equipmentId}`
-    : '/app/eqm-repair-order/list'
-  return http.get<EqmRepairOrderVO[]>(url, { showLoading: false })
+export function getRepairListApi(params?: { scope?: string; relation?: string; equipmentId?: number }): Promise<EqmRepairOrderVO[]> {
+  const query = new URLSearchParams()
+  if (params?.scope) query.set('scope', params.scope)
+  if (params?.relation) query.set('relation', params.relation)
+  if (params?.equipmentId) query.set('equipmentId', String(params.equipmentId))
+  const qs = query.toString()
+  return http.get<EqmRepairOrderVO[]>(`/app/eqm-repair-order/list${qs ? '?' + qs : ''}`, { showLoading: false })
 }
 
 /**
@@ -41,15 +44,27 @@ export function createRepairApi(data: EqmRepairOrderDTO): Promise<EqmRepairOrder
 }
 
 /**
- * 更新维修单（接单、填写结果、完成）。
- * PUT /app/eqm-repair-order/{id}
+ * 接单维修。
+ * PUT /app/eqm-repair-order/{id}/accept
  *
- * 维修人由服务端自动填充。
+ * 维修处理人由服务端自动填充。
  */
-export function updateRepairApi(id: number, data: EqmRepairOrderDTO): Promise<EqmRepairOrderVO> {
+export function acceptRepairApi(id: number): Promise<EqmRepairOrderVO> {
   return http.put<EqmRepairOrderVO>(
-    `/app/eqm-repair-order/${id}`,
+    `/app/eqm-repair-order/${id}/accept`,
+    {},
+    { showLoading: true, loadingText: '接单中...' },
+  )
+}
+
+/**
+ * 完成维修。
+ * PUT /app/eqm-repair-order/{id}/complete
+ */
+export function completeRepairApi(id: number, data: { resultDesc: string }): Promise<EqmRepairOrderVO> {
+  return http.put<EqmRepairOrderVO>(
+    `/app/eqm-repair-order/${id}/complete`,
     data as unknown as Record<string, unknown>,
-    { showLoading: true, loadingText: '处理中...' },
+    { showLoading: true, loadingText: '完成中...' },
   )
 }

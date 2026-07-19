@@ -4,7 +4,11 @@
     <view class="summary-bar">
       <view class="summary-item">
         <text class="summary-num">{{ summary.total }}</text>
-        <text class="summary-label">全部质检</text>
+        <text class="summary-label">全部</text>
+      </view>
+      <view class="summary-item">
+        <text class="summary-num summary-num--pending">{{ summary.pending }}</text>
+        <text class="summary-label">待检</text>
       </view>
       <view class="summary-item">
         <text class="summary-num summary-num--pass">{{ summary.pass }}</text>
@@ -48,7 +52,7 @@
     <view v-else-if="filteredList.length === 0" class="state-box">
       <image class="empty-img" src="/static/icons/empty-box.svg" mode="aspectFit" />
       <text class="empty-title">暂无质检记录</text>
-      <text class="empty-desc">点击下方按钮新建质检</text>
+      <text class="empty-desc">报工送检后系统会自动生成质检任务</text>
     </view>
 
     <!-- 质检列表 -->
@@ -65,6 +69,9 @@
             <text class="wo-no">{{ getWorkOrderNo(insp.workOrderId) }}</text>
           </view>
           <view class="header-right">
+            <text class="status-tag" :class="'status--' + insp.status">
+              {{ getInspectionStatusLabel(insp.status) }}
+            </text>
             <text class="result-tag" :class="getInspectionResultClass(insp.result)">
               {{ getInspectionResultLabel(insp.result) }}
             </text>
@@ -85,6 +92,24 @@
             <text class="info-label">检验时间</text>
             <text class="info-value">{{ formatTime(insp.inspectionTime) }}</text>
           </view>
+        </view>
+
+        <!-- 操作按钮 -->
+        <view class="card-actions" v-if="insp.status !== '2'">
+          <button
+            v-if="insp.status === '0' && hasPermission('app:inspection:create')"
+            class="action-btn action-btn--enter"
+            @click.stop="openResultForm(insp)"
+          >
+            录入检验结果
+          </button>
+          <button
+            v-if="insp.status === '1' && hasPermission('app:inspection:confirm')"
+            class="action-btn action-btn--confirm"
+            @click.stop="handleConfirm(insp)"
+          >
+            确认结果
+          </button>
         </view>
 
         <!-- 展开质检明细 -->
@@ -108,48 +133,22 @@
       </view>
     </view>
 
-    <!-- 底部新建按钮 -->
-    <view v-if="hasPermission('app:inspection:create')" class="bottom-fixed-bar">
-      <button class="create-btn" @click="openCreateForm">+ 新建质检单</button>
-    </view>
-
-    <!-- ========== 新建质检弹窗 ========== -->
-    <view v-if="showCreateForm" class="modal-mask" @click="showCreateForm = false">
+    <!-- ========== 录入检验结果弹窗（更新已有待检质检单） ========== -->
+    <view v-if="showResultForm" class="modal-mask" @click="showResultForm = false">
       <view class="modal-panel" @click.stop>
         <view class="modal-header">
-          <text class="modal-title">新建质检单</text>
-          <text class="modal-close" @click="showCreateForm = false">✕</text>
+          <text class="modal-title">录入检验结果</text>
+          <text class="modal-close" @click="showResultForm = false">✕</text>
         </view>
         <scroll-view scroll-y class="modal-body">
           <view class="form-item">
-            <text class="form-label">工单 <text class="form-required">*</text></text>
-            <picker
-              mode="selector"
-              :range="workOrderOptions"
-              range-key="label"
-              @change="(e: any) => onSelectWorkOrder(e.detail.value)"
-            >
-              <view class="form-picker">
-                {{ createForm.workOrderId ? getWorkOrderNo(createForm.workOrderId) : '请选择工单' }}
-              </view>
-            </picker>
+            <text class="form-label">质检单号：{{ editingInspection?.inspectionNo }}</text>
           </view>
-
           <view class="form-item">
-            <text class="form-label">工序 <text class="form-required">*</text></text>
-            <picker
-              mode="selector"
-              :range="processOptions"
-              range-key="label"
-              @change="(e: any) => onSelectProcess(e.detail.value)"
-            >
-              <view class="form-picker">
-                {{ createForm.processId ? getProcessName(createForm.processId) : '请选择工序' }}
-              </view>
-            </picker>
+            <text class="form-label">工序：{{ getProcessName(editingInspection?.processId || null) }}</text>
           </view>
 
-          <view v-if="createForm.processId && inspectionItems.length > 0" class="inspection-items-section">
+          <view v-if="inspectionItems.length > 0" class="inspection-items-section">
             <text class="section-title">检验项目</text>
             <view
               v-for="(item, idx) in inspectionItems"
@@ -192,14 +191,14 @@
             </view>
           </view>
 
-          <view v-if="createForm.processId && inspectionItemsLoaded && inspectionItems.length === 0" class="empty-items">
+          <view v-if="inspectionItemsLoaded && inspectionItems.length === 0" class="empty-items">
             <text class="empty-items-text">该工序暂无质检项标准</text>
           </view>
         </scroll-view>
         <view class="modal-footer">
-          <button class="modal-btn modal-btn--cancel" @click="showCreateForm = false">取消</button>
-          <button class="modal-btn modal-btn--confirm" :disabled="submitting || !canSubmit" @click="submitCreate">
-            {{ submitting ? '提交中...' : '确认提交' }}
+          <button class="modal-btn modal-btn--cancel" @click="showResultForm = false">取消</button>
+          <button class="modal-btn modal-btn--confirm" :disabled="submitting || !canSubmitResult" @click="submitResult">
+            {{ submitting ? '提交中...' : '确认录入' }}
           </button>
         </view>
       </view>
@@ -211,13 +210,17 @@
 import { computed, reactive, ref } from 'vue'
 import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
 import { useUserStore } from '@/stores/user'
-import { hasPermission } from '@/utils/permission'
-import { getInspectionListApi, getInspectionItemListApi, createInspectionApi } from '@/api/inspection'
+import { hasPermission, hasAllDataScope } from '@/utils/permission'
+import {
+  getInspectionListApi, getInspectionItemListApi,
+  enterInspectionResultApi, confirmInspectionApi,
+} from '@/api/inspection'
 import { getWorkOrderListApi } from '@/api/workOrder'
 import { getBaseProcessListApi } from '@/api/reference'
 import {
   getInspectionResultLabel,
   getInspectionResultClass,
+  getInspectionStatusLabel,
 } from '@/types/inspection'
 import type {
   QmsInspectionVO,
@@ -242,21 +245,21 @@ const inspectionItemsLoaded = ref(false)
 const filterWorkOrderId = ref<number>(0)
 const expandedIds = ref(new Set<number>())
 
-const showCreateForm = ref(false)
-
-const createForm = reactive({
-  workOrderId: 0,
-  processId: 0,
-})
+// 当前操作的质检单
+const editingInspection = ref<QmsInspectionVO | null>(null)
+const showResultForm = ref(false)
 
 const itemResults = ref<string[]>([])
 const itemActuals = ref<string[]>([])
 
 const summary = computed(() => {
   const total = inspectionList.value.length
+  const pending = inspectionList.value.filter((i) => i.status === '0').length
+  const entered = inspectionList.value.filter((i) => i.status === '1').length
+  const confirmed = inspectionList.value.filter((i) => i.status === '2').length
   const pass = inspectionList.value.filter((i) => i.result === 'P').length
   const fail = inspectionList.value.filter((i) => i.result === 'F').length
-  return { total, pass, fail }
+  return { total, pending, entered, confirmed, pass, fail }
 })
 
 const filteredList = computed(() => {
@@ -284,10 +287,6 @@ const selectedWorkOrderLabel = computed(() => {
   return wo ? wo.workOrderNo : ''
 })
 
-const processOptions = computed(() =>
-  processRefs.value.map((p) => ({ label: p.processName, value: p.processId })),
-)
-
 const overallResult = computed(() => {
   if (itemResults.value.length === 0) return '0'
   if (itemResults.value.some((r) => r === 'F')) return 'F'
@@ -295,8 +294,7 @@ const overallResult = computed(() => {
   return '0'
 })
 
-const canSubmit = computed(() => {
-  if (!createForm.workOrderId || !createForm.processId) return false
+const canSubmitResult = computed(() => {
   if (inspectionItems.value.length === 0) return false
   if (itemResults.value.length !== inspectionItems.value.length) return false
   if (itemResults.value.some((r) => !r)) return false
@@ -324,9 +322,13 @@ async function fetchData(): Promise<void> {
   loading.value = true
   loadError.value = ''
   try {
+    // 质检员用 inspection:view-all 查全部质检任务
+    const inspScope = hasPermission('app:inspection:view-all') ? 'all' : 'mine'
+    // 工单列表用于筛选下拉，质检员如无 work-order:view-all 退化为 mine
+    const woScope = hasPermission('app:work-order:view-all') ? 'all' : 'mine'
     const [inspections, orders, processes] = await Promise.all([
-      getInspectionListApi(),
-      getWorkOrderListApi(),
+      getInspectionListApi(undefined, inspScope),
+      getWorkOrderListApi(woScope),
       getBaseProcessListApi(),
     ])
     inspectionList.value = inspections
@@ -380,40 +382,19 @@ function onWorkOrderFilter(e: { detail: { value: number } }): void {
   filterWorkOrderId.value = idx >= 0 ? workOrderOptions.value[idx]?.value ?? 0 : 0
 }
 
-function openCreateForm(): void {
-  createForm.workOrderId = 0
-  createForm.processId = 0
+// ==================== 录入检验结果 ====================
+
+async function openResultForm(insp: QmsInspectionVO): Promise<void> {
+  editingInspection.value = insp
+  itemResults.value = []
+  itemActuals.value = []
   inspectionItems.value = []
   inspectionItemsLoaded.value = false
-  itemResults.value = []
-  itemActuals.value = []
-  showCreateForm.value = true
-}
-
-function onSelectWorkOrder(idx: number): void {
-  createForm.workOrderId = workOrderOptions.value[idx]?.value ?? 0
-  createForm.processId = 0
-  inspectionItems.value = []
-  inspectionItemsLoaded.value = false
-  itemResults.value = []
-  itemActuals.value = []
-}
-
-async function onSelectProcess(idx: number): Promise<void> {
-  const processId = processOptions.value[idx]?.value ?? 0
-  createForm.processId = processId
-  itemResults.value = []
-  itemActuals.value = []
-
-  if (!processId) {
-    inspectionItems.value = []
-    inspectionItemsLoaded.value = false
-    return
-  }
+  showResultForm.value = true
 
   uni.showLoading({ title: '加载质检项...', mask: true })
   try {
-    const items = await getInspectionItemListApi(processId)
+    const items = await getInspectionItemListApi(insp.processId || undefined)
     inspectionItems.value = items
     itemResults.value = items.map(() => '')
     itemActuals.value = items.map(() => '')
@@ -423,15 +404,14 @@ async function onSelectProcess(idx: number): Promise<void> {
     }
   } catch {
     uni.showToast({ title: '加载质检项失败', icon: 'none' })
-    inspectionItems.value = []
     inspectionItemsLoaded.value = true
   } finally {
     uni.hideLoading()
   }
 }
 
-async function submitCreate(): Promise<void> {
-  if (!canSubmit.value) return
+async function submitResult(): Promise<void> {
+  if (!canSubmitResult.value || !editingInspection.value) return
 
   const details: InspectionDetailItem[] = inspectionItems.value.map((item, idx) => ({
     itemName: item.itemName,
@@ -442,20 +422,42 @@ async function submitCreate(): Promise<void> {
 
   submitting.value = true
   try {
-    await createInspectionApi({
-      workOrderId: createForm.workOrderId,
-      processId: createForm.processId,
+    // 更新已有质检单：status 0→1
+    await enterInspectionResultApi(editingInspection.value.inspectionId, {
       result: overallResult.value,
       detailsJson: JSON.stringify(details),
     })
-    uni.showToast({ title: '质检单创建成功', icon: 'success' })
-    showCreateForm.value = false
+    uni.showToast({ title: '检验结果已录入', icon: 'success' })
+    showResultForm.value = false
+    editingInspection.value = null
     await fetchData()
   } catch {
     // error handled by request layer
   } finally {
     submitting.value = false
   }
+}
+
+// ==================== 确认结果 ====================
+
+async function handleConfirm(insp: QmsInspectionVO): Promise<void> {
+  uni.showModal({
+    title: '确认质检结果',
+    content: `确认质检单 ${insp.inspectionNo} 的结果为「${getInspectionResultLabel(insp.result)}」？确认后不可修改。`,
+    success: async (res) => {
+      if (!res.confirm) return
+      submitting.value = true
+      try {
+        await confirmInspectionApi(insp.inspectionId)
+        uni.showToast({ title: '已确认', icon: 'success' })
+        await fetchData()
+      } catch {
+        // error handled by request layer
+      } finally {
+        submitting.value = false
+      }
+    },
+  })
 }
 </script>
 
@@ -489,6 +491,7 @@ async function submitCreate(): Promise<void> {
 
 .summary-num--pass { color: #00b42a; }
 .summary-num--fail { color: #f53f3f; }
+.summary-num--pending { color: #ff7d00; }
 
 .summary-label {
   font-size: 24rpx;
@@ -654,6 +657,50 @@ async function submitCreate(): Promise<void> {
 .qc--pass { color: #00b42a; background: #e8f8ec; }
 .qc--fail { color: #f53f3f; background: #fef0f0; }
 .qc--pending { color: #ff7d00; background: #fff7ed; }
+
+/* 状态标签：0=待检, 1=已录入, 2=已确认 */
+.status-tag {
+  font-size: 20rpx;
+  padding: 4rpx 10rpx;
+  border-radius: 6rpx;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+.status--0 { color: #ff7d00; background: #fff7ed; }
+.status--1 { color: #2d63ff; background: #e8f3ff; }
+.status--2 { color: #00b42a; background: #e8f8ec; }
+
+/* 操作按钮 */
+.card-actions {
+  display: flex;
+  gap: 12rpx;
+  margin-top: 16rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx solid #f2f3f5;
+}
+
+.action-btn {
+  flex: 1;
+  height: 64rpx;
+  line-height: 64rpx;
+  font-size: 24rpx;
+  font-weight: 500;
+  border-radius: 12rpx;
+  border: none;
+  text-align: center;
+}
+
+.action-btn--enter {
+  background: #2d63ff;
+  color: #ffffff;
+}
+
+.action-btn--confirm {
+  background: #00b42a;
+  color: #ffffff;
+}
+
+.action-btn:active { opacity: 0.85; }
 
 .card-body {
   display: flex;

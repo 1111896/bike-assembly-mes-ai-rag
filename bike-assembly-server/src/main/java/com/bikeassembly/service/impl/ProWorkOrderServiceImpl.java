@@ -9,18 +9,27 @@ import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.dto.ProWorkOrderDTO;
 import com.bikeassembly.dto.message.WorkOrderMessageDTO;
+import com.bikeassembly.entity.BaseProcess;
+import com.bikeassembly.entity.BaseRoute;
 import com.bikeassembly.entity.ProWorkOrder;
+import com.bikeassembly.entity.ProWorkProcess;
 import com.bikeassembly.entity.SysRole;
 import com.bikeassembly.entity.SysUser;
 import com.bikeassembly.enums.StatusTransitionValidator;
 import com.bikeassembly.enums.WorkOrderStatus;
+import com.bikeassembly.enums.WorkProcessStatus;
 import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.exception.StateMachineException;
 import com.bikeassembly.mapper.BaseItemMapper;
+import com.bikeassembly.mapper.BaseProcessMapper;
+import com.bikeassembly.mapper.BaseRouteMapper;
 import com.bikeassembly.mapper.BaseWorkUnitMapper;
 import com.bikeassembly.mapper.ProWorkOrderMapper;
+import com.bikeassembly.mapper.ProWorkProcessMapper;
 import com.bikeassembly.mapper.SysRoleMapper;
 import com.bikeassembly.mapper.SysUserMapper;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.MessageProducerService;
 import com.bikeassembly.service.ProWorkOrderService;
@@ -54,9 +63,17 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
     @Autowired
     private SysRoleMapper sysRoleMapper;
     @Autowired
+    private BaseRouteMapper baseRouteMapper;
+    @Autowired
+    private BaseProcessMapper baseProcessMapper;
+    @Autowired
+    private ProWorkProcessMapper proWorkProcessMapper;
+    @Autowired
     private ObjectProvider<MessageProducerService> messageProducerProvider;
     @Autowired
     private StatusTransitionLogService statusTransitionLogService;
+
+    private static final ObjectMapper objectMapper = new ObjectMapper();
 
     // ==================== 基础 CRUD ====================
 
@@ -66,25 +83,46 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
      * [状态变化] status 初始值为 "0"（已创建/CREATED）
      * [消息发送] 新增成功后通过 MessageProducerService 发送 WORK_ORDER_CREATED 事件（发送失败不影响主业务）
      */
-    //没有校验 routeId 对应的工艺路线是否存在
     @Override
     public ProWorkOrderVO saveProWorkOrder(ProWorkOrderDTO dto) {
         checkWorkOrderNoUnique(dto.getWorkOrderNo(), null);
 
+        // 校验物料存在
         if (dto.getItemId() != null
                 && baseItemMapper.selectById(dto.getItemId()) == null) {
             throw new BaseException("物料不存在");
         }
+        // 校验计划数量
+        if (dto.getPlanQty() == null || dto.getPlanQty().compareTo(java.math.BigDecimal.ZERO) <= 0) {
+            throw new BaseException("计划数量必须大于0");
+        }
+        // 校验工作单元
         if (dto.getWorkUnitId() != null
                 && baseWorkUnitMapper.selectById(dto.getWorkUnitId()) == null) {
             throw new BaseException("工作单元不存在");
         }
+        // 校验工艺路线：存在、启用、产品匹配
+        if (dto.getRouteId() != null) {
+            BaseRoute route = baseRouteMapper.selectById(dto.getRouteId());
+            if (route == null) {
+                throw new BaseException("工艺路线不存在：routeId=" + dto.getRouteId());
+            }
+            if (!"0".equals(route.getStatus())) {
+                throw new BaseException("工艺路线已禁用，无法创建工单");
+            }
+            if (dto.getItemId() != null && route.getItemId() != null
+                    && !route.getItemId().equals(dto.getItemId())) {
+                throw new BaseException("工艺路线所属产品与工单产品不一致");
+            }
+        }
 
         ProWorkOrder entity = toEntity(dto);
-        // 新创建的工单默认为 CREATED
-        if (entity.getStatus() == null) {
-            entity.setStatus(WorkOrderStatus.CREATED.getCode());
-        }
+        // 新增工单强制设置为已创建状态，忽略前端传入的 status
+        entity.setStatus(WorkOrderStatus.CREATED.getCode());
+        entity.setVersion(0);
+        // 数据库维护字段：前端不可传入
+        entity.setActualStartTime(null);
+        entity.setActualEndTime(null);
         proWorkOrderMapper.insert(entity);
         log.info("新增生产工单成功：workOrderId={}, workOrderNo={}", entity.getWorkOrderId(), entity.getWorkOrderNo());
 
@@ -100,6 +138,24 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
         }
 
+        // CREATED 状态外禁止修改关键业务字段（物料、路线、计划数量、工作单元）
+        WorkOrderStatus currentStatus = WorkOrderStatus.fromCode(existing.getStatus());
+        boolean isCreated = currentStatus == WorkOrderStatus.CREATED;
+        if (!isCreated) {
+            if (dto.getItemId() != null && !dto.getItemId().equals(existing.getItemId())) {
+                throw new BaseException("已下达/生产中/已完工的工单不可修改物料");
+            }
+            if (dto.getRouteId() != null && !dto.getRouteId().equals(existing.getRouteId())) {
+                throw new BaseException("已下达/生产中/已完工的工单不可修改工艺路线");
+            }
+            if (dto.getPlanQty() != null && dto.getPlanQty().compareTo(existing.getPlanQty()) != 0) {
+                throw new BaseException("已下达/生产中/已完工的工单不可修改计划数量");
+            }
+            if (dto.getWorkUnitId() != null && !dto.getWorkUnitId().equals(existing.getWorkUnitId())) {
+                throw new BaseException("已下达/生产中/已完工的工单不可修改工作单元");
+            }
+        }
+
         checkWorkOrderNoUnique(dto.getWorkOrderNo(), id);
 
         if (dto.getItemId() != null
@@ -111,10 +167,30 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
             throw new BaseException("工作单元不存在");
         }
 
+        // 计算最终 itemId 和 routeId（取 DTO 新值，无变化时用原值）
+        Long finalItemId = dto.getItemId() != null ? dto.getItemId() : existing.getItemId();
+        Long finalRouteId = dto.getRouteId() != null ? dto.getRouteId() : existing.getRouteId();
+
+        // itemId 或 routeId 任一变化时，按最终值联合校验路线
+        boolean itemChanged = dto.getItemId() != null && !dto.getItemId().equals(existing.getItemId());
+        boolean routeChanged = dto.getRouteId() != null && !dto.getRouteId().equals(existing.getRouteId());
+        if ((itemChanged || routeChanged) && finalRouteId != null) {
+            validateRouteForEditing(finalRouteId, finalItemId);
+        }
+
         ProWorkOrder entity = toEntity(dto);
         entity.setWorkOrderId(id);
         entity.setVersion(existing.getVersion());
-        proWorkOrderMapper.updateById(entity);
+        // 编辑基础信息时不得直接修改状态，状态只能通过下达/开工/完工/关闭等业务接口变更
+        entity.setStatus(existing.getStatus());
+        entity.setAssigneeUserId(existing.getAssigneeUserId());
+        // 保护数据库维护字段：不允许前端覆盖
+        entity.setActualStartTime(existing.getActualStartTime());
+        entity.setActualEndTime(existing.getActualEndTime());
+        int rows = proWorkOrderMapper.updateById(entity);
+        if (rows == 0) {
+            throw new StateMachineException(MessageConstant.DATA_CONCURRENT_MODIFIED);
+        }
         log.info("修改生产工单成功：workOrderId={}", id);
 
         ProWorkOrder updated = proWorkOrderMapper.selectById(id);
@@ -140,10 +216,11 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
      * [权限控制] scope="mine" 时过滤当前登录用户被指派的工单
      */
     @Override
-    public PageResult<ProWorkOrderVO> listProWorkOrders(Long page, Long size, String orderNo, String productName, String scope) {
-        boolean isMine = "mine".equals(scope) && !"ALL".equals(BaseContext.getCurrentDataScope());
-        //只要填了单号 / 产品名，或勾选 “我的工单”，就走带条件的 SQL 查询
-        boolean hasFilter = (orderNo != null && !orderNo.isBlank())
+    public PageResult<ProWorkOrderVO> listProWorkOrders(Long page, Long size,
+            String workOrderNo, String orderNo, String productName, String scope) {
+        boolean isMine = "mine".equals(scope);
+        boolean hasFilter = (workOrderNo != null && !workOrderNo.isBlank())
+                || (orderNo != null && !orderNo.isBlank())
                 || (productName != null && !productName.isBlank())
                 || isMine;
         Page<ProWorkOrder> pageParam = new Page<>(page, size);
@@ -151,10 +228,11 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
 
         if (hasFilter) {
             Long currentUserId = null;
-            if ("mine".equals(scope) && !"ALL".equals(BaseContext.getCurrentDataScope())) {
+            if (isMine) {
                 currentUserId = BaseContext.getCurrentId();
             }
-            pageResult = proWorkOrderMapper.selectPageByCondition(pageParam, orderNo, productName, currentUserId);
+            pageResult = proWorkOrderMapper.selectPageByCondition(
+                    pageParam, workOrderNo, orderNo, productName, currentUserId);
         } else {
             pageResult = proWorkOrderMapper.selectPage(pageParam, null);
         }
@@ -190,8 +268,9 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
         }
         WorkOrderStatus status = WorkOrderStatus.fromCode(existing.getStatus());
-        if (status.isTerminal()) {
-            throw new BaseException("已" + status.getLabel() + "的工单不可指派执行人");
+        // 仅 CREATED/RELEASED 状态可指派（生产中/暂停中不可通过普通指派改人）
+        if (status != WorkOrderStatus.CREATED && status != WorkOrderStatus.RELEASED) {
+            throw new BaseException("当前状态[" + status.getLabel() + "]不可指派执行人");
         }
         if (existing.getAssigneeUserId() != null) {
             throw new BaseException("该工单已指派执行人，请使用更换操作");
@@ -209,7 +288,10 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
         entity.setWorkOrderId(workOrderId);
         entity.setAssigneeUserId(userId);
         entity.setVersion(existing.getVersion());
-        proWorkOrderMapper.updateById(entity);
+        int rows = proWorkOrderMapper.updateById(entity);
+        if (rows == 0) {
+            throw new StateMachineException(MessageConstant.DATA_CONCURRENT_MODIFIED);
+        }
         log.info("指派执行人成功：workOrderId={}, assigneeUserId={}", workOrderId, userId);
 
         ProWorkOrder updated = proWorkOrderMapper.selectById(workOrderId);
@@ -224,8 +306,9 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
         }
         WorkOrderStatus status = WorkOrderStatus.fromCode(existing.getStatus());
-        if (status.isTerminal()) {
-            throw new BaseException("已" + status.getLabel() + "的工单不可更换执行人");
+        // 仅 CREATED/RELEASED 状态可改派（生产中不可改派）
+        if (status != WorkOrderStatus.CREATED && status != WorkOrderStatus.RELEASED) {
+            throw new BaseException("当前状态[" + status.getLabel() + "]不可更换执行人");
         }
 
         SysUser user = sysUserMapper.selectById(userId);
@@ -241,7 +324,10 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
         entity.setWorkOrderId(workOrderId);
         entity.setAssigneeUserId(userId);
         entity.setVersion(existing.getVersion());
-        proWorkOrderMapper.updateById(entity);
+        int rows = proWorkOrderMapper.updateById(entity);
+        if (rows == 0) {
+            throw new StateMachineException(MessageConstant.DATA_CONCURRENT_MODIFIED);
+        }
         log.info("更换执行人成功：workOrderId={}, oldAssigneeUserId={}, newAssigneeUserId={}",
                 workOrderId, oldAssigneeUserId, userId);
 
@@ -257,15 +343,19 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
         }
         WorkOrderStatus status = WorkOrderStatus.fromCode(existing.getStatus());
-        if (status.isTerminal()) {
-            throw new BaseException("已" + status.getLabel() + "的工单不可取消指派");
+        // 仅 CREATED/RELEASED 状态可取消指派
+        if (status != WorkOrderStatus.CREATED && status != WorkOrderStatus.RELEASED) {
+            throw new BaseException("当前状态[" + status.getLabel() + "]不可取消指派");
         }
 
         ProWorkOrder entity = new ProWorkOrder();
         entity.setWorkOrderId(workOrderId);
         entity.setAssigneeUserId(null);
         entity.setVersion(existing.getVersion());
-        proWorkOrderMapper.updateById(entity);
+        int rows = proWorkOrderMapper.updateById(entity);
+        if (rows == 0) {
+            throw new StateMachineException(MessageConstant.DATA_CONCURRENT_MODIFIED);
+        }
         log.info("取消指派成功：workOrderId={}, oldAssigneeUserId={}", workOrderId, existing.getAssigneeUserId());
 
         ProWorkOrder updated = proWorkOrderMapper.selectById(workOrderId);
@@ -296,6 +386,15 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
 
     // ==================== 状态机操作 ====================
 
+    /**
+     * [答辩入口] 下达工单：CREATED → RELEASED，并根据工艺路线自动生成工序执行记录。
+     * [状态变化] status: "0" → "4"
+     * [业务规则] 1. 校验工单已指派执行人 → 2. 校验工艺路线存在、启用、产品匹配
+     *   → 3. 解析 steps_json → 4. 校验每道工序存在且启用 → 5. 校验 seq 连续无重复
+     *   → 6. 所有校验通过后乐观锁更新状态 → 7. 生成工序记录（第一道READY，其余PENDING）
+     * [事务] @Transactional：状态更新 + 工序记录生成 + 状态日志 同一事务，任意步骤失败全部回滚
+     * [并发控制] 乐观锁更新状态 + 工序记录唯一索引 uk_wp_wo_step (work_order_id, step_seq) 防重复
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ProWorkOrderVO releaseWorkOrder(Long workOrderId) {
@@ -306,15 +405,281 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
         // 2. 状态转换校验：CREATED（已创建）→ RELEASED（已下达）
         requireWorkOrderTransition(currentStatus, WorkOrderStatus.RELEASED, workOrderId);
 
-        // 3. 乐观锁更新状态
+        // 3. 校验工单已指派执行人
+        if (existing.getAssigneeUserId() == null) {
+            throw new BaseException("工单未指派执行人，请先指派后再下达");
+        }
+
+        // 4. 校验工单绑定了工艺路线
+        if (existing.getRouteId() == null) {
+            throw new BaseException("工单未绑定工艺路线，无法下达");
+        }
+
+        // 5. 预校验：解析路线、校验工序（在改状态之前，失败时工单仍为 CREATED）
+        validateRouteAndProcessesBeforeRelease(existing);
+
+        // 6. 乐观锁更新状态
         optimisticUpdateStatus(workOrderId, existing.getVersion(), WorkOrderStatus.RELEASED.getCode());
 
-        // 4. 记录状态转换日志
+        // 7. 生成工序执行记录
+        generateProcessRecords(workOrderId, existing.getRouteId());
+
+        // 8. 记录状态转换日志
         statusTransitionLogService.logTransition("WORK_ORDER", workOrderId,
                 currentStatus.getCode(), WorkOrderStatus.RELEASED.getCode(), "release", null);
 
         log.info("下达工单成功：workOrderId={}", workOrderId);
         return getByIdAsVO(workOrderId);
+    }
+
+    /**
+     * 下达前预校验：路线存在/启用/产品匹配 + 每道工序存在/启用 + seq 合法性。
+     * 此方法在状态更新前调用，确保校验失败时工单状态不变。
+     */
+    /**
+     * 编辑阶段工艺路线基础校验：存在、启用、产品匹配、步骤非空。
+     * 不校验具体工序存在和seq连续性（那是下达时的校验）。
+     */
+    private void validateRouteForEditing(Long routeId, Long itemId) {
+        BaseRoute route = baseRouteMapper.selectById(routeId);
+        if (route == null) {
+            throw new BaseException("工艺路线不存在：routeId=" + routeId);
+        }
+        if (!"0".equals(route.getStatus())) {
+            throw new BaseException("工艺路线已禁用，无法使用");
+        }
+        if (route.getItemId() != null && itemId != null
+                && !route.getItemId().equals(itemId)) {
+            throw new BaseException("工艺路线所属产品与工单产品不一致");
+        }
+
+        String stepsJson = route.getStepsJson();
+        if (stepsJson == null || stepsJson.isBlank()) {
+            throw new BaseException("工艺路线没有工序明细：routeId=" + routeId);
+        }
+        try {
+            JsonNode steps = objectMapper.readTree(stepsJson);
+            if (!steps.isArray() || steps.size() == 0) {
+                throw new BaseException("工艺路线没有工序明细：routeId=" + routeId);
+            }
+        } catch (Exception e) {
+            log.error("工艺路线 steps_json 解析失败：routeId={}", routeId, e);
+            throw new BaseException("工艺路线 steps_json 解析失败：routeId=" + routeId);
+        }
+    }
+
+    private void validateRouteAndProcessesBeforeRelease(ProWorkOrder workOrder) {
+        Long routeId = workOrder.getRouteId();
+        BaseRoute route = baseRouteMapper.selectById(routeId);
+        if (route == null) {
+            throw new BaseException("工艺路线不存在：routeId=" + routeId);
+        }
+        if (!"0".equals(route.getStatus())) {
+            throw new BaseException("工艺路线已禁用，无法下达工单");
+        }
+        if (route.getItemId() != null && workOrder.getItemId() != null
+                && !route.getItemId().equals(workOrder.getItemId())) {
+            throw new BaseException("工艺路线所属产品与工单产品不一致，无法下达");
+        }
+
+        String stepsJson = route.getStepsJson();
+        if (stepsJson == null || stepsJson.isBlank()) {
+            throw new BaseException("工艺路线没有工序明细：routeId=" + routeId);
+        }
+
+        JsonNode steps;
+        try {
+            steps = objectMapper.readTree(stepsJson);
+        } catch (Exception e) {
+            log.error("工艺路线 steps_json 解析失败：routeId={}", routeId, e);
+            throw new BaseException("工艺路线 steps_json 解析失败：routeId=" + routeId);
+        }
+
+        if (!steps.isArray() || steps.size() == 0) {
+            throw new BaseException("工艺路线没有工序明细：routeId=" + routeId);
+        }
+
+        // 收集并校验每道工序的 processId 和 seq
+        java.util.Set<Integer> seqSet = new java.util.HashSet<>();
+        int maxSeq = 0;
+        for (int i = 0; i < steps.size(); i++) {
+            JsonNode step = steps.get(i);
+
+            Long processId = resolveProcessIdFromStep(step);
+            if (processId == null) {
+                throw new BaseException(String.format(
+                        "工艺路线第%d步缺少工序标识（需要 processId 或 process_code）：routeId=%d",
+                        i + 1, routeId));
+            }
+
+            BaseProcess process = baseProcessMapper.selectById(processId);
+            if (process == null) {
+                throw new BaseException("工序不存在：processId=" + processId);
+            }
+            if (!"0".equals(process.getStatus())) {
+                throw new BaseException("工序已禁用：" + process.getProcessName() + "（processId=" + processId + "）");
+            }
+
+            int stepSeq = resolveStepSeqFromStep(step, i);
+            if (stepSeq <= 0) {
+                throw new BaseException(String.format("工序顺序号必须大于0：stepSeq=%d", stepSeq));
+            }
+            if (!seqSet.add(stepSeq)) {
+                throw new BaseException(String.format("工序顺序号重复：stepSeq=%d", stepSeq));
+            }
+            if (stepSeq > maxSeq) {
+                maxSeq = stepSeq;
+            }
+        }
+
+        // 校验 seq 从 1 开始连续排列，不允许缺号
+        if (maxSeq != steps.size()) {
+            throw new BaseException(String.format(
+                    "工序顺序号不连续：共%d道工序，最大序号为%d，存在缺号", steps.size(), maxSeq));
+        }
+    }
+
+    /**
+     * 根据工艺路线生成工序执行记录。
+     * 前置条件：validateRouteAndProcessesBeforeRelease 已通过。
+     * [数据库操作] 逐条插入 pro_work_process 记录，依赖唯一索引 (work_order_id, step_seq) 防并发重复
+     */
+    private void generateProcessRecords(Long workOrderId, Long routeId) {
+        BaseRoute route = baseRouteMapper.selectById(routeId);
+        if (route == null) {
+            throw new BaseException("工艺路线不存在：routeId=" + routeId);
+        }
+
+        String stepsJson = route.getStepsJson();
+        JsonNode steps;
+        try {
+            steps = objectMapper.readTree(stepsJson);
+        } catch (Exception e) {
+            throw new BaseException("工艺路线 steps_json 解析失败：routeId=" + routeId);
+        }
+
+        // 构建步骤列表并按 seq 排序
+        java.util.List<JsonNode> stepList = new java.util.ArrayList<>();
+        for (int i = 0; i < steps.size(); i++) {
+            stepList.add(steps.get(i));
+        }
+        stepList.sort((a, b) -> {
+            int seqA = resolveStepSeqFromStep(a, 0);
+            int seqB = resolveStepSeqFromStep(b, 0);
+            return Integer.compare(seqA, seqB);
+        });
+
+        int generatedCount = 0;
+        for (int i = 0; i < stepList.size(); i++) {
+            JsonNode step = stepList.get(i);
+            Long processId = resolveProcessIdFromStep(step);
+            int stepSeq = resolveStepSeqFromStep(step, i);
+
+            // 安全网：再次校验工序存在且启用
+            BaseProcess process = baseProcessMapper.selectById(processId);
+            if (process == null) {
+                throw new BaseException("工序不存在：processId=" + processId);
+            }
+            if (!"0".equals(process.getStatus())) {
+                throw new BaseException("工序已禁用：" + process.getProcessName());
+            }
+
+            ProWorkProcess record = new ProWorkProcess();
+            record.setWorkOrderId(workOrderId);
+            record.setProcessId(processId);
+            record.setStepSeq(stepSeq);
+            // 第一道工序初始化为可开工(READY)，后续为待开始(PENDING)
+            record.setStatus(i == 0
+                    ? WorkProcessStatus.READY.getCode()
+                    : WorkProcessStatus.PENDING.getCode());
+            record.setReportQty(java.math.BigDecimal.ZERO);
+            record.setVersion(0);
+            record.setReworkCount(0);
+            record.setCreateTime(java.time.LocalDateTime.now());
+
+            proWorkProcessMapper.insert(record);
+            generatedCount++;
+
+            // 写工序状态日志
+            statusTransitionLogService.logTransition("WORK_PROCESS", record.getProcessRecordId(),
+                    null, record.getStatus(), "auto_generate", "工单下达自动生成");
+        }
+
+        log.info("工单下达自动生成工序记录完成：workOrderId={}, 共生成{}道工序", workOrderId, generatedCount);
+    }
+
+    /**
+     * 从 steps_json 的单个步骤节点解析 processId。
+     * 优先直接读取 "processId" 字段，其次通过 "process_code" 或 "processCode" 查找 base_process。
+     */
+    private Long resolveProcessIdFromStep(JsonNode step) {
+        // 方式1：直接包含 processId
+        if (step.has("processId")) {
+            JsonNode pidNode = step.get("processId");
+            if (pidNode.isInt() || pidNode.isLong()) {
+                return pidNode.asLong();
+            }
+            if (pidNode.isTextual()) {
+                try {
+                    return Long.parseLong(pidNode.asText());
+                } catch (NumberFormatException e) {
+                    log.warn("processId 为非数字字符串：{}", pidNode.asText());
+                }
+            }
+        }
+
+        // 方式2：通过 process_code（snake_case）或 processCode（camelCase）查找
+        String processCode = null;
+        if (step.has("process_code")) {
+            processCode = step.get("process_code").asText();
+        } else if (step.has("processCode")) {
+            processCode = step.get("processCode").asText();
+        }
+        if (processCode != null && !processCode.isBlank()) {
+            BaseProcess process = baseProcessMapper.selectOne(
+                    new LambdaQueryWrapper<BaseProcess>()
+                            .eq(BaseProcess::getProcessCode, processCode));
+            if (process != null) {
+                return process.getProcessId();
+            }
+            log.warn("根据 process_code/processCode 未找到工序：{}", processCode);
+        }
+
+        return null;
+    }
+
+    /**
+     * 从 steps_json 的单个步骤节点解析工序顺序号。
+     * 优先使用 "seq" 或 "stepSeq" 字段，其次使用数组下标 + 1。
+     */
+    private int resolveStepSeqFromStep(JsonNode step, int arrayIndex) {
+        // 方式1：seq（snake_case 缩写）
+        if (step.has("seq")) {
+            JsonNode seqNode = step.get("seq");
+            int seq = parseSeqNode(seqNode);
+            if (seq > 0) return seq;
+        }
+        // 方式2：stepSeq（camelCase）
+        if (step.has("stepSeq")) {
+            JsonNode seqNode = step.get("stepSeq");
+            int seq = parseSeqNode(seqNode);
+            if (seq > 0) return seq;
+        }
+        return arrayIndex + 1;
+    }
+
+    private int parseSeqNode(JsonNode seqNode) {
+        if (seqNode.isInt() || seqNode.isLong()) {
+            return seqNode.asInt();
+        }
+        if (seqNode.isTextual()) {
+            try {
+                return Integer.parseInt(seqNode.asText());
+            } catch (NumberFormatException e) {
+                log.warn("seq/stepSeq 为非数字字符串：{}", seqNode.asText());
+            }
+        }
+        return 0;
     }
 
     @Override
@@ -390,15 +755,55 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
         // 2. 状态转换校验：允许从 CREATED（已创建）或 RELEASED（已下达）→ CANCELLED（已取消）
         requireWorkOrderTransition(currentStatus, WorkOrderStatus.CANCELLED, workOrderId);
 
-        // 3. 乐观锁更新状态
+        // 3. 如果工单已下达（RELEASED），级联取消其 PENDING 和 READY 工序
+        if (currentStatus == WorkOrderStatus.RELEASED) {
+            cancelPendingAndReadyProcesses(workOrderId);
+        }
+
+        // 4. 乐观锁更新状态
         optimisticUpdateStatus(workOrderId, existing.getVersion(), WorkOrderStatus.CANCELLED.getCode());
 
-        // 4. 记录状态转换日志
+        // 5. 记录状态转换日志
         statusTransitionLogService.logTransition("WORK_ORDER", workOrderId,
                 currentStatus.getCode(), WorkOrderStatus.CANCELLED.getCode(), "cancel", remark);
 
         log.info("取消工单成功：workOrderId={}, remark={}", workOrderId, remark);
         return getByIdAsVO(workOrderId);
+    }
+
+    /**
+     * 级联取消工单的 PENDING 和 READY 工序。
+     * 已开始生产的工序（IN_PROGRESS 及之后）不取消——RELEASED 工单不应当有已开工工序。
+     */
+    private void cancelPendingAndReadyProcesses(Long workOrderId) {
+        java.util.List<ProWorkProcess> processes = proWorkProcessMapper.selectList(
+                new LambdaQueryWrapper<ProWorkProcess>()
+                        .eq(ProWorkProcess::getWorkOrderId, workOrderId));
+
+        // 先验所有工序是否都可取消
+        for (ProWorkProcess process : processes) {
+            WorkProcessStatus ps = WorkProcessStatus.fromCode(process.getStatus());
+            if (ps != WorkProcessStatus.PENDING && ps != WorkProcessStatus.READY) {
+                throw new BaseException("工单已开始生产，存在[" + ps.getLabel() + "]状态的工序，无法取消");
+            }
+        }
+
+        // 全部可取消，执行级联取消
+        for (ProWorkProcess process : processes) {
+            ProWorkProcess update = new ProWorkProcess();
+            update.setProcessRecordId(process.getProcessRecordId());
+            update.setStatus(WorkProcessStatus.CANCELLED.getCode());
+            update.setVersion(process.getVersion());
+            int rows = proWorkProcessMapper.updateById(update);
+            if (rows == 0) {
+                throw new StateMachineException(
+                        "工序[" + process.getProcessRecordId() + "]并发修改，取消失败");
+            }
+            statusTransitionLogService.logTransition("WORK_PROCESS",
+                    process.getProcessRecordId(),
+                    process.getStatus(), WorkProcessStatus.CANCELLED.getCode(),
+                    "cancel", "工单取消联动");
+        }
     }
 
     // ==================== 自动流转（由工序 Service 调用） ====================
@@ -414,12 +819,18 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
 
         WorkOrderStatus currentStatus = WorkOrderStatus.fromCode(existing.getStatus());
         if (currentStatus == WorkOrderStatus.RELEASED) {
-            optimisticUpdateStatus(workOrderId, existing.getVersion(), WorkOrderStatus.IN_PROGRESS.getCode());
-            // 记录实际开工时间
+            // 原子更新：状态、实际开工时间、version 一次SQL完成
             LambdaUpdateWrapper<ProWorkOrder> wrapper = new LambdaUpdateWrapper<>();
             wrapper.eq(ProWorkOrder::getWorkOrderId, workOrderId)
-                   .set(ProWorkOrder::getActualStartTime, LocalDateTime.now());
-            proWorkOrderMapper.update(null, wrapper);
+                   .eq(ProWorkOrder::getVersion, existing.getVersion())
+                   .eq(ProWorkOrder::getStatus, WorkOrderStatus.RELEASED.getCode())
+                   .set(ProWorkOrder::getStatus, WorkOrderStatus.IN_PROGRESS.getCode())
+                   .set(ProWorkOrder::getActualStartTime, LocalDateTime.now())
+                   .setSql("version = version + 1");
+            int rows = proWorkOrderMapper.update(null, wrapper);
+            if (rows == 0) {
+                throw new StateMachineException(MessageConstant.DATA_CONCURRENT_MODIFIED);
+            }
 
             statusTransitionLogService.logTransition("WORK_ORDER", workOrderId,
                     WorkOrderStatus.RELEASED.getCode(), WorkOrderStatus.IN_PROGRESS.getCode(),
@@ -439,12 +850,16 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
 
         WorkOrderStatus currentStatus = WorkOrderStatus.fromCode(existing.getStatus());
         if (currentStatus == WorkOrderStatus.IN_PROGRESS) {
-            optimisticUpdateStatus(workOrderId, existing.getVersion(), WorkOrderStatus.COMPLETED.getCode());
-            // 记录实际完工时间
-            LambdaUpdateWrapper<ProWorkOrder> wrapper = new LambdaUpdateWrapper<>();
-            wrapper.eq(ProWorkOrder::getWorkOrderId, workOrderId)
-                   .set(ProWorkOrder::getActualEndTime, LocalDateTime.now());
-            proWorkOrderMapper.update(null, wrapper);
+            // 原子更新：一条 SQL 同时更新 status + actualEndTime + version
+            int rows = proWorkOrderMapper.completeWorkOrderAtomically(
+                    workOrderId,
+                    WorkOrderStatus.COMPLETED.getCode(),
+                    WorkOrderStatus.IN_PROGRESS.getCode(),
+                    LocalDateTime.now(),
+                    existing.getVersion());
+            if (rows != 1) {
+                throw new StateMachineException(MessageConstant.DATA_CONCURRENT_MODIFIED);
+            }
 
             statusTransitionLogService.logTransition("WORK_ORDER", workOrderId,
                     WorkOrderStatus.IN_PROGRESS.getCode(), WorkOrderStatus.COMPLETED.getCode(),

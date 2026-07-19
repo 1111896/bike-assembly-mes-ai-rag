@@ -44,28 +44,39 @@ public class AppProWorkOrderController {
     @GetMapping("/list")
     @RequirePermission(PermissionConstant.APP_WORK_ORDER_VIEW)
     public Result<List<ProWorkOrderVO>> list(@RequestParam(defaultValue = "mine") String scope,
+                                              @RequestParam(required = false) String workOrderNo,
                                               @RequestParam(required = false) String orderNo,
                                               @RequestParam(required = false) String productName) {
         if ("all".equals(scope)) {
-            // 检查 view-all 权限
             if (!permissionService.hasPermission(
                     com.bikeassembly.context.BaseContext.getCurrentId(),
                     PermissionConstant.APP_WORK_ORDER_VIEW_ALL)) {
                 throw new ForbiddenException(MessageConstant.PERMISSION_DENIED);
             }
         }
-        PageResult<ProWorkOrderVO> pageResult = proWorkOrderService.listProWorkOrders(1L, 9999L, orderNo, productName, scope);
+        PageResult<ProWorkOrderVO> pageResult = proWorkOrderService.listProWorkOrders(
+                1L, 9999L, workOrderNo, orderNo, productName, scope);
         return Result.success(pageResult.getRecords());
     }
 
     /**
      * 获取单条工单详情（含归属校验）。
      * GET /app/pro-work-order/{id}
+     * 无 view-all 权限时：只能查看自己的工单（assignee_user_id = 当前用户）
      */
     @GetMapping("/{id}")
     @RequirePermission(PermissionConstant.APP_WORK_ORDER_VIEW)
     public Result<ProWorkOrderVO> getById(@PathVariable Long id) {
         ProWorkOrderVO vo = proWorkOrderService.getProWorkOrderById(id);
+        // 归属校验：非 view-all 用户只能查看自己的工单
+        if (!permissionService.hasPermission(
+                com.bikeassembly.context.BaseContext.getCurrentId(),
+                PermissionConstant.APP_WORK_ORDER_VIEW_ALL)) {
+            Long currentUserId = com.bikeassembly.context.BaseContext.getCurrentId();
+            if (vo.getAssigneeUserId() == null || !vo.getAssigneeUserId().equals(currentUserId)) {
+                throw new ForbiddenException(MessageConstant.PERMISSION_DENIED);
+            }
+        }
         return Result.success(vo);
     }
 }

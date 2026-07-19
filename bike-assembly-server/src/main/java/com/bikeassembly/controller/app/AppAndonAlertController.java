@@ -90,11 +90,20 @@ public class AppAndonAlertController {
     /**
      * GET /app/andon-alert/{id}
      * 获取单条告警详情。
+     * 归属校验：上报人、当前处理人 或 拥有 view-all 权限的用户可查看。
      */
     @GetMapping("/{id}")
     @RequirePermission(PermissionConstant.APP_ANDON_VIEW)
     public Result<AndonAlertVO> getById(@PathVariable Long id) {
         AndonAlertVO vo = andonAlertService.getAndonAlertById(id);
+        // App 归属校验：上报人、处理人 或 app:andon:view-all
+        Long currentUserId = BaseContext.getCurrentId();
+        boolean isReporter = vo.getReporterUserId() != null && vo.getReporterUserId().equals(currentUserId);
+        boolean isHandler = vo.getHandlerUserId() != null && vo.getHandlerUserId().equals(currentUserId);
+        boolean hasViewAll = permissionService.hasPermission(currentUserId, PermissionConstant.APP_ANDON_VIEW_ALL);
+        if (!isReporter && !isHandler && !hasViewAll) {
+            throw new ForbiddenException(MessageConstant.PERMISSION_DENIED);
+        }
         return Result.success(vo);
     }
 

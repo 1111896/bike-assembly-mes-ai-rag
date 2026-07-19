@@ -1,6 +1,8 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.BaseEquipmentDTO;
+import com.bikeassembly.annotation.RequirePermission;
+import com.bikeassembly.constant.PermissionConstant;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.BaseEquipmentService;
@@ -29,6 +31,7 @@ public class BaseEquipmentController {
     private BaseEquipmentService baseEquipmentService;
 
     @GetMapping("/list")
+    @RequirePermission(PermissionConstant.ADMIN_EQUIPMENT_VIEW)
     public Result<PageResult<BaseEquipmentVO>> list(@RequestParam(defaultValue = "1") Long page,
                                                       @RequestParam(defaultValue = "15") Long size,
                                                       @RequestParam(required = false) String equipmentCode,
@@ -38,24 +41,28 @@ public class BaseEquipmentController {
     }
 
     @GetMapping("/{id}")
+    @RequirePermission(PermissionConstant.ADMIN_EQUIPMENT_VIEW)
     public Result<BaseEquipmentVO> getById(@PathVariable Long id) {
         BaseEquipmentVO vo = baseEquipmentService.getEquipmentById(id);
         return Result.success(vo);
     }
 
     @PostMapping
+    @RequirePermission(PermissionConstant.ADMIN_EQUIPMENT_MANAGE)
     public Result<BaseEquipmentVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody BaseEquipmentDTO dto) {
         BaseEquipmentVO vo = baseEquipmentService.saveEquipment(dto);
         return Result.success(vo);
     }
 
     @PutMapping("/{id}")
+    @RequirePermission(PermissionConstant.ADMIN_EQUIPMENT_MANAGE)
     public Result<BaseEquipmentVO> update(@PathVariable Long id, @Validated @RequestBody BaseEquipmentDTO dto) {
         BaseEquipmentVO vo = baseEquipmentService.updateEquipment(id, dto);
         return Result.success(vo);
     }
 
     @DeleteMapping("/{id}")
+    @RequirePermission(PermissionConstant.ADMIN_EQUIPMENT_MANAGE)
     public Result<Void> delete(@PathVariable Long id) {
         baseEquipmentService.deleteEquipment(id);
         return Result.success();

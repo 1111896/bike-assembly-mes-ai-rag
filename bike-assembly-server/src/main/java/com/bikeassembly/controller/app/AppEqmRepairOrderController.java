@@ -4,6 +4,7 @@ import com.bikeassembly.annotation.RequirePermission;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.constant.PermissionConstant;
 import com.bikeassembly.context.BaseContext;
+import com.bikeassembly.dto.CompleteRepairDTO;
 import com.bikeassembly.dto.EqmRepairOrderDTO;
 import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.exception.ForbiddenException;
@@ -81,11 +82,20 @@ public class AppEqmRepairOrderController {
     /**
      * GET /app/eqm-repair-order/{id}
      * 获取单条维修单详情。
+     * 归属校验：报修人、维修处理人 或 拥有 view-all 权限的用户可查看。
      */
     @GetMapping("/{id}")
     @RequirePermission(PermissionConstant.APP_REPAIR_VIEW)
     public Result<EqmRepairOrderVO> getById(@PathVariable Long id) {
         EqmRepairOrderVO vo = eqmRepairOrderService.getEqmRepairOrderById(id);
+        // App 归属校验：报修人、处理人 或 app:repair:view-all
+        Long currentUserId = BaseContext.getCurrentId();
+        boolean isReporter = vo.getReporterUserId() != null && vo.getReporterUserId().equals(currentUserId);
+        boolean isHandler = vo.getHandlerUserId() != null && vo.getHandlerUserId().equals(currentUserId);
+        boolean hasViewAll = permissionService.hasPermission(currentUserId, PermissionConstant.APP_REPAIR_VIEW_ALL);
+        if (!isReporter && !isHandler && !hasViewAll) {
+            throw new ForbiddenException(MessageConstant.PERMISSION_DENIED);
+        }
         return Result.success(vo);
     }
 
@@ -132,13 +142,14 @@ public class AppEqmRepairOrderController {
 
     /**
      * PUT /app/eqm-repair-order/{id}/complete
-     * 完成维修：将维修中状态变为已完成。
+     * 完成维修：将维修中状态变为已完成。接收维修结果DTO。
      */
     @PutMapping("/{id}/complete")
     @RequirePermission(PermissionConstant.APP_REPAIR_COMPLETE)
-    public Result<EqmRepairOrderVO> complete(@PathVariable Long id) {
+    public Result<EqmRepairOrderVO> complete(@PathVariable Long id,
+                                              @Validated @RequestBody(required = false) CompleteRepairDTO dto) {
         log.info("小程序完成维修：repairId={}, userId={}", id, BaseContext.getCurrentId());
-        EqmRepairOrderVO vo = eqmRepairOrderService.completeEqmRepairOrder(id);
+        EqmRepairOrderVO vo = eqmRepairOrderService.completeEqmRepairOrderWithDto(id, dto);
         return Result.success(vo);
     }
 }

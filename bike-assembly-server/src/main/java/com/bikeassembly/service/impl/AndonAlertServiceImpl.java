@@ -1,5 +1,6 @@
 package com.bikeassembly.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import java.util.List;
 import com.baomidou.mybatisplus.core.metadata.IPage;
@@ -7,6 +8,8 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.dto.AndonAlertDTO;
+import com.bikeassembly.constant.PermissionConstant;
+import com.bikeassembly.service.PermissionService;
 import com.bikeassembly.dto.message.AndonMessageDTO;
 import com.bikeassembly.entity.AndonAlert;
 import com.bikeassembly.exception.BaseException;
@@ -41,6 +44,8 @@ public class AndonAlertServiceImpl extends ServiceImpl<AndonAlertMapper, AndonAl
     private BaseWorkUnitMapper baseWorkUnitMapper;
     @Autowired
     private ObjectProvider<MessageProducerService> messageProducerProvider;
+    @Autowired
+    private PermissionService permissionService;
 
     /**
      * 告警状态机：
@@ -62,6 +67,12 @@ public class AndonAlertServiceImpl extends ServiceImpl<AndonAlertMapper, AndonAl
         }
 
         AndonAlert entity = toEntity(dto);
+        // 后端强制创建状态：忽略客户端提交的 status/handler/处理时间
+        entity.setStatus(STATUS_PENDING);
+        entity.setReporterUserId(BaseContext.getCurrentId());
+        entity.setCreateTime(LocalDateTime.now());
+        entity.setHandlerUserId(null);
+        entity.setHandleTime(null);
         andonAlertMapper.insert(entity);
         log.info("新增安灯告警成功：alertId={}, status={}", entity.getAlertId(), entity.getStatus());
 
@@ -90,13 +101,38 @@ public class AndonAlertServiceImpl extends ServiceImpl<AndonAlertMapper, AndonAl
             throw new BaseException("生产单元不存在");
         }
 
-        // 禁止前端传入 user_id 覆盖
-        dto.setReporterUserId(null);
-        dto.setHandlerUserId(null);
+        // 拒绝客户端修改受保护字段（Option A：返回业务错误）
+        if (dto.getStatus() != null && !dto.getStatus().equals(existing.getStatus())) {
+            throw new BaseException("状态不允许通过普通编辑修改，请使用受理/关闭操作");
+        }
+        if (dto.getHandlerUserId() != null && !dto.getHandlerUserId().equals(existing.getHandlerUserId())) {
+            throw new BaseException("处理人ID不允许修改");
+        }
+        if (dto.getHandleTime() != null) {
+            throw new BaseException("处理时间不允许修改");
+        }
+        if (dto.getReporterUserId() != null && !dto.getReporterUserId().equals(existing.getReporterUserId())) {
+            throw new BaseException("上报人ID不允许修改");
+        }
+        if (dto.getCreateTime() != null) {
+            throw new BaseException("告警时间不允许修改");
+        }
+        if (dto.getAlertNo() != null && !dto.getAlertNo().equals(existing.getAlertNo())) {
+            throw new BaseException("告警编号不允许修改");
+        }
 
         AndonAlert entity = toEntity(dto);
         entity.setAlertId(id);
-        andonAlertMapper.updateById(entity);
+        entity.setStatus(existing.getStatus());
+        entity.setHandlerUserId(existing.getHandlerUserId());
+        entity.setHandleTime(existing.getHandleTime());
+        entity.setReporterUserId(existing.getReporterUserId());
+        entity.setCreateTime(existing.getCreateTime());
+        entity.setAlertNo(existing.getAlertNo());
+        int rows = andonAlertMapper.updateById(entity);
+        if (rows == 0) {
+            throw new BaseException(MessageConstant.DATA_CONCURRENT_MODIFIED);
+        }
         log.info("修改安灯告警成功：alertId={}", id);
 
         AndonAlert updated = andonAlertMapper.selectById(id);
@@ -111,24 +147,27 @@ public class AndonAlertServiceImpl extends ServiceImpl<AndonAlertMapper, AndonAl
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
         }
 
-        // 状态机校验：只能从待处理变为处理中
-        if (!STATUS_PENDING.equals(existing.getStatus())) {
-            if (STATUS_HANDLING.equals(existing.getStatus())) {
-                throw new BaseException("该告警已被受理，请勿重复操作");
-            }
-            if (STATUS_CLOSED.equals(existing.getStatus())) {
-                throw new BaseException("已关闭的告警不可再次受理");
-            }
-            throw new BaseException("当前状态不允许受理操作");
+        if (STATUS_CLOSED.equals(existing.getStatus())) {
+            throw new BaseException("已关闭的告警不可再次受理");
+        }
+        if (STATUS_HANDLING.equals(existing.getStatus()) && existing.getHandlerUserId() != null) {
+            throw new BaseException("该告警已被受理，请勿重复操作");
         }
 
         Long currentUserId = BaseContext.getCurrentId();
-        AndonAlert entity = new AndonAlert();
-        entity.setAlertId(id);
-        entity.setStatus(STATUS_HANDLING);
-        entity.setHandlerUserId(currentUserId);
-        entity.setHandleTime(LocalDateTime.now());
-        andonAlertMapper.updateById(entity);
+
+        // 并发安全：条件更新 WHERE id=? AND status='0' AND handler_user_id IS NULL
+        LambdaUpdateWrapper<AndonAlert> wrapper = new LambdaUpdateWrapper<>();
+        wrapper.eq(AndonAlert::getAlertId, id)
+               .eq(AndonAlert::getStatus, STATUS_PENDING)
+               .isNull(AndonAlert::getHandlerUserId)
+               .set(AndonAlert::getStatus, STATUS_HANDLING)
+               .set(AndonAlert::getHandlerUserId, currentUserId)
+               .set(AndonAlert::getHandleTime, LocalDateTime.now());
+        int rows = andonAlertMapper.update(null, wrapper);
+        if (rows == 0) {
+            throw new BaseException("受理失败：该告警已被其他处理人员受理或状态已变更，请刷新后重试");
+        }
         log.info("受理告警成功：alertId={}, handlerUserId={}", id, currentUserId);
 
         AndonAlert updated = andonAlertMapper.selectById(id);
@@ -143,7 +182,6 @@ public class AndonAlertServiceImpl extends ServiceImpl<AndonAlertMapper, AndonAl
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
         }
 
-        // 状态机校验：只能从处理中变为已关闭
         if (!STATUS_HANDLING.equals(existing.getStatus())) {
             if (STATUS_CLOSED.equals(existing.getStatus())) {
                 throw new BaseException("该告警已关闭，请勿重复操作");
@@ -155,11 +193,20 @@ public class AndonAlertServiceImpl extends ServiceImpl<AndonAlertMapper, AndonAl
         }
 
         Long currentUserId = BaseContext.getCurrentId();
-        AndonAlert entity = new AndonAlert();
-        entity.setAlertId(id);
-        entity.setStatus(STATUS_CLOSED);
-        entity.setHandlerUserId(currentUserId);
-        andonAlertMapper.updateById(entity);
+        if (existing.getHandlerUserId() != null && !existing.getHandlerUserId().equals(currentUserId)) {
+            throw new BaseException("只能关闭自己受理的告警");
+        }
+
+        // 并发安全：条件更新 WHERE id=? AND status='1' AND handler_user_id=?
+        LambdaUpdateWrapper<AndonAlert> wrapper = new LambdaUpdateWrapper<>();
+        wrapper.eq(AndonAlert::getAlertId, id)
+               .eq(AndonAlert::getStatus, STATUS_HANDLING)
+               .eq(AndonAlert::getHandlerUserId, currentUserId)
+               .set(AndonAlert::getStatus, STATUS_CLOSED);
+        int rows = andonAlertMapper.update(null, wrapper);
+        if (rows == 0) {
+            throw new BaseException("关闭失败：告警状态已变更，请刷新后重试");
+        }
         log.info("关闭告警成功：alertId={}, handlerUserId={}", id, currentUserId);
 
         AndonAlert updated = andonAlertMapper.selectById(id);

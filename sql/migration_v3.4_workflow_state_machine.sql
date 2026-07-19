@@ -85,13 +85,16 @@ CALL v34_add_column_if_missing('pro_work_process', 'qc_result_note',
     "VARCHAR(500) NULL COMMENT '质检结果备注'");
 
 -- ==================== pro_work_process step_seq 唯一索引 ====================
--- 先清理可能存在的重复数据（保留 process_record_id 最大的那条）
-DELETE p1 FROM pro_work_process p1
-INNER JOIN pro_work_process p2
-WHERE p1.process_record_id < p2.process_record_id
-  AND p1.work_order_id = p2.work_order_id
-  AND p1.step_seq = p2.step_seq
-  AND p1.step_seq > 0;
+-- ⚠️ 警告：以下 DELETE 语句会静默删除重复工序的业务数据，已注释。
+-- 这是不可逆的破坏性操作，不应在生产环境自动执行。
+-- 如需清理重复数据，请使用 migration_v3.6_unique_constraint_safe.sql（包含预检和安全中止）。
+-- 如果当前是全新部署（空库），可直接执行下面的 CREATE UNIQUE INDEX。
+-- DELETE p1 FROM pro_work_process p1
+-- INNER JOIN pro_work_process p2
+-- WHERE p1.process_record_id < p2.process_record_id
+--   AND p1.work_order_id = p2.work_order_id
+--   AND p1.step_seq = p2.step_seq
+--   AND p1.step_seq > 0;
 
 CALL v34_add_index_if_missing('pro_work_process', 'uk_wp_wo_step',
     "(`work_order_id`, `step_seq`)");

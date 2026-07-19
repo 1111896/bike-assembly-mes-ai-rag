@@ -21,10 +21,17 @@
       <el-table-column prop="equipmentName" label="设备名称" width="140" />
       <el-table-column prop="model" label="型号" width="120" />
       <el-table-column prop="unitId" label="所属单元ID" width="120" />
-      <el-table-column prop="status" label="状态" width="100">
+      <el-table-column prop="status" label="启用状态" width="100">
         <template #default="{ row }">
           <el-tag :type="row.status === '0' ? 'success' : 'danger'" size="small">
             {{ row.status === '0' ? '启用' : '禁用' }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column prop="runningStatus" label="运行状态" width="100">
+        <template #default="{ row }">
+          <el-tag :type="row.runningStatus === '0' ? 'success' : 'danger'" size="small">
+            {{ row.runningStatus === '0' ? '可运行' : '不可运行' }}
           </el-tag>
         </template>
       </el-table-column>
@@ -74,11 +81,14 @@
         <el-form-item label="所属单元ID" prop="unitId">
           <el-input v-model.number="form.unitId" placeholder="请输入所属单元ID" />
         </el-form-item>
-        <el-form-item label="状态" prop="status">
+        <el-form-item label="启用状态" prop="status">
           <el-radio-group v-model="form.status">
             <el-radio value="0">启用</el-radio>
             <el-radio value="1">禁用</el-radio>
           </el-radio-group>
+        </el-form-item>
+        <el-form-item label="运行状态" v-if="isEdit">
+          <span>{{ form.runningStatus === '1' ? '不可运行' : '可运行' }}</span>
         </el-form-item>
       </el-form>
       <template #footer>

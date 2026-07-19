@@ -4,15 +4,23 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.bikeassembly.mapper.ProWorkProcessMapper">
 
+    <!--
+      工序记录分页查询。
+      scope=mine：严格按工单指派执行人（wo.assignee_user_id）过滤，不按操作人
+      scope=all：返回全部（需权限）
+    -->
     <select id="selectPageByCondition" resultType="com.bikeassembly.entity.ProWorkProcess">
-        SELECT *
-        FROM pro_work_process
+        SELECT pp.*
+        FROM pro_work_process pp
+        <if test="assigneeUserId != null">
+            INNER JOIN pro_work_order wo ON wo.work_order_id = pp.work_order_id
+        </if>
         <where>
-            <if test="operatorUserId != null">
-                AND operator_user_id = #{operatorUserId}
+            <if test="assigneeUserId != null">
+                AND wo.assignee_user_id = #{assigneeUserId}
             </if>
         </where>
-        ORDER BY create_time DESC
+        ORDER BY pp.create_time DESC
     </select>
 
     <!--
@@ -31,6 +39,7 @@
         SET pp.report_qty = pp.report_qty + #{reportQty},
             pp.version    = pp.version + 1
         WHERE pp.process_record_id = #{processRecordId}
+          AND pp.status = '1'
           AND pp.version = #{version}
           AND (pp.report_qty + #{reportQty}) &lt;= wo.plan_qty
     </update>

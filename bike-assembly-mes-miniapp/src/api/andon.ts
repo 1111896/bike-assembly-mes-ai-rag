@@ -9,13 +9,16 @@ import type { AndonAlertVO, AndonAlertDTO } from '@/types/andon'
  * 获取安灯告警列表（非分页，返回纯数组）。
  * GET /app/andon-alert/list
  *
- * 支持按工单 ID 筛选。
+ * scope: mine=我提交的, pending=待我处理, all=全部
+ * relation: submitted=我提交的, assigned=待我处理
  */
-export function getAndonListApi(workOrderId?: number): Promise<AndonAlertVO[]> {
-  const url = workOrderId
-    ? `/app/andon-alert/list?workOrderId=${workOrderId}`
-    : '/app/andon-alert/list'
-  return http.get<AndonAlertVO[]>(url, { showLoading: false })
+export function getAndonListApi(params?: { scope?: string; relation?: string; workOrderId?: number }): Promise<AndonAlertVO[]> {
+  const query = new URLSearchParams()
+  if (params?.scope) query.set('scope', params.scope)
+  if (params?.relation) query.set('relation', params.relation)
+  if (params?.workOrderId) query.set('workOrderId', String(params.workOrderId))
+  const qs = query.toString()
+  return http.get<AndonAlertVO[]>(`/app/andon-alert/list${qs ? '?' + qs : ''}`, { showLoading: false })
 }
 
 /**
@@ -41,13 +44,27 @@ export function createAndonApi(data: AndonAlertDTO): Promise<AndonAlertVO> {
 }
 
 /**
- * 更新安灯告警（处理/关闭）。
- * PUT /app/andon-alert/{id}
+ * 受理安灯告警。
+ * PUT /app/andon-alert/{id}/accept
+ *
+ * 处理人由服务端自动填充。
  */
-export function updateAndonApi(id: number, data: AndonAlertDTO): Promise<AndonAlertVO> {
+export function acceptAndonApi(id: number): Promise<AndonAlertVO> {
   return http.put<AndonAlertVO>(
-    `/app/andon-alert/${id}`,
-    data as unknown as Record<string, unknown>,
-    { showLoading: true, loadingText: '处理中...' },
+    `/app/andon-alert/${id}/accept`,
+    {},
+    { showLoading: true, loadingText: '受理中...' },
+  )
+}
+
+/**
+ * 关闭安灯告警。
+ * PUT /app/andon-alert/{id}/close
+ */
+export function closeAndonApi(id: number): Promise<AndonAlertVO> {
+  return http.put<AndonAlertVO>(
+    `/app/andon-alert/${id}/close`,
+    {},
+    { showLoading: true, loadingText: '关闭中...' },
   )
 }

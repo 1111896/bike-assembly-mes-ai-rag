@@ -8,7 +8,8 @@
 
     <!-- 搜索栏 -->
     <div class="search-bar">
-      <el-input v-model="searchForm.orderNo" placeholder="工单号" clearable />
+      <el-input v-model="searchForm.workOrderNo" placeholder="工单号" clearable />
+      <el-input v-model="searchForm.orderNo" placeholder="订单号" clearable />
       <el-input v-model="searchForm.productName" placeholder="产品名称" clearable />
       <el-button type="primary" @click="handleSearch">查询</el-button>
       <el-button @click="resetSearch">重置</el-button>
@@ -30,6 +31,12 @@
           >{{ statusLabel(row.status) }}</el-tag>
         </template>
       </el-table-column>
+      <el-table-column prop="assigneeUserId" label="执行人" width="120">
+        <template #default="{ row }">
+          <span v-if="row.assigneeUserId">{{ getAssigneeName(row.assigneeUserId) }}</span>
+          <span v-else style="color: #909399">未指派</span>
+        </template>
+      </el-table-column>
       <el-table-column prop="planStartTime" label="计划开始" width="180" />
       <el-table-column prop="planEndTime" label="计划结束" width="180" />
       <el-table-column prop="createTime" label="创建时间" width="180" />
@@ -41,6 +48,10 @@
           <el-button v-if="row.status === '5'" type="primary" link size="small" @click="handleResume(row.workOrderId!)">恢复</el-button>
           <el-button v-if="row.status === '2'" type="success" link size="small" @click="handleClose(row.workOrderId!)">关闭</el-button>
           <el-button v-if="row.status === '0' || row.status === '4'" type="danger" link size="small" @click="handleCancel(row.workOrderId!)">取消</el-button>
+          <!-- 指派操作 -->
+          <el-button v-if="!row.assigneeUserId && (row.status === '0' || row.status === '4')" type="warning" link size="small" @click="handleAssign(row)">指派</el-button>
+          <el-button v-if="row.assigneeUserId && (row.status === '0' || row.status === '4' || row.status === '1')" type="primary" link size="small" @click="handleReassign(row)">更换</el-button>
+          <el-button v-if="row.assigneeUserId && (row.status === '0' || row.status === '4')" type="info" link size="small" @click="handleUnassign(row.workOrderId!)">取消指派</el-button>
           <!-- 基础操作（非终态） -->
           <el-button v-if="row.status !== '3' && row.status !== '6'" type="primary" link size="small" @click="handleEdit(row)">编辑</el-button>
           <el-popconfirm v-if="row.status !== '3' && row.status !== '6'" title="确定删除该工单吗？" @confirm="handleDelete(row.workOrderId!)">
@@ -94,17 +105,6 @@
         <el-form-item label="工艺路线" prop="routeId">
           <el-input-number v-model="form.routeId" :min="1" placeholder="请输入工艺路线ID" style="width: 100%" />
         </el-form-item>
-        <el-form-item label="状态" prop="status">
-          <el-select v-model="form.status" placeholder="请选择状态" style="width: 100%">
-            <el-option label="已创建" value="0" />
-            <el-option label="已下达" value="4" />
-            <el-option label="生产中" value="1" />
-            <el-option label="已暂停" value="5" />
-            <el-option label="已完工" value="2" />
-            <el-option label="已关闭" value="3" />
-            <el-option label="已取消" value="6" />
-          </el-select>
-        </el-form-item>
         <el-form-item label="计划开始" prop="planStartTime">
           <el-date-picker
             v-model="form.planStartTime"
@@ -129,6 +129,31 @@
         <el-button type="primary" @click="handleSubmit" :loading="submitting">确定</el-button>
       </template>
     </el-dialog>
+
+    <!-- 指派执行人对话框 -->
+    <el-dialog
+      v-model="assignDialogVisible"
+      :title="assignMode === 'assign' ? '指派执行人' : '更换执行人'"
+      width="480px"
+      :close-on-click-modal="false"
+    >
+      <el-form label-width="80px">
+        <el-form-item label="选择操作员">
+          <el-select v-model="selectedAssigneeId" placeholder="请选择操作员" filterable style="width: 100%">
+            <el-option
+              v-for="user in activeUsers"
+              :key="user.userId"
+              :label="`${user.nickname || user.username} (${user.username})`"
+              :value="user.userId"
+            />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="assignDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="handleAssignSubmit" :loading="assigning">确定</el-button>
+      </template>
+    </el-dialog>
   </PageContainer>
 </template>
 
@@ -139,10 +164,18 @@ import type { FormInstance, FormRules } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
 import {
   getProWorkOrderList, createProWorkOrder, updateProWorkOrder, deleteProWorkOrder,
-  releaseWorkOrder, pauseWorkOrder, resumeWorkOrder, closeWorkOrder, cancelWorkOrder
+  releaseWorkOrder, pauseWorkOrder, resumeWorkOrder, closeWorkOrder, cancelWorkOrder,
+  getActiveUsers, assignAssignee, reassignAssignee, unassignAssignee
 } from '@/api/proWorkOrder'
 import type { ProWorkOrder } from '@/types/api'
 import { WORK_ORDER_STATUS_MAP, getStatusLabel as getWoStatusLabel, getStatusTagType as getWoStatusTagType } from '@/constants/statusMap'
+
+interface SimpleUser {
+  userId: number
+  username: string
+  nickname: string
+  roleKey: string
+}
 
 const tableData = ref<ProWorkOrder[]>([])
 const loading = ref(false)
@@ -153,6 +186,14 @@ const submitting = ref(false)
 const formRef = ref<FormInstance>()
 const editId = ref<number>()
 
+// 指派相关
+const assignDialogVisible = ref(false)
+const assignMode = ref<'assign' | 'reassign'>('assign')
+const assignWorkOrderId = ref<number>(0)
+const selectedAssigneeId = ref<number>()
+const assigning = ref(false)
+const activeUsers = ref<SimpleUser[]>([])
+
 // [前端调用] 分页参数：page 和 size 通过 v-model 双向绑定到 el-pagination 组件
 const query = reactive({
   page: 1,
@@ -161,6 +202,7 @@ const query = reactive({
 
 // [前端调用] 搜索表单数据，绑定到搜索栏的 el-input
 const searchForm = reactive({
+  workOrderNo: '',
   orderNo: '',
   productName: ''
 })
@@ -181,8 +223,7 @@ const form = reactive<ProWorkOrder>({
 const rules: FormRules = {
   workOrderNo: [{ required: true, message: '请输入工单号', trigger: 'blur' }],
   itemId: [{ required: true, message: '请选择物料', trigger: 'change' }],
-  planQty: [{ required: true, message: '请输入计划数量', trigger: 'change' }],
-  status: [{ required: true, message: '请选择状态', trigger: 'change' }]
+  planQty: [{ required: true, message: '请输入计划数量', trigger: 'change' }]
 }
 
 // [前端调用] V3.4: 使用集中状态映射（WORK_ORDER_STATUS_MAP 定义在 constants/statusMap.ts）
@@ -191,7 +232,20 @@ const statusLabel = (status: string) => getWoStatusLabel(WORK_ORDER_STATUS_MAP, 
 
 onMounted(() => {
   fetchList()  // 页面挂载时自动加载第一页数据
+  fetchActiveUsers()
 })
+
+async function fetchActiveUsers() {
+  try {
+    const res = await getActiveUsers()
+    activeUsers.value = Array.isArray(res) ? res : (res as any)?.data ?? []
+  } catch { /* ignore */ }
+}
+
+function getAssigneeName(userId: number): string {
+  const user = activeUsers.value.find(u => u.userId === userId)
+  return user ? (user.nickname || user.username) : `用户#${userId}`
+}
 
 /**
  * [前端调用] 分页查询工单列表。
@@ -211,6 +265,7 @@ async function fetchList() {
 
 // [前端调用] 搜索：重置搜索条件并回到第一页
 function resetSearch() {
+  searchForm.workOrderNo = ''
   searchForm.orderNo = ''
   searchForm.productName = ''
   query.page = 1
@@ -233,7 +288,6 @@ function resetForm() {
   form.planEndTime = ''
   form.workUnitId = undefined
   form.routeId = undefined
-  form.status = '0'
 }
 
 //点击【新增】按钮，打开空白新增弹窗
@@ -256,7 +310,6 @@ function handleEdit(row: ProWorkOrder) {
   form.planEndTime = row.planEndTime || ''
   form.workUnitId = row.workUnitId
   form.routeId = row.routeId
-  form.status = row.status
   dialogVisible.value = true
 }
 
@@ -326,6 +379,50 @@ async function handleClose(id: number) {
   try {
     await closeWorkOrder(id)
     ElMessage.success('工单已关闭')
+    fetchList()
+  } catch { /* 已在 request 拦截器中处理 */ }
+}
+
+// ==================== 执行人指派 ====================
+
+function handleAssign(row: ProWorkOrder) {
+  assignMode.value = 'assign'
+  assignWorkOrderId.value = row.workOrderId!
+  selectedAssigneeId.value = undefined
+  assignDialogVisible.value = true
+}
+
+function handleReassign(row: ProWorkOrder) {
+  assignMode.value = 'reassign'
+  assignWorkOrderId.value = row.workOrderId!
+  selectedAssigneeId.value = undefined
+  assignDialogVisible.value = true
+}
+
+async function handleAssignSubmit() {
+  if (!selectedAssigneeId.value) {
+    ElMessage.warning('请选择操作员')
+    return
+  }
+  assigning.value = true
+  try {
+    if (assignMode.value === 'assign') {
+      await assignAssignee(assignWorkOrderId.value, selectedAssigneeId.value)
+      ElMessage.success('指派成功')
+    } else {
+      await reassignAssignee(assignWorkOrderId.value, selectedAssigneeId.value)
+      ElMessage.success('更换成功')
+    }
+    assignDialogVisible.value = false
+    fetchList()
+  } catch { /* 已在 request 拦截器中处理 */ }
+  finally { assigning.value = false }
+}
+
+async function handleUnassign(id: number) {
+  try {
+    await unassignAssignee(id)
+    ElMessage.success('已取消指派')
     fetchList()
   } catch { /* 已在 request 拦截器中处理 */ }
 }

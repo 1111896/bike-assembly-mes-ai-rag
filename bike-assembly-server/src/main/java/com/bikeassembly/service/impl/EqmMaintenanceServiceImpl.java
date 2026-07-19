@@ -53,9 +53,18 @@ public class EqmMaintenanceServiceImpl extends ServiceImpl<EqmMaintenanceMapper,
             checkEquipmentExists(dto.getEquipmentId());
         }
 
+        // 拒绝客户端修改状态（Option A：返回业务错误）
+        if (dto.getStatus() != null && !dto.getStatus().equals(existing.getStatus())) {
+            throw new BaseException("保养状态不允许通过普通编辑修改，请使用专用状态操作");
+        }
+
         EqmMaintenance entity = toEntity(dto);
         entity.setMaintenanceId(id);
-        eqmMaintenanceMapper.updateById(entity);
+        entity.setStatus(existing.getStatus());
+        int rows = eqmMaintenanceMapper.updateById(entity);
+        if (rows == 0) {
+            throw new BaseException(MessageConstant.DATA_CONCURRENT_MODIFIED);
+        }
         log.info("修改设备维护成功：maintenanceId={}", id);
 
         EqmMaintenance updated = eqmMaintenanceMapper.selectById(id);

@@ -771,10 +771,14 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     }
 
     @Override
-    public void logout(String tokenJti) {
-        if (tokenJti != null) {
-            refreshTokenService.revokeRefreshToken(tokenJti);
-            log.info("用户安全退出：tokenJti={}", tokenJti);
+    public void logout(String rawRefreshToken) {
+        if (rawRefreshToken != null && !rawRefreshToken.isBlank()) {
+            // 解析 Refresh Token 的 JTI，用于精确撤销数据库记录
+            String tokenJti = jwtUtil.getTokenJti(rawRefreshToken);
+            if (tokenJti != null) {
+                refreshTokenService.revokeRefreshToken(tokenJti);
+                log.info("用户安全退出：tokenJti={}", tokenJti);
+            }
         }
     }
 

@@ -33,6 +33,7 @@ public class ProWorkProcessController {
     private ProWorkProcessService proWorkProcessService;
 
     @GetMapping("/list")
+    @RequirePermission(PermissionConstant.ADMIN_WORK_PROCESS_VIEW)
     public Result<PageResult<ProWorkProcessVO>> list(@RequestParam(defaultValue = "1") Long page,
                                                       @RequestParam(defaultValue = "15") Long size) {
         PageResult<ProWorkProcessVO> pageResult = proWorkProcessService.listProWorkProcesses(page, size, null);
@@ -40,24 +41,27 @@ public class ProWorkProcessController {
     }
 
     @GetMapping("/{id}")
+    @RequirePermission(PermissionConstant.ADMIN_WORK_PROCESS_VIEW)
     public Result<ProWorkProcessVO> getById(@PathVariable Long id) {
         ProWorkProcessVO vo = proWorkProcessService.getProWorkProcessById(id);
         return Result.success(vo);
     }
 
     @PostMapping
+    @RequirePermission(PermissionConstant.ADMIN_WORK_PROCESS_MANAGE)
     public Result<ProWorkProcessVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody ProWorkProcessDTO dto) {
-        ProWorkProcessVO vo = proWorkProcessService.saveProWorkProcess(dto);
-        return Result.success(vo);
+        throw new com.bikeassembly.exception.BaseException("生产工序由工单下达自动生成，不支持手工创建");
     }
 
     @PutMapping("/{id}")
+    @RequirePermission(PermissionConstant.ADMIN_WORK_PROCESS_MANAGE)
     public Result<ProWorkProcessVO> update(@PathVariable Long id, @Validated @RequestBody ProWorkProcessDTO dto) {
         ProWorkProcessVO vo = proWorkProcessService.updateProWorkProcess(id, dto);
         return Result.success(vo);
     }
 
     @DeleteMapping("/{id}")
+    @RequirePermission(PermissionConstant.ADMIN_WORK_PROCESS_MANAGE)
     public Result<Void> delete(@PathVariable Long id) {
         proWorkProcessService.deleteProWorkProcess(id);
         return Result.success();
@@ -109,10 +113,9 @@ public class ProWorkProcessController {
      */
     @PutMapping("/{id}/rework-complete")
     @RequirePermission(PermissionConstant.ADMIN_WORK_PROCESS_REWORK)
-    public Result<ProWorkProcessVO> reworkComplete(@PathVariable Long id,
-                                                    @RequestParam(required = false) BigDecimal reportQty) {
+    public Result<ProWorkProcessVO> reworkComplete(@PathVariable Long id) {
         log.info("管理端返工完成：processRecordId={}", id);
-        ProWorkProcessVO vo = proWorkProcessService.reworkComplete(id, reportQty);
+        ProWorkProcessVO vo = proWorkProcessService.reworkComplete(id);
         return Result.success(vo);
     }
 

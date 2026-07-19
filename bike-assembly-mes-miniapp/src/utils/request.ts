@@ -201,7 +201,7 @@ async function handleForbidden(
 /**
  * Token 刷新处理 — 自动刷新 + 请求队列。
  */
-async function handleTokenRefresh(
+async function handleTokenRefresh<TRes>(
   url: string,
   method: string,
   data: Record<string, unknown> | undefined,
@@ -214,7 +214,7 @@ async function handleTokenRefresh(
     refreshQueue.push({
       resolve: (token: string) => {
         // 重放原请求
-        request<T>({ ...options, url, method: method as any, data })
+        request<TRes>({ ...options, url, method: method as any, data })
           .then(resolve).catch(reject)
       },
       reject,
@@ -232,7 +232,7 @@ async function handleTokenRefresh(
     refreshQueue = []
 
     // 重放当前请求
-    request<T>({ ...options, url, method: method as any, data })
+    request<TRes>({ ...options, url, method: method as any, data })
       .then(resolve).catch(reject)
   } catch {
     refreshQueue.forEach(q => q.reject(new Error('Token 刷新失败')))
@@ -283,7 +283,7 @@ function request<T = unknown>(options: RequestOptions): Promise<T> {
     const cached = cache.get(cacheKey, cacheOptions as CacheOptions)
     if (cached) {
       // 后台静默更新
-      executeRequest().then(fresh => {
+      executeNetworkRequest().then((fresh: T) => {
         if (fresh) cache.set(cacheKey, fresh, cacheOptions as CacheOptions)
       }).catch(() => {})
       return Promise.resolve(cached as T)
@@ -304,64 +304,69 @@ function request<T = unknown>(options: RequestOptions): Promise<T> {
     uni.showLoading({ title: loadingText, mask: true })
   }
 
-  // 执行实际的网络请求
-  const networkPromise = new Promise<T>((resolve, reject) => {
-    uni.request({
-      url: API_BASE_URL + url,
-      method: method as HttpMethod,
-      data: method === 'GET' ? undefined : data,
-      dataType: 'json',
-      header: finalHeader,
-      success: (res) => {
-        if (showLoading) {
-          uni.hideLoading()
-        }
+  /** 执行实际的网络请求（内联函数，供 stale-while-revalidate 复用） */
+  function executeNetworkRequest(): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      uni.request({
+        url: API_BASE_URL + url,
+        method: method as HttpMethod,
+        data: method === 'GET' ? undefined : data,
+        dataType: 'json',
+        header: finalHeader,
+        success: (res) => {
+          if (showLoading) {
+            uni.hideLoading()
+          }
 
-        const statusCode = res.statusCode
-        const body = res.data as ApiResult<T>
+          const statusCode = res.statusCode
+          const body = res.data as ApiResult<T>
 
-        // HTTP 403 或业务响应 code === 403 → 无权限
-        // 尝试刷新权限后重试一次
-        if (statusCode === 403 || (body && body.code === 403)) {
-          handleForbidden(url, method, data, options, resolve, reject, body?.msg, body)
-          return
-        }
-
-        // HTTP 401 或业务响应 code === 401 → 尝试刷新或登录失效
-        if (statusCode === 401 || (body && body.code === 401)) {
-          // 排除刷新接口自身
-          if (url.includes('/refresh-token')) {
-            clearAllTokens()
-            handleAuthExpired()
-            reject(new Error(body?.msg || '登录已失效'))
+          // HTTP 403 或业务响应 code === 403 → 无权限
+          // 尝试刷新权限后重试一次
+          if (statusCode === 403 || (body && body.code === 403)) {
+            handleForbidden(url, method, data, options, resolve, reject, body?.msg, body)
             return
           }
-          // 尝试用 Refresh Token 刷新
-          handleTokenRefresh(url, method, data, options, resolve, reject)
-          return
-        }
 
-        // 请求成功，解析 Result<T>
-        if (body && body.code === SUCCESS_CODE) {
-          resolve(body.data as T)
-          return
-        }
+          // HTTP 401 或业务响应 code === 401 → 尝试刷新或登录失效
+          if (statusCode === 401 || (body && body.code === 401)) {
+            // 排除刷新接口自身
+            if (url.includes('/refresh-token')) {
+              clearAllTokens()
+              handleAuthExpired()
+              reject(new Error(body?.msg || '登录已失效'))
+              return
+            }
+            // 尝试用 Refresh Token 刷新
+            handleTokenRefresh<T>(url, method, data, options, resolve, reject)
+            return
+          }
 
-        // 业务错误（code !== 1）
-        const errMsg = body?.msg || '请求失败'
-        uni.showToast({ title: errMsg, icon: 'none', duration: 2000 })
-        reject(new Error(errMsg))
-      },
-      fail: (err) => {
-        if (showLoading) {
-          uni.hideLoading()
-        }
-        const errMsg = '网络异常，请检查网络连接'
-        uni.showToast({ title: errMsg, icon: 'none', duration: 2000 })
-        reject(new Error(errMsg))
-      },
+          // 请求成功，解析 Result<T>
+          if (body && body.code === SUCCESS_CODE) {
+            resolve(body.data as T)
+            return
+          }
+
+          // 业务错误（code !== 1）
+          const errMsg = body?.msg || '请求失败'
+          uni.showToast({ title: errMsg, icon: 'none', duration: 2000 })
+          reject(new Error(errMsg))
+        },
+        fail: (err) => {
+          if (showLoading) {
+            uni.hideLoading()
+          }
+          const errMsg = '网络异常，请检查网络连接'
+          uni.showToast({ title: errMsg, icon: 'none', duration: 2000 })
+          reject(new Error(errMsg))
+        },
+      })
     })
-  })
+  }
+
+  // 执行实际的网络请求
+  const networkPromise = executeNetworkRequest()
 
   // 网络优先：成功后更新缓存
   if (canCache && (cachePolicy === 'network-first' || cachePolicy === 'stale-while-revalidate')) {

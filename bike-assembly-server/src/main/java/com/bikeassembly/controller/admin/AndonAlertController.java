@@ -1,6 +1,8 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.AndonAlertDTO;
+import com.bikeassembly.annotation.RequirePermission;
+import com.bikeassembly.constant.PermissionConstant;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.AndonAlertService;
@@ -29,6 +31,7 @@ public class AndonAlertController {
     private AndonAlertService andonAlertService;
 
     @GetMapping("/list")
+    @RequirePermission(PermissionConstant.ADMIN_ANDON_VIEW)
     public Result<PageResult<AndonAlertVO>> list(@RequestParam(defaultValue = "1") Long page,
                                                     @RequestParam(defaultValue = "15") Long size) {
         PageResult<AndonAlertVO> pageResult = andonAlertService.listAndonAlerts(page, size, null, null);
@@ -36,24 +39,28 @@ public class AndonAlertController {
     }
 
     @GetMapping("/{id}")
+    @RequirePermission(PermissionConstant.ADMIN_ANDON_VIEW)
     public Result<AndonAlertVO> getById(@PathVariable Long id) {
         AndonAlertVO vo = andonAlertService.getAndonAlertById(id);
         return Result.success(vo);
     }
 
     @PostMapping
+    @RequirePermission(PermissionConstant.ADMIN_ANDON_MANAGE)
     public Result<AndonAlertVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody AndonAlertDTO dto) {
         AndonAlertVO vo = andonAlertService.saveAndonAlert(dto);
         return Result.success(vo);
     }
 
     @PutMapping("/{id}")
+    @RequirePermission(PermissionConstant.ADMIN_ANDON_MANAGE)
     public Result<AndonAlertVO> update(@PathVariable Long id, @Validated @RequestBody AndonAlertDTO dto) {
         AndonAlertVO vo = andonAlertService.updateAndonAlert(id, dto);
         return Result.success(vo);
     }
 
     @DeleteMapping("/{id}")
+    @RequirePermission(PermissionConstant.ADMIN_ANDON_MANAGE)
     public Result<Void> delete(@PathVariable Long id) {
         andonAlertService.deleteAndonAlert(id);
         return Result.success();

@@ -121,28 +121,23 @@
           </view>
         </view>
 
-        <view class="card-actions" v-if="proc.status !== '2' && hasPermission('app:work-process:create')">
+        <view class="card-actions" v-if="proc.status !== '2' && proc.status !== '7' && proc.status !== '8'">
           <!-- 可开工 → 开始工作 -->
           <button
-            v-if="proc.status === '9'"
+            v-if="proc.status === '9' && hasPermission('app:work-process:start')"
             class="action-btn action-btn--start"
             @click="handleStartWork(proc)"
           >
             开始工作
           </button>
-          <!-- 进行中 → 报工(待检) + 报工(完成) -->
+          <!-- 进行中 → 报工（后端自动判断是否需要质检） -->
           <template v-if="proc.status === '1'">
             <button
+              v-if="hasPermission('app:work-process:report')"
               class="action-btn action-btn--qc"
               @click="openCompleteForm(proc, 'qc')"
             >
-              报工(待检)
-            </button>
-            <button
-              class="action-btn action-btn--complete"
-              @click="openCompleteForm(proc, 'done')"
-            >
-              报工(完成)
+              报工
             </button>
           </template>
           <!-- 检验不合格 → 发起返工 -->
@@ -165,73 +160,11 @@
       </view>
     </view>
 
-    <!-- 底部新建按钮 -->
-    <view v-if="hasPermission('app:work-process:create')" class="bottom-fixed-bar">
-      <button class="create-btn" @click="openCreateForm">+ 新建工序报工</button>
-    </view>
-
-    <!-- ========== 新建报工弹窗 ========== -->
-    <view v-if="showCreateForm" class="modal-mask" @click="showCreateForm = false">
-      <view class="modal-panel" @click.stop>
-        <view class="modal-header">
-          <text class="modal-title">新建工序报工</text>
-          <text class="modal-close" @click="showCreateForm = false">✕</text>
-        </view>
-        <view class="modal-body">
-          <view class="form-item">
-            <text class="form-label">工单 <text class="form-required">*</text></text>
-            <picker
-              mode="selector"
-              :range="workOrderOptions"
-              range-key="label"
-              @change="onWorkOrderChange"
-            >
-              <view class="form-picker">
-                {{ createForm.workOrderId ? getWorkOrderNo(createForm.workOrderId) : '请选择工单' }}
-              </view>
-            </picker>
-          </view>
-          <view class="form-item">
-            <text class="form-label">工序 <text class="form-required">*</text></text>
-            <picker
-              mode="selector"
-              :range="processOptions"
-              range-key="label"
-              @change="onProcessChange"
-            >
-              <view class="form-picker">
-                {{ createForm.processId ? getProcessName(createForm.processId) : '请选择工序' }}
-              </view>
-            </picker>
-          </view>
-          <view class="form-item">
-            <text class="form-label">设备</text>
-            <picker
-              mode="selector"
-              :range="equipmentOptions"
-              range-key="label"
-              @change="onEquipmentChange"
-            >
-              <view class="form-picker">
-                {{ createForm.equipmentId !== null && createForm.equipmentId !== undefined ? getEquipmentName(createForm.equipmentId) : '请选择设备（选填）' }}
-              </view>
-            </picker>
-          </view>
-        </view>
-        <view class="modal-footer">
-          <button class="modal-btn modal-btn--cancel" @click="showCreateForm = false">取消</button>
-          <button class="modal-btn modal-btn--confirm" :disabled="submitting" @click="submitCreate">
-            {{ submitting ? '提交中...' : '确认创建' }}
-          </button>
-        </view>
-      </view>
-    </view>
-
     <!-- ========== 完成报工弹窗 ========== -->
     <view v-if="showCompleteForm" class="modal-mask" @click="showCompleteForm = false">
       <view class="modal-panel" @click.stop>
         <view class="modal-header">
-          <text class="modal-title">完成报工</text>
+          <text class="modal-title">{{ completeMode === 'qc' ? '报工' : completeMode === 'rework' ? '返工完成' : '报工' }}</text>
           <text class="modal-close" @click="showCompleteForm = false">✕</text>
         </view>
         <view class="modal-body">
@@ -240,7 +173,10 @@
               {{ getProcessName(completingProc?.processId || 0) }} · {{ getWorkOrderNo(completingProc?.workOrderId || 0) }}
             </text>
           </view>
-          <view class="form-item">
+          <view v-if="completeMode === 'rework'" class="form-item">
+            <text class="form-desc">返工完成后将重新送检，无需填写报工数量。</text>
+          </view>
+          <view v-if="completeMode !== 'rework'" class="form-item">
             <text class="form-label">报工数量 <text class="form-required">*</text></text>
             <input
               class="form-input"
@@ -250,25 +186,11 @@
               placeholder-style="color: #c9cdd4"
             />
           </view>
-          <view class="form-item">
-            <text class="form-label">质检结果</text>
-            <view class="qc-options">
-              <view
-                v-for="qc in qcOptions"
-                :key="qc.value"
-                class="qc-option"
-                :class="{ 'qc-option--active': completeForm.qcResult === qc.value }"
-                @click="completeForm.qcResult = qc.value"
-              >
-                {{ qc.label }}
-              </view>
-            </view>
-          </view>
         </view>
         <view class="modal-footer">
           <button class="modal-btn modal-btn--cancel" @click="showCompleteForm = false">取消</button>
           <button class="modal-btn modal-btn--confirm" :disabled="submitting" @click="submitComplete">
-            {{ submitting ? '提交中...' : '确认完成' }}
+            {{ submitting ? '提交中...' : '确认' }}
           </button>
         </view>
       </view>
@@ -277,19 +199,19 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
 import { useUserStore } from '@/stores/user'
 import { hasPermission, hasAllDataScope } from '@/utils/permission'
 import {
-  getWorkProcessListApi, createWorkProcessApi, updateWorkProcessApi,
-  startWorkProcessApi, reportWorkProcessApi, reportCompleteWorkProcessApi,
+  getWorkProcessListApi,
+  startWorkProcessApi, reportWorkProcessApi,
   reworkStartWorkProcessApi, reworkCompleteWorkProcessApi,
 } from '@/api/workProcess'
 import { getWorkOrderListApi } from '@/api/workOrder'
 import { getBaseProcessListApi, getBaseEquipmentListApi } from '@/api/reference'
 import { getWorkProcessStatusLabel, getQcResultLabel } from '@/types/workProcess'
-import type { WorkProcessVO, WorkProcessDTO } from '@/types/workProcess'
+import type { WorkProcessVO } from '@/types/workProcess'
 import type { WorkOrderVO } from '@/types/workOrder'
 import type { BaseProcessVO, BaseEquipmentVO } from '@/types/reference'
 
@@ -308,10 +230,21 @@ const filterWorkOrderId = ref<number>(0)
 const filterStatus = ref('')
 const activeScope = ref('mine')
 
-const scopeFilters = [
-  { label: '我的记录', value: 'mine' },
-  { label: '全部记录', value: 'all' },
-]
+// 只有拥有 view-all 权限时才显示"全部记录"选项
+const scopeFilters = computed(() => {
+  const filters = [{ label: '我的记录', value: 'mine' }]
+  if (hasPermission('app:work-process:view-all')) {
+    filters.push({ label: '全部记录', value: 'all' })
+  }
+  return filters
+})
+
+// 权限变化后如果当前为 all 但失去权限，自动切回 mine
+watch(() => hasPermission('app:work-process:view-all'), (canViewAll) => {
+  if (!canViewAll && activeScope.value === 'all') {
+    activeScope.value = 'mine'
+  }
+})
 
 const statusFilters = [
   { label: '全部', value: '' },
@@ -324,26 +257,12 @@ const statusFilters = [
   { label: '返工中', value: '6' },
 ]
 
-const showCreateForm = ref(false)
 const showCompleteForm = ref(false)
 const completingProc = ref<WorkProcessVO | null>(null)
 
-const createForm = reactive<WorkProcessDTO>({
-  workOrderId: undefined,
-  processId: undefined,
-  equipmentId: null,
-})
-
 const completeForm = reactive({
   reportQty: '',
-  qcResult: '1',
 })
-
-const qcOptions = [
-  { label: '合格', value: '1' },
-  { label: '不合格', value: '2' },
-  { label: '待检', value: '0' },
-]
 
 const summary = computed(() => {
   const total = processList.value.length
@@ -378,15 +297,6 @@ const selectedWorkOrderLabel = computed(() => {
   return wo ? wo.workOrderNo : ''
 })
 
-const processOptions = computed(() =>
-  processRefs.value.map((p) => ({ label: p.processName, value: p.processId }))
-)
-
-const equipmentOptions = computed(() => [
-  { label: '不选择', value: 0 },
-  ...equipmentRefs.value.map((e) => ({ label: e.equipmentName, value: e.equipmentId })),
-])
-
 onShow(() => {
   if (!userStore.isLoggedIn) {
     uni.reLaunch({ url: '/pages/login/index' })
@@ -404,13 +314,18 @@ onPullDownRefresh(() => {
   fetchData().finally(() => uni.stopPullDownRefresh())
 })
 
+// scope 切换时立即重新加载数据（mine ↔ all）
+watch(activeScope, () => {
+  fetchData()
+})
+
 async function fetchData(): Promise<void> {
   loading.value = true
   loadError.value = ''
   try {
     const [processes, orders, processes2, equipment] = await Promise.all([
-      getWorkProcessListApi(),
-      getWorkOrderListApi(),
+      getWorkProcessListApi(activeScope.value),
+      getWorkOrderListApi(activeScope.value),
       getBaseProcessListApi(),
       getBaseEquipmentListApi(),
     ])
@@ -477,7 +392,6 @@ const completeMode = ref<'qc' | 'done' | 'rework'>('done')
 function openCompleteForm(proc: WorkProcessVO, mode: 'qc' | 'done' = 'done'): void {
   completingProc.value = proc
   completeForm.reportQty = ''
-  completeForm.qcResult = mode === 'qc' ? '0' : '1'
   completeMode.value = mode
   showCompleteForm.value = true
 }
@@ -505,62 +419,12 @@ async function handleReworkStart(proc: WorkProcessVO): Promise<void> {
 function openReworkCompleteForm(proc: WorkProcessVO): void {
   completingProc.value = proc
   completeForm.reportQty = ''
-  completeForm.qcResult = '3' // 待复检
   completeMode.value = 'rework'
   showCompleteForm.value = true
 }
 
-type PickerChangeEvent = { detail: { value: number } }
-
-function onWorkOrderChange(e: PickerChangeEvent): void {
-  createForm.workOrderId = workOrderOptions.value[e.detail.value]?.value
-}
-
-function onProcessChange(e: PickerChangeEvent): void {
-  createForm.processId = processOptions.value[e.detail.value]?.value
-}
-
-function onEquipmentChange(e: PickerChangeEvent): void {
-  createForm.equipmentId = equipmentOptions.value[e.detail.value]?.value ?? null
-}
-
-function openCreateForm(): void {
-  createForm.workOrderId = undefined
-  createForm.processId = undefined
-  createForm.equipmentId = null
-  showCreateForm.value = true
-}
-
-async function submitCreate(): Promise<void> {
-  if (!createForm.workOrderId) {
-    uni.showToast({ title: '请选择工单', icon: 'none' })
-    return
-  }
-  if (!createForm.processId) {
-    uni.showToast({ title: '请选择工序', icon: 'none' })
-    return
-  }
-
-  submitting.value = true
-  try {
-    await createWorkProcessApi({
-      workOrderId: createForm.workOrderId,
-      processId: createForm.processId,
-      equipmentId: createForm.equipmentId && createForm.equipmentId !== 0 ? createForm.equipmentId : null,
-      status: '0',
-    })
-    uni.showToast({ title: '创建成功', icon: 'success' })
-    showCreateForm.value = false
-    await fetchData()
-  } catch {
-    // error handled by request layer
-  } finally {
-    submitting.value = false
-  }
-}
-
 async function submitComplete(): Promise<void> {
-  if (!completeForm.reportQty || Number(completeForm.reportQty) <= 0) {
+  if (completeMode.value !== 'rework' && (!completeForm.reportQty || Number(completeForm.reportQty) <= 0)) {
     uni.showToast({ title: '请输入有效报工数量', icon: 'none' })
     return
   }
@@ -570,17 +434,13 @@ async function submitComplete(): Promise<void> {
   try {
     const reportQty = Number(completeForm.reportQty)
     if (completeMode.value === 'rework') {
-      // 返工完成，回到待检状态
-      await reworkCompleteWorkProcessApi(completingProc.value.processRecordId, reportQty)
+      // 返工完成，回到待检状态（不传报工数量）
+      await reworkCompleteWorkProcessApi(completingProc.value.processRecordId)
       uni.showToast({ title: '返工完成，待复检', icon: 'success' })
-    } else if (completeMode.value === 'qc') {
-      // 报工并送检
+    } else {
+      // 统一报工（后端自动判断是否需要质检）
       await reportWorkProcessApi(completingProc.value.processRecordId, reportQty)
       uni.showToast({ title: '已报工送检', icon: 'success' })
-    } else {
-      // 报工完成（无需质检）
-      await reportCompleteWorkProcessApi(completingProc.value.processRecordId, reportQty)
-      uni.showToast({ title: '报工完成', icon: 'success' })
     }
     showCompleteForm.value = false
     completingProc.value = null
@@ -968,6 +828,12 @@ async function submitComplete(): Promise<void> {
 
 .form-required {
   color: #f53f3f;
+}
+
+.form-desc {
+  font-size: 24rpx;
+  color: #86909c;
+  line-height: 1.6;
 }
 
 .form-picker {

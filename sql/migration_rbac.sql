@@ -242,12 +242,13 @@ WHERE r.role_key = 'operator' AND m.perms IN (
 ) AND NOT EXISTS (SELECT 1 FROM sys_role_menu rm WHERE rm.role_id = r.role_id AND rm.menu_id = m.menu_id);
 
 -- ==================== Section J: 质检员权限 ====================
--- inspector data_scope=ALL，保留 inspection:view-all
+-- inspector data_scope=ALL，需要 view-all 查看关联工单和工序
 INSERT INTO sys_role_menu (role_id, menu_id)
 SELECT r.role_id, m.menu_id FROM sys_role r, sys_menu m
 WHERE r.role_key = 'inspector' AND m.perms IN (
-    'app:home:view', 'app:work-order:view',
-    'app:work-process:view',
+    'app:home:view',
+    'app:work-order:view', 'app:work-order:view-all',
+    'app:work-process:view', 'app:work-process:view-all',
     'app:inspection:view', 'app:inspection:view-all',
     'app:inspection:create', 'app:inspection:confirm',
     'app:inventory:view'

@@ -1,0 +1,98 @@
+-- ============================================================
+-- 生产流程测试种子数据
+-- 用途：插入最小化黄金测试数据，支持完整生产链测试
+-- 前置条件：reset_test_database.sh 已执行
+-- 执行命令：
+--   mysql -u root -p123456 bike_assembly_mes < sql/test/seed_production_flow.sql
+-- 可重复执行（使用 INSERT IGNORE / ON DUPLICATE KEY）
+-- ============================================================
+
+-- ============================================================
+-- 1. 使用 init.sql 已创建的测试角色
+--    admin(1), operator(3), inspector(4)
+-- ============================================================
+
+-- ============================================================
+-- 2. 创建三个测试用户
+-- 密码: admin使用init.sql已有BCrypt, operator和inspector新设
+-- ============================================================
+SET @bcrypt_123456 = '$2a$10$N.zmdr9k7uOCQb376NoUnuTJ8iAt6Z5EHsM8lE9lBOsl7iKTVKIUi';
+
+INSERT INTO sys_user (user_id, username, password, nickname, role_id, status, create_time)
+VALUES
+    (1002, 'test_operator',  @bcrypt_123456, '测试操作员', 3, '0', NOW()),
+    (1003, 'test_inspector', @bcrypt_123456, '测试质检员', 4, '0', NOW())
+ON DUPLICATE KEY UPDATE
+    password = VALUES(password),
+    nickname = VALUES(nickname),
+    role_id  = VALUES(role_id),
+    status   = VALUES(status);
+
+-- test_admin 使用已有的 admin 账号(1)作为管理员
+
+-- ============================================================
+-- 3. 产品：测试自行车
+-- ============================================================
+INSERT IGNORE INTO base_item (item_id, item_code, item_name, item_type, unit, status) VALUES
+(1001, 'BIKE-001', '测试自行车', '1', '台', '0');
+
+-- ============================================================
+-- 4. 生产单元
+-- ============================================================
+INSERT IGNORE INTO base_work_unit (unit_id, unit_code, unit_name, unit_type, status) VALUES
+(1001, 'WS-001', '组装车间', '1', '0');
+
+-- ============================================================
+-- 5. 工序定义（两道）
+-- ============================================================
+INSERT IGNORE INTO base_process (process_id, process_code, process_name, standard_minutes, status) VALUES
+(1001, 'PROC-001', '车架组装', 30, '0'),
+(1002, 'PROC-002', '整车检查', 20, '0');
+
+-- ============================================================
+-- 6. 质检项（只关联需要质检的工序 PROC-002）
+-- ============================================================
+INSERT IGNORE INTO qms_inspection_item (inspection_item_id, process_id, item_name, standard, check_method, status) VALUES
+(1001, 1002, '外观检查', '无划痕、无变形', '目视', '0'),
+(1002, 1002, '功能测试', '刹车、变速正常', '手动测试', '0');
+
+-- ============================================================
+-- 7. 工艺路线（两步骤：车架组装 → 整车检查）
+-- ============================================================
+INSERT IGNORE INTO base_route (route_id, item_id, route_code, version, steps_json, status) VALUES
+(1001, 1001, 'ROUTE-001', 'V1.0',
+ '[{"processId":1001,"seq":1},{"processId":1002,"seq":2}]',
+ '0');
+
+-- ============================================================
+-- 8. 工单 TEST-WO-001
+-- 状态：已创建，指派给测试操作员，关联测试工艺路线
+-- ============================================================
+INSERT INTO pro_work_order (
+    work_order_id, work_order_no, item_id, plan_qty, unit,
+    route_id, work_unit_id, assignee_user_id,
+    status, version, create_time
+) VALUES (
+    1001, 'TEST-WO-001', 1001, 10, '台',
+    1001, 1001, NULL,
+    '0', 0, NOW()
+) ON DUPLICATE KEY UPDATE
+    item_id   = VALUES(item_id),
+    plan_qty  = VALUES(plan_qty),
+    route_id  = VALUES(route_id),
+    status    = VALUES(status),
+    assignee_user_id = VALUES(assignee_user_id);
+
+-- ============================================================
+-- 验证
+-- ============================================================
+SELECT '=== Seed data verification ===' AS status;
+SELECT u.user_id, u.username, u.nickname, r.role_name
+FROM sys_user u LEFT JOIN sys_role r ON u.role_id = r.role_id
+WHERE u.user_id IN (1, 1002, 1003);
+
+SELECT item_id, item_code, item_name FROM base_item WHERE item_id = 1001;
+SELECT process_id, process_code, process_name FROM base_process WHERE process_id IN (1001, 1002);
+SELECT route_id, route_code, steps_json FROM base_route WHERE route_id = 1001;
+SELECT work_order_id, work_order_no, status, plan_qty FROM pro_work_order WHERE work_order_id = 1001;
+SELECT COUNT(*) AS inspection_item_count FROM qms_inspection_item WHERE process_id = 1002 AND status = '0';

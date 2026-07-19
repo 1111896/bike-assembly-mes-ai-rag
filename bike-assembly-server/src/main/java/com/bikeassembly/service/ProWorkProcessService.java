@@ -39,8 +39,14 @@ public interface ProWorkProcessService extends IService<ProWorkProcess> {
     /** 开始返工：REJECTED → REWORK */
     ProWorkProcessVO reworkStart(Long id);
 
-    /** 返工完成：REWORK → WAIT_INSPECTION（必须复检） */
-    ProWorkProcessVO reworkComplete(Long id, java.math.BigDecimal reportQty);
+    /** 返工完成：REWORK → WAIT_INSPECTION（必须复检），不累加报工数量 */
+    ProWorkProcessVO reworkComplete(Long id);
+
+    /** 统一报工：后端自动判断是否需要质检，决定进入 COMPLETED 或 WAIT_INSPECTION */
+    ProWorkProcessVO unifiedReport(Long id, java.math.BigDecimal reportQty, String qcResultNote);
+
+    /** 校验工序读取归属（非 view-all 用户只能读取自己工单的工序） */
+    void validateProcessOwnershipForRead(Long processRecordId);
 
     /** 跳过工序：PENDING 或 READY → SKIPPED */
     ProWorkProcessVO skipProcess(Long id, String remark);

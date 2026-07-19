@@ -28,7 +28,7 @@ public class StatusTransitionLogServiceImpl
         ProStatusTransitionLog logEntry = ProStatusTransitionLog.builder()
                 .entityType(entityType)
                 .entityId(entityId)
-                .fromStatus(fromStatus)
+                .fromStatus(fromStatus != null ? fromStatus : "N")
                 .toStatus(toStatus)
                 .action(action)
                 .operatorUserId(getCurrentUserId())

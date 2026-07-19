@@ -60,7 +60,7 @@ export function getAndonStatusLabel(status: string): string {
   switch (status) {
     case '0': return '待处理'
     case '1': return '处理中'
-    case '2': return '已处理'
+    case '2': return '已关闭'
     default: return '未知'
   }
 }
@@ -70,7 +70,7 @@ export function getAndonStatusClass(status: string): string {
   switch (status) {
     case '0': return 'andon--pending'
     case '1': return 'andon--processing'
-    case '2': return 'andon--done'
+    case '2': return 'andon--closed'
     default: return ''
   }
 }

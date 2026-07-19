@@ -1,6 +1,8 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.message.AndonMessageDTO;
+import com.bikeassembly.annotation.RequirePermission;
+import com.bikeassembly.constant.PermissionConstant;
 import com.bikeassembly.dto.message.EquipmentMessageDTO;
 import com.bikeassembly.dto.message.InventoryMessageDTO;
 import com.bikeassembly.dto.message.QualityMessageDTO;
@@ -10,6 +12,7 @@ import com.bikeassembly.service.MessageProducerService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Profile;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -26,12 +29,14 @@ import java.time.LocalDateTime;
 @RequestMapping("/admin/message-test")
 @Slf4j
 @RequiredArgsConstructor
+@Profile("dev")
 @ConditionalOnProperty(name = "app.rabbitmq.enabled", havingValue = "true")
 public class MessageTestController {
 
     private final MessageProducerService messageProducerService;
 
     @PostMapping("/work-order")
+    @RequirePermission(PermissionConstant.ADMIN_MESSAGE_TEST)
     public Result<Void> testWorkOrder() {
         WorkOrderMessageDTO message = WorkOrderMessageDTO.builder()
                 .workOrderId(1L)
@@ -46,6 +51,7 @@ public class MessageTestController {
     }
 
     @PostMapping("/inventory")
+    @RequirePermission(PermissionConstant.ADMIN_MESSAGE_TEST)
     public Result<Void> testInventory() {
         InventoryMessageDTO message = InventoryMessageDTO.builder()
                 .inventoryId(1L)
@@ -60,6 +66,7 @@ public class MessageTestController {
     }
 
     @PostMapping("/quality")
+    @RequirePermission(PermissionConstant.ADMIN_MESSAGE_TEST)
     public Result<Void> testQuality() {
         QualityMessageDTO message = QualityMessageDTO.builder()
                 .inspectionId(1L)
@@ -73,6 +80,7 @@ public class MessageTestController {
     }
 
     @PostMapping("/equipment")
+    @RequirePermission(PermissionConstant.ADMIN_MESSAGE_TEST)
     public Result<Void> testEquipment() {
         EquipmentMessageDTO message = EquipmentMessageDTO.builder()
                 .equipmentId(1L)
@@ -85,6 +93,7 @@ public class MessageTestController {
     }
 
     @PostMapping("/andon")
+    @RequirePermission(PermissionConstant.ADMIN_MESSAGE_TEST)
     public Result<Void> testAndon() {
         AndonMessageDTO message = AndonMessageDTO.builder()
                 .alertId(1L)

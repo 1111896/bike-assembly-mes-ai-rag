@@ -25,9 +25,12 @@ public class QmsInspection implements Serializable {
     /** 工单ID */
     @TableField("work_order_id")
     private Long workOrderId;
-    /** 工序ID */
+    /** 工序ID（基础工序） */
     @TableField("process_id")
     private Long processId;
+    /** 工序执行记录ID（pro_work_process.process_record_id，精确关联） */
+    @TableField("process_record_id")
+    private Long processRecordId;
     /** 检验结果 */
     @TableField("result")
     private String result;

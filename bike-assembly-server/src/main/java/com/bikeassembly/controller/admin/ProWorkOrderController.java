@@ -44,15 +44,19 @@ public class ProWorkOrderController {
      * [前端调用] workOrder.vue 的 fetchList() → getProWorkOrderList() → GET /admin/pro-work-order/list
      */
     @GetMapping("/list")
+    @RequirePermission(PermissionConstant.ADMIN_WORK_ORDER_VIEW)
     public Result<PageResult<ProWorkOrderVO>> list(@RequestParam(defaultValue = "1") Long page,
                                                     @RequestParam(defaultValue = "15") Long size,
+                                                    @RequestParam(required = false) String workOrderNo,
                                                     @RequestParam(required = false) String orderNo,
                                                     @RequestParam(required = false) String productName) {
-        PageResult<ProWorkOrderVO> pageResult = proWorkOrderService.listProWorkOrders(page, size, orderNo, productName, null);
+        PageResult<ProWorkOrderVO> pageResult = proWorkOrderService.listProWorkOrders(
+                page, size, workOrderNo, orderNo, productName, null);
         return Result.success(pageResult);
     }
 
     @GetMapping("/{id}")
+    @RequirePermission(PermissionConstant.ADMIN_WORK_ORDER_VIEW)
     public Result<ProWorkOrderVO> getById(@PathVariable Long id) {
         ProWorkOrderVO vo = proWorkOrderService.getProWorkOrderById(id);
         return Result.success(vo);
@@ -66,18 +70,21 @@ public class ProWorkOrderController {
      * 校验失败时直接返回错误信息，不会进入后续业务保存逻辑
      */
     @PostMapping
+    @RequirePermission(PermissionConstant.ADMIN_WORK_ORDER_MANAGE)
     public Result<ProWorkOrderVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody ProWorkOrderDTO dto) {
         ProWorkOrderVO vo = proWorkOrderService.saveProWorkOrder(dto);
         return Result.success(vo);
     }
 
     @PutMapping("/{id}")
+    @RequirePermission(PermissionConstant.ADMIN_WORK_ORDER_MANAGE)
     public Result<ProWorkOrderVO> update(@PathVariable Long id, @Validated @RequestBody ProWorkOrderDTO dto) {
         ProWorkOrderVO vo = proWorkOrderService.updateProWorkOrder(id, dto);
         return Result.success(vo);
     }
 
     @DeleteMapping("/{id}")
+    @RequirePermission(PermissionConstant.ADMIN_WORK_ORDER_MANAGE)
     public Result<Void> delete(@PathVariable Long id) {
         proWorkOrderService.deleteProWorkOrder(id);
         return Result.success();

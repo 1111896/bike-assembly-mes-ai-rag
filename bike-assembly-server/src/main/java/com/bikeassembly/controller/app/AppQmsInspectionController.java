@@ -49,20 +49,29 @@ public class AppQmsInspectionController {
 
     /**
      * GET /app/qms-inspection/list
-     * 获取质检单列表。
+     *
+     * scope:
+     *   mine    — inspector_user_id = 当前用户（我录入/确认的任务）
+     *   pending — status=0 AND inspector_user_id IS NULL（待领取，需 view-pending 权限）
+     *   all     — 全部（需 view-all 权限）
      */
     @GetMapping("/list")
     @RequirePermission(PermissionConstant.APP_INSPECTION_VIEW)
     public Result<List<QmsInspectionVO>> list(@RequestParam(defaultValue = "mine") String scope,
                                                @RequestParam(required = false) Long workOrderId,
                                                @RequestParam(required = false) Long processId) {
+        Long userId = BaseContext.getCurrentId();
         if ("all".equals(scope)) {
-            if (!permissionService.hasPermission(BaseContext.getCurrentId(),
-                    PermissionConstant.APP_INSPECTION_VIEW_ALL)) {
+            if (!permissionService.hasPermission(userId, PermissionConstant.APP_INSPECTION_VIEW_ALL)) {
+                throw new ForbiddenException(MessageConstant.PERMISSION_DENIED);
+            }
+        } else if ("pending".equals(scope)) {
+            if (!permissionService.hasPermission(userId, PermissionConstant.APP_INSPECTION_VIEW_PENDING)) {
                 throw new ForbiddenException(MessageConstant.PERMISSION_DENIED);
             }
         }
-        PageResult<QmsInspectionVO> pageResult = qmsInspectionService.listQmsInspections(1L, 9999L, null, null, null, scope);
+        PageResult<QmsInspectionVO> pageResult = qmsInspectionService.listQmsInspections(
+                1L, 9999L, null, null, null, scope);
         List<QmsInspectionVO> list = pageResult.getRecords();
         if (workOrderId != null) {
             list = list.stream().filter(v -> workOrderId.equals(v.getWorkOrderId())).collect(Collectors.toList());
@@ -75,12 +84,17 @@ public class AppQmsInspectionController {
 
     /**
      * GET /app/qms-inspection/{id}
-     * 获取单条质检单详情。
+     * 获取单条质检单详情。非 view-all 用户只能查看关联自己工单的质检单。
      */
     @GetMapping("/{id}")
     @RequirePermission(PermissionConstant.APP_INSPECTION_VIEW)
     public Result<QmsInspectionVO> getById(@PathVariable Long id) {
         QmsInspectionVO vo = qmsInspectionService.getQmsInspectionById(id);
+        // 归属校验：非 view-all 质检员只能查看关联自己工单的质检单
+        if (!permissionService.hasPermission(BaseContext.getCurrentId(),
+                PermissionConstant.APP_INSPECTION_VIEW_ALL)) {
+            qmsInspectionService.validateInspectionOwnershipForRead(id);
+        }
         return Result.success(vo);
     }
 
@@ -108,6 +122,27 @@ public class AppQmsInspectionController {
         log.info("小程序新建质检单：workOrderId={}, processId={}, result={}, inspector={}",
                 dto.getWorkOrderId(), dto.getProcessId(), dto.getResult(), dto.getInspector());
         QmsInspectionVO vo = qmsInspectionService.saveQmsInspection(dto);
+        return Result.success(vo);
+    }
+
+    /**
+     * PUT /app/qms-inspection/{id}/result
+     * 录入检验结果：更新已有待检质检单，status: 0 → 1。
+     * 检验人由后端根据当前登录用户自动填充。
+     */
+    @PutMapping("/{id}/result")
+    @RequirePermission(PermissionConstant.APP_INSPECTION_CREATE)
+    public Result<QmsInspectionVO> enterResult(@PathVariable Long id,
+                                               @Validated @RequestBody QmsInspectionDTO dto) {
+        dto.setInspectorUserId(null);
+        String inspectorName = userContextHelper.getCurrentUserDisplayName();
+        dto.setInspector(inspectorName);
+        dto.setInspectorUserId(userContextHelper.getCurrentUserId());
+        if (dto.getInspectionTime() == null) {
+            dto.setInspectionTime(LocalDateTime.now());
+        }
+        log.info("小程序录入检验结果：inspectionId={}, result={}, inspector={}", id, dto.getResult(), inspectorName);
+        QmsInspectionVO vo = qmsInspectionService.enterInspectionResult(id, dto);
         return Result.success(vo);
     }
 

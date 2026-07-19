@@ -1,17 +1,24 @@
 package com.bikeassembly.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bikeassembly.constant.MessageConstant;
+import com.bikeassembly.constant.PermissionConstant;
 import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.dto.EqmRepairOrderDTO;
+import com.bikeassembly.entity.BaseEquipment;
+import com.bikeassembly.entity.EqmMaintenance;
 import com.bikeassembly.entity.EqmRepairOrder;
 import com.bikeassembly.exception.BaseException;
+import com.bikeassembly.exception.ForbiddenException;
 import com.bikeassembly.mapper.BaseEquipmentMapper;
 import com.bikeassembly.mapper.EqmRepairOrderMapper;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.EqmRepairOrderService;
+import com.bikeassembly.service.PermissionService;
 import com.bikeassembly.vo.EqmRepairOrderVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
@@ -31,6 +38,10 @@ public class EqmRepairOrderServiceImpl extends ServiceImpl<EqmRepairOrderMapper,
     private EqmRepairOrderMapper eqmRepairOrderMapper;
     @Autowired
     private BaseEquipmentMapper baseEquipmentMapper;
+    @Autowired
+    private com.bikeassembly.mapper.EqmMaintenanceMapper eqmMaintenanceMapper;
+    @Autowired
+    private PermissionService permissionService;
 
     /**
      * 维修状态机：
@@ -41,11 +52,27 @@ public class EqmRepairOrderServiceImpl extends ServiceImpl<EqmRepairOrderMapper,
     private static final String STATUS_COMPLETED = "2";
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public EqmRepairOrderVO saveEqmRepairOrder(EqmRepairOrderDTO dto) {
-        checkEquipmentExists(dto.getEquipmentId());
+        // 锁定设备行（统一加锁顺序：先锁设备，再操作维修单）
+        BaseEquipment equipment = baseEquipmentMapper.selectByIdForUpdate(dto.getEquipmentId());
+        if (equipment == null) {
+            throw new BaseException("设备不存在");
+        }
 
         EqmRepairOrder entity = toEntity(dto);
+        entity.setStatus(STATUS_PENDING);
+        entity.setReporterUserId(BaseContext.getCurrentId());
+        entity.setReportTime(LocalDateTime.now());
+        entity.setHandlerUserId(null);
+        entity.setFinishTime(null);
+        entity.setResultDesc(null);
         eqmRepairOrderMapper.insert(entity);
+
+        // 设备进入不可运行状态（仅当当前为可运行时更新）
+        if (!"1".equals(equipment.getRunningStatus())) {
+            setEquipmentRunningStatus(dto.getEquipmentId(), "1");
+        }
         log.info("新增设备维修工单成功：repairId={}", entity.getRepairId());
 
         return toVO(entity);
@@ -66,13 +93,38 @@ public class EqmRepairOrderServiceImpl extends ServiceImpl<EqmRepairOrderMapper,
             checkEquipmentExists(dto.getEquipmentId());
         }
 
-        // 禁止前端传入 user_id 字段
-        dto.setReporterUserId(null);
-        dto.setHandlerUserId(null);
+        // 拒绝客户端修改受保护字段（Option A：返回业务错误）
+        if (dto.getStatus() != null && !dto.getStatus().equals(existing.getStatus())) {
+            throw new BaseException("状态不允许通过普通编辑修改，请使用接单/完成操作");
+        }
+        if (dto.getHandlerUserId() != null && !dto.getHandlerUserId().equals(existing.getHandlerUserId())) {
+            throw new BaseException("维修人ID不允许修改");
+        }
+        if (dto.getFinishTime() != null && !dto.getFinishTime().equals(existing.getFinishTime())) {
+            throw new BaseException("完成时间不允许修改");
+        }
+        if (dto.getResultDesc() != null && !dto.getResultDesc().equals(existing.getResultDesc())) {
+            throw new BaseException("维修结果不允许通过普通编辑修改，请使用完成操作");
+        }
+        if (dto.getReporterUserId() != null && !dto.getReporterUserId().equals(existing.getReporterUserId())) {
+            throw new BaseException("报修人ID不允许修改");
+        }
+        if (dto.getReportTime() != null) {
+            throw new BaseException("报修时间不允许修改");
+        }
 
         EqmRepairOrder entity = toEntity(dto);
         entity.setRepairId(id);
-        eqmRepairOrderMapper.updateById(entity);
+        entity.setStatus(existing.getStatus());
+        entity.setHandlerUserId(existing.getHandlerUserId());
+        entity.setFinishTime(existing.getFinishTime());
+        entity.setResultDesc(existing.getResultDesc());
+        entity.setReporterUserId(existing.getReporterUserId());
+        entity.setReportTime(existing.getReportTime());
+        int rows = eqmRepairOrderMapper.updateById(entity);
+        if (rows == 0) {
+            throw new BaseException(MessageConstant.DATA_CONCURRENT_MODIFIED);
+        }
         log.info("修改设备维修工单成功：repairId={}", id);
 
         EqmRepairOrder updated = eqmRepairOrderMapper.selectById(id);
@@ -82,28 +134,32 @@ public class EqmRepairOrderServiceImpl extends ServiceImpl<EqmRepairOrderMapper,
     @Override
     @Transactional(rollbackFor = Exception.class)
     public EqmRepairOrderVO acceptEqmRepairOrder(Long id) {
+        // 先验证记录存在
         EqmRepairOrder existing = eqmRepairOrderMapper.selectById(id);
         if (existing == null) {
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
         }
 
-        // 状态机校验：只能从待受理变为维修中
-        if (!STATUS_PENDING.equals(existing.getStatus())) {
-            if (STATUS_REPAIRING.equals(existing.getStatus())) {
-                throw new BaseException("该维修单已被受理，请勿重复操作");
-            }
-            if (STATUS_COMPLETED.equals(existing.getStatus())) {
-                throw new BaseException("已完成的维修单不可再次受理");
-            }
-            throw new BaseException("当前状态不允许受理操作");
+        if (STATUS_COMPLETED.equals(existing.getStatus())) {
+            throw new BaseException("已完成的维修单不可再次受理");
+        }
+        if (STATUS_REPAIRING.equals(existing.getStatus()) && existing.getHandlerUserId() != null) {
+            throw new BaseException("该维修单已被受理，请勿重复操作");
         }
 
         Long currentUserId = BaseContext.getCurrentId();
-        EqmRepairOrder entity = new EqmRepairOrder();
-        entity.setRepairId(id);
-        entity.setStatus(STATUS_REPAIRING);
-        entity.setHandlerUserId(currentUserId);
-        eqmRepairOrderMapper.updateById(entity);
+
+        // 并发安全：条件更新 WHERE id=? AND status='0' AND handler_user_id IS NULL
+        com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<EqmRepairOrder> wrapper = new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<>();
+        wrapper.eq("repair_id", id)
+               .eq("status", STATUS_PENDING)
+               .isNull("handler_user_id")
+               .set("status", STATUS_REPAIRING)
+               .set("handler_user_id", currentUserId);
+        int rows = eqmRepairOrderMapper.update(null, wrapper);
+        if (rows == 0) {
+            throw new BaseException("接单失败：该维修单已被其他维修员接单或状态已变更，请刷新后重试");
+        }
         log.info("受理维修单成功：repairId={}, handlerUserId={}", id, currentUserId);
 
         EqmRepairOrder updated = eqmRepairOrderMapper.selectById(id);
@@ -113,12 +169,18 @@ public class EqmRepairOrderServiceImpl extends ServiceImpl<EqmRepairOrderMapper,
     @Override
     @Transactional(rollbackFor = Exception.class)
     public EqmRepairOrderVO completeEqmRepairOrder(Long id) {
+        // 无DTO调用默认为空结果（向后兼容管理端）
+        return completeEqmRepairOrderWithDto(id, null);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public EqmRepairOrderVO completeEqmRepairOrderWithDto(Long id, com.bikeassembly.dto.CompleteRepairDTO dto) {
         EqmRepairOrder existing = eqmRepairOrderMapper.selectById(id);
         if (existing == null) {
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
         }
 
-        // 状态机校验：只能从维修中变为已完成
         if (!STATUS_REPAIRING.equals(existing.getStatus())) {
             if (STATUS_COMPLETED.equals(existing.getStatus())) {
                 throw new BaseException("该维修单已完成，请勿重复操作");
@@ -129,21 +191,94 @@ public class EqmRepairOrderServiceImpl extends ServiceImpl<EqmRepairOrderMapper,
             throw new BaseException("当前状态不允许完成操作");
         }
 
-        // 归属校验：只有受理人可以完成
         Long currentUserId = BaseContext.getCurrentId();
         if (existing.getHandlerUserId() != null && !existing.getHandlerUserId().equals(currentUserId)) {
             throw new BaseException("只能完成自己受理的维修单");
         }
 
-        EqmRepairOrder entity = new EqmRepairOrder();
-        entity.setRepairId(id);
-        entity.setStatus(STATUS_COMPLETED);
-        entity.setFinishTime(LocalDateTime.now());
-        eqmRepairOrderMapper.updateById(entity);
+        // 锁定设备行（统一加锁顺序：先锁设备，再操作维修单）
+        BaseEquipment equipment = baseEquipmentMapper.selectByIdForUpdate(existing.getEquipmentId());
+        if (equipment == null) {
+            throw new BaseException("关联设备不存在");
+        }
+
+        String resultDesc = dto != null ? dto.getResultDesc() : null;
+
+        // 并发安全：条件更新 WHERE repair_id=? AND status='1' AND handler_user_id=?
+        com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<EqmRepairOrder> wrapper =
+                new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<>();
+        wrapper.eq("repair_id", id)
+               .eq("status", STATUS_REPAIRING)
+               .eq("handler_user_id", currentUserId)
+               .set("status", STATUS_COMPLETED)
+               .set("finish_time", LocalDateTime.now());
+        if (resultDesc != null && !resultDesc.isBlank()) {
+            wrapper.set("result_desc", resultDesc);
+        }
+        int rows = eqmRepairOrderMapper.update(null, wrapper);
+        if (rows == 0) {
+            throw new BaseException("完成失败：维修单状态已变更，请刷新后重试");
+        }
         log.info("完成维修单成功：repairId={}, userId={}", id, currentUserId);
+
+        // 设备状态联动：检查同设备是否还有其他活动维修/维护任务
+        tryRestoreEquipmentStatus(existing.getEquipmentId());
 
         EqmRepairOrder updated = eqmRepairOrderMapper.selectById(id);
         return toVO(updated);
+    }
+
+    /**
+     * 检查设备是否可恢复正常运行状态。
+     * 条件：无其他活动维修单（待维修/维修中）、无进行中保养、设备未停用/报废。
+     */
+    private void tryRestoreEquipmentStatus(Long equipmentId) {
+        BaseEquipment equipment = baseEquipmentMapper.selectById(equipmentId);
+        if (equipment == null) return;
+
+        // 设备已停用(1) → 不恢复
+        if ("1".equals(equipment.getStatus())) {
+            log.info("设备已停用，不恢复运行状态：equipmentId={}", equipmentId);
+            return;
+        }
+
+        // 检查是否还有其他活动维修单
+        Long activeRepairs = eqmRepairOrderMapper.selectCount(
+                new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<EqmRepairOrder>()
+                        .eq("equipment_id", equipmentId)
+                        .in("status", STATUS_PENDING, STATUS_REPAIRING));
+        if (activeRepairs != null && activeRepairs > 0) {
+            log.info("设备仍有活动维修单，保持故障状态：equipmentId={}, activeCount={}",
+                    equipmentId, activeRepairs);
+            return;
+        }
+
+        // 检查是否有进行中保养
+        Long activeMaintenance = eqmMaintenanceMapper.selectCount(
+                new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<EqmMaintenance>()
+                        .eq("equipment_id", equipmentId)
+                        .eq("status", "1"));
+        if (activeMaintenance != null && activeMaintenance > 0) {
+            log.info("设备有进行中保养，不恢复运行状态：equipmentId={}", equipmentId);
+            return;
+        }
+
+        // 条件更新设备运行状态为正常
+        com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<BaseEquipment> eqWrapper =
+                new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<>();
+        eqWrapper.eq("equipment_id", equipmentId).set("running_status", "0");
+        int eqRows = baseEquipmentMapper.update(null, eqWrapper);
+        if (eqRows > 0) {
+            log.info("设备运行状态恢复正常：equipmentId={}", equipmentId);
+        }
+    }
+
+    /** 设置设备运行状态（报修时设为故障） */
+    private void setEquipmentRunningStatus(Long equipmentId, String runningStatus) {
+        com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<BaseEquipment> wrapper = new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<>();
+        wrapper.eq("equipment_id", equipmentId)
+               .set("running_status", runningStatus);
+        baseEquipmentMapper.update(null, wrapper);
     }
 
     @Override

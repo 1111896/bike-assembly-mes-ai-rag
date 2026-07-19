@@ -25,9 +25,12 @@ public class BaseEquipmentDTO implements Serializable {
     private Long unitId;
     /** 规格型号 */
     private String model;
-    /** 设备状态(CHAR(1)) */
+    /** 设备状态: 0=启用 1=禁用 */
     @Size(max = 1, message = "设备状态长度不能超过1")
     private String status;
+    /** 设备运行状态: 0=可运行 1=不可运行(故障/维修中/保养中) */
+    @Size(max = 1, message = "运行状态长度不能超过1")
+    private String runningStatus;
     /** 创建时间 */
     private LocalDateTime createTime;
 }

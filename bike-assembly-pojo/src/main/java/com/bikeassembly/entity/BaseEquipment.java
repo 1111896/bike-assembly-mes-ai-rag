@@ -30,9 +30,12 @@ public class BaseEquipment implements Serializable {
     /** 规格型号 */
     @TableField("model")
     private String model;
-    /** 设备状态 */
+    /** 设备状态（0=启用 1=禁用） */
     @TableField("status")
     private String status;
+    /** 设备运行状态（0=正常 1=故障/维修中） */
+    @TableField("running_status")
+    private String runningStatus;
     /** 创建时间 */
     @TableField("create_time")
     private LocalDateTime createTime;

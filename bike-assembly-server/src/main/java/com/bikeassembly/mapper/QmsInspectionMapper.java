@@ -22,5 +22,7 @@ public interface QmsInspectionMapper extends BaseMapper<QmsInspection> {
                                                 @Param("inspectionNo") String inspectionNo,
                                                 @Param("itemName") String itemName,
                                                 @Param("inspector") String inspector,
-                                                @Param("inspectorUserId") Long inspectorUserId);
+                                                @Param("inspectorUserId") Long inspectorUserId,
+                                                @Param("isPending") Boolean isPending,
+                                                @Param("includePending") Boolean includePending);
 }

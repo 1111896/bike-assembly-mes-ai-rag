@@ -36,6 +36,7 @@ export function updateActiveTab(): void {
   const pages = getCurrentPages()
   if (pages.length > 0) {
     const route = pages[pages.length - 1].route
+    if (!route) return
     const idx = TAB_ROUTES.indexOf(route)
     if (idx !== -1 && idx !== activeTabIndex.value) {
       activeTabIndex.value = idx

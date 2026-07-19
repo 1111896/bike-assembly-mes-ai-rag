@@ -16,8 +16,10 @@ public class QmsInspectionVO implements Serializable {
     private String inspectionNo;
     /** 工单ID */
     private Long workOrderId;
-    /** 工序ID */
+    /** 工序ID（基础工序） */
     private Long processId;
+    /** 工序执行记录ID */
+    private Long processRecordId;
     /** 检验结果 */
     private String result;
     /** 质检明细JSON */

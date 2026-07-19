@@ -67,11 +67,6 @@
           <el-button v-if="row.status === '0'" type="danger" link size="small" @click="handleCancelProcess(row.processRecordId)">取消</el-button>
           <!-- 基础操作（非终态） -->
           <el-button v-if="row.status !== '2' && row.status !== '7' && row.status !== '8'" type="primary" link size="small" @click="handleEdit(row)">编辑</el-button>
-          <el-popconfirm v-if="row.status !== '2' && row.status !== '7' && row.status !== '8'" title="确定删除该工序记录吗？" @confirm="handleDelete(row.processRecordId)">
-            <template #reference>
-              <el-button type="danger" link size="small">删除</el-button>
-            </template>
-          </el-popconfirm>
         </template>
       </el-table-column>
     </el-table>
@@ -96,6 +91,14 @@
       width="560px"
       :close-on-click-modal="false"
     >
+      <el-alert
+        v-if="!isEdit"
+        title="调试功能：仅管理员可用。新增的工序记录初始状态为待开始，开始/报工/质检等操作请通过小程序状态机流程完成。"
+        type="warning"
+        :closable="false"
+        show-icon
+        style="margin-bottom: 16px"
+      />
       <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">
         <el-form-item label="工单 ID" prop="workOrderId">
           <el-input-number
@@ -121,58 +124,6 @@
             style="width: 100%"
           />
         </el-form-item>
-        <el-form-item label="操作员" prop="operator">
-          <el-input v-model="form.operator" placeholder="请输入操作员名称" />
-        </el-form-item>
-        <el-form-item label="开始时间" prop="startTime">
-          <el-date-picker
-            v-model="form.startTime"
-            type="datetime"
-            placeholder="请选择开始时间"
-            value-format="YYYY-MM-DD HH:mm:ss"
-            style="width: 100%"
-          />
-        </el-form-item>
-        <el-form-item label="结束时间" prop="endTime">
-          <el-date-picker
-            v-model="form.endTime"
-            type="datetime"
-            placeholder="请选择结束时间（选填）"
-            value-format="YYYY-MM-DD HH:mm:ss"
-            style="width: 100%"
-          />
-        </el-form-item>
-        <el-form-item label="报工数量" prop="reportQty">
-          <el-input-number
-            v-model="form.reportQty"
-            :min="0"
-            :precision="4"
-            placeholder="请输入报工数量"
-            style="width: 100%"
-          />
-        </el-form-item>
-        <el-form-item label="质检结果" prop="qcResult">
-          <el-select v-model="form.qcResult" placeholder="请选择质检结果（选填）" style="width: 100%" clearable>
-            <el-option label="待检" value="0" />
-            <el-option label="合格" value="1" />
-            <el-option label="不合格" value="2" />
-            <el-option label="待复检" value="3" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="状态" prop="status">
-          <el-select v-model="form.status" placeholder="请选择状态" style="width: 100%">
-            <el-option label="待开始" value="0" />
-            <el-option label="进行中" value="1" />
-            <el-option label="已完成" value="2" />
-            <el-option label="待检" value="3" />
-            <el-option label="检验合格" value="4" />
-            <el-option label="检验不合格" value="5" />
-            <el-option label="返工中" value="6" />
-            <el-option label="已跳过" value="7" />
-            <el-option label="已取消" value="8" />
-            <el-option label="可开工" value="9" />
-          </el-select>
-        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
@@ -188,7 +139,7 @@ import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
 import {
-  getProWorkProcessList, createProWorkProcess, updateProWorkProcess, deleteProWorkProcess,
+  getProWorkProcessList, createProWorkProcess, updateProWorkProcess,
   qcPassWorkProcess, qcFailWorkProcess, reworkStartWorkProcess, reworkCompleteWorkProcess,
   skipWorkProcess, cancelWorkProcess
 } from '@/api/proWorkProcess'
@@ -226,21 +177,14 @@ const form = reactive<ProWorkProcess>({
   endTime: '',
   reportQty: 0,
   qcResult: '',
-  status: '0'
+  status: '0'  // 后端强制覆盖，前端表单不展示
 })
 
-/** 新增和编辑校验规则分开定义，支持后续差异化 */
 function getFormRules(_isEdit: boolean): FormRules {
   return {
     workOrderId: [{ required: true, message: '请输入工单 ID', trigger: 'change' }],
-    processId: [{ required: true, message: '请输入工序 ID', trigger: 'change' }],
-    // equipmentId: 新增和编辑都选填（DB BIGINT NULL）
-    operator: [{ required: true, message: '请输入操作员', trigger: 'blur' }],
-    startTime: [{ required: true, message: '请选择开始时间', trigger: 'change' }],
-    // endTime: 新增和编辑都选填（DB DATETIME NULL，工序可能尚未结束）
-    reportQty: [{ required: true, message: '请输入报工数量', trigger: 'change' }],
-    // qcResult: 新增和编辑都选填（DB VARCHAR(64) NULL，可能尚未检验）
-    status: [{ required: true, message: '请选择状态', trigger: 'change' }]
+    processId: [{ required: true, message: '请输入工序 ID', trigger: 'change' }]
+    // equipmentId: 选填，状态/时间/数量/操作员等由状态机端点控制，不允许手动填写
   }
 }
 
@@ -289,12 +233,6 @@ function resetForm() {
   form.workOrderId = undefined
   form.processId = undefined
   form.equipmentId = undefined
-  form.operator = ''
-  form.startTime = ''
-  form.endTime = ''
-  form.reportQty = 0
-  form.qcResult = ''
-  form.status = '0'
 }
 
 function handleAdd() {
@@ -311,12 +249,6 @@ function handleEdit(row: ProWorkProcess) {
   form.workOrderId = row.workOrderId
   form.processId = row.processId
   form.equipmentId = row.equipmentId
-  form.operator = row.operator
-  form.startTime = row.startTime || ''
-  form.endTime = row.endTime || ''
-  form.reportQty = row.reportQty
-  form.qcResult = row.qcResult || ''
-  form.status = row.status
   rules.value = getFormRules(true)
   dialogVisible.value = true
 }
@@ -338,14 +270,6 @@ async function handleSubmit() {
     fetchList()
   } catch { /* 已在 request 拦截器中处理 */ }
   finally { submitting.value = false }
-}
-
-async function handleDelete(id: number) {
-  try {
-    await deleteProWorkProcess(id)
-    ElMessage.success('删除成功')
-    fetchList()
-  } catch { /* 已在 request 拦截器中处理 */ }
 }
 
 // ==================== V3.4 状态转换操作 ====================
