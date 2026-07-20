@@ -273,7 +273,7 @@ CREATE TABLE `base_route` (
   `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time` DATETIME NULL ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`route_id`),
-  UNIQUE KEY `uk_base_route_route_code` (`route_code`)
+  UNIQUE KEY `uk_route_code_version` (`route_code`, `version`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='工艺路线主表';
 
 -- 基础数据 / 设备台账表

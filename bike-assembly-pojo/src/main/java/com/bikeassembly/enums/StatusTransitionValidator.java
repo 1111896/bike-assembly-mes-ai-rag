@@ -26,7 +26,7 @@ public final class StatusTransitionValidator {
         WORK_ORDER_TRANSITIONS.put(WorkOrderStatus.CREATED,
                 EnumSet.of(WorkOrderStatus.RELEASED, WorkOrderStatus.CANCELLED));
         WORK_ORDER_TRANSITIONS.put(WorkOrderStatus.RELEASED,
-                EnumSet.of(WorkOrderStatus.IN_PROGRESS, WorkOrderStatus.CANCELLED));
+                EnumSet.of(WorkOrderStatus.IN_PROGRESS, WorkOrderStatus.CANCELLED, WorkOrderStatus.CREATED));
         WORK_ORDER_TRANSITIONS.put(WorkOrderStatus.IN_PROGRESS,
                 EnumSet.of(WorkOrderStatus.PAUSED, WorkOrderStatus.COMPLETED));
         WORK_ORDER_TRANSITIONS.put(WorkOrderStatus.PAUSED,

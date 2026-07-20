@@ -94,7 +94,7 @@
   "globalStyle": {
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "自行车组装MES",
-    "navigationBarBackgroundColor": "#2d63ff",
-    "backgroundColor": "#f0f2f5"
+    "navigationBarBackgroundColor": "#ffffff",
+    "backgroundColor": "#f3f6fb"
   }
 }

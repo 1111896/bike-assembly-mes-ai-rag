@@ -1,90 +1,68 @@
 <template>
-  <view class="profile-page">
-    <!-- 用户信息卡片 -->
-    <view class="user-card">
-      <view class="user-card-bg" />
-      <view class="user-info">
-        <view class="avatar-wrap">
-          <image class="avatar" src="/static/icons/default-avatar.svg" mode="aspectFit" />
+  <view class="profile-page" :style="pageStyle">
+    <view class="profile-hero" :style="heroStyle">
+      <view class="profile-orbit" />
+      <view class="page-title-row">
+        <view>
+          <text class="page-kicker">ACCOUNT CENTER</text>
+          <text class="page-title">个人中心</text>
         </view>
+        <view class="login-state"><view class="login-state-dot" /><text>已安全登录</text></view>
+      </view>
+
+      <view class="user-card">
+        <view class="avatar-wrap"><image class="avatar" src="/static/icons/default-avatar.svg" mode="aspectFit" /></view>
         <view class="user-detail">
           <text class="nickname">{{ userStore.nickname || '用户' }}</text>
-          <text class="username">账号：{{ userStore.username || '-' }}</text>
-          <view class="role-tag" v-if="userStore.userInfo?.roleId">
-            <text>{{ roleLabel }}</text>
+          <text class="username">{{ userStore.username || '-' }}</text>
+          <view class="identity-row">
+            <view class="role-tag" v-if="userStore.userInfo?.roleId"><text>{{ roleLabel }}</text></view>
+            <view class="scope-tag"><text>{{ userStore.userInfo?.dataScope === 'ALL' ? '全部数据' : '个人数据' }}</text></view>
           </view>
         </view>
       </view>
     </view>
 
-    <!-- 功能列表 -->
     <view class="menu-section">
-      <!-- 第1组：账号信息 -->
+      <view class="section-label">账号与系统</view>
       <view class="menu-group">
         <view class="menu-item" hover-class="menu-item--hover" @click="onTapItem('account')">
-          <view class="menu-icon-wrap menu-icon-wrap--account">
-            <image class="menu-icon" src="/static/icons/account.svg" mode="aspectFit" />
-          </view>
-          <text class="menu-label">账号信息</text>
-          <view class="menu-right">
-            <text class="menu-value">{{ userStore.username || '-' }}</text>
-            <image class="menu-arrow" src="/static/icons/arrow-right.svg" mode="aspectFit" />
-          </view>
+          <view class="menu-icon-wrap menu-icon-wrap--account"><image class="menu-icon" src="/static/icons/account.svg" mode="aspectFit" /></view>
+          <view class="menu-copy"><text class="menu-label">账号信息</text><text class="menu-desc">查看当前登录账号</text></view>
+          <view class="menu-right"><text class="menu-value">{{ userStore.username || '-' }}</text><image class="menu-arrow" src="/static/icons/arrow-right.svg" mode="aspectFit" /></view>
         </view>
       </view>
 
-      <!-- 第2组：帮助、关于、隐私 -->
+      <view class="section-label section-label--spaced">支持与服务</view>
       <view class="menu-group">
         <view class="menu-item" hover-class="menu-item--hover" @click="onTapItem('help')">
-          <view class="menu-icon-wrap menu-icon-wrap--help">
-            <image class="menu-icon" src="/static/icons/help.svg" mode="aspectFit" />
-          </view>
-          <text class="menu-label">使用帮助</text>
+          <view class="menu-icon-wrap menu-icon-wrap--help"><image class="menu-icon" src="/static/icons/help.svg" mode="aspectFit" /></view>
+          <view class="menu-copy"><text class="menu-label">使用帮助</text><text class="menu-desc">常见操作与问题说明</text></view>
           <image class="menu-arrow" src="/static/icons/arrow-right.svg" mode="aspectFit" />
         </view>
         <view class="menu-divider" />
         <view class="menu-item" hover-class="menu-item--hover" @click="onTapItem('about')">
-          <view class="menu-icon-wrap menu-icon-wrap--about">
-            <image class="menu-icon" src="/static/icons/about.svg" mode="aspectFit" />
-          </view>
-          <text class="menu-label">关于我们</text>
+          <view class="menu-icon-wrap menu-icon-wrap--about"><image class="menu-icon" src="/static/icons/about.svg" mode="aspectFit" /></view>
+          <view class="menu-copy"><text class="menu-label">关于系统</text><text class="menu-desc">自行车装配 MES 移动作业端</text></view>
           <image class="menu-arrow" src="/static/icons/arrow-right.svg" mode="aspectFit" />
         </view>
         <view class="menu-divider" />
         <view class="menu-item" hover-class="menu-item--hover" @click="onTapItem('privacy')">
-          <view class="menu-icon-wrap menu-icon-wrap--privacy">
-            <image class="menu-icon" src="/static/icons/privacy.svg" mode="aspectFit" />
-          </view>
-          <text class="menu-label">隐私政策</text>
+          <view class="menu-icon-wrap menu-icon-wrap--privacy"><image class="menu-icon" src="/static/icons/privacy.svg" mode="aspectFit" /></view>
+          <view class="menu-copy"><text class="menu-label">隐私政策</text><text class="menu-desc">了解数据与隐私保护</text></view>
           <image class="menu-arrow" src="/static/icons/arrow-right.svg" mode="aspectFit" />
         </view>
-      </view>
-
-      <!-- 第3组：版本信息 -->
-      <view class="menu-group">
+        <view class="menu-divider" />
         <view class="menu-item" hover-class="menu-item--hover" @click="onTapItem('version')">
-          <view class="menu-icon-wrap menu-icon-wrap--version">
-            <image class="menu-icon" src="/static/icons/version.svg" mode="aspectFit" />
-          </view>
-          <text class="menu-label">版本信息</text>
-          <view class="menu-right">
-            <text class="menu-value">v1.0.0</text>
-            <image class="menu-arrow" src="/static/icons/arrow-right.svg" mode="aspectFit" />
-          </view>
+          <view class="menu-icon-wrap menu-icon-wrap--version"><image class="menu-icon" src="/static/icons/version.svg" mode="aspectFit" /></view>
+          <view class="menu-copy"><text class="menu-label">版本信息</text><text class="menu-desc">当前移动端构建版本</text></view>
+          <view class="menu-right"><text class="menu-value">v1.0.0</text><image class="menu-arrow" src="/static/icons/arrow-right.svg" mode="aspectFit" /></view>
         </view>
       </view>
     </view>
 
-    <!-- 退出登录按钮 -->
-    <view class="logout-section">
-      <view class="logout-btn" hover-class="logout-btn--hover" @click="handleLogout">
-        <text class="logout-text">退出登录</text>
-      </view>
-    </view>
-
-    <!-- 底部安全占位 -->
+    <view class="logout-section"><view class="logout-btn" hover-class="logout-btn--hover" @click="handleLogout"><text class="logout-text">退出当前账号</text></view></view>
     <view class="bottom-placeholder" />
-    <!-- 自定义底部导航栏 -->
     <TabBar />
   </view>
 </template>
@@ -98,6 +76,17 @@ import { updateActiveTab } from '@/stores/tabBar'
 import TabBar from '@/components/tab-bar/index.vue'
 
 const userStore = useUserStore()
+
+/** 获取系统安全区信息，处理自定义导航栏下的顶部/底部适配 */
+const systemInfo = uni.getSystemInfoSync()
+const statusBarHeightPx = systemInfo.statusBarHeight ?? 20
+const safeAreaBottomPx = systemInfo.safeAreaInsets?.bottom ?? 0
+
+/** 页面级安全区样式 */
+const pageStyle = `--safe-bottom: ${safeAreaBottomPx}px;`
+
+/** hero 顶部样式：状态栏高度 + 26rpx 呼吸空间 */
+const heroStyle = `padding-top: ${statusBarHeightPx + 13}px;`
 
 /** 角色标签 */
 const roleLabel = computed(() => {
@@ -155,193 +144,43 @@ async function handleLogout(): Promise<void> {
 </script>
 
 <style scoped>
-.profile-page {
-  min-height: 100vh;
-  background: #f5f7fa;
-  padding-bottom: constant(safe-area-inset-bottom);
-  padding-bottom: env(safe-area-inset-bottom);
-}
-
-/* ========== 用户信息卡片 ========== */
-.user-card {
-  position: relative;
-  overflow: hidden;
-  padding-top: calc(env(safe-area-inset-top, 0rpx) + 32rpx);
-  padding-bottom: 48rpx;
-}
-
-.user-card-bg {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 300rpx;
-  background: linear-gradient(180deg, #2d63ff 0%, #5580ff 100%);
-  border-radius: 0 0 40rpx 40rpx;
-}
-
-.user-info {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  padding: 0 36rpx;
-  margin-top: 24rpx;
-}
-
-.avatar-wrap {
-  flex-shrink: 0;
-}
-
-.avatar {
-  width: 112rpx;
-  height: 112rpx;
-  border-radius: 50%;
-  border: 3rpx solid rgba(255, 255, 255, 0.35);
-  background: rgba(255, 255, 255, 0.15);
-}
-
-.user-detail {
-  margin-left: 24rpx;
-  display: flex;
-  flex-direction: column;
-}
-
-.nickname {
-  font-size: 38rpx;
-  font-weight: 700;
-  color: #ffffff;
-  letter-spacing: 2rpx;
-  line-height: 1.3;
-}
-
-.username {
-  font-size: 24rpx;
-  color: rgba(255, 255, 255, 0.7);
-  margin-top: 8rpx;
-}
-
-.role-tag {
-  display: inline-flex;
-  align-self: flex-start;
-  background: rgba(255, 255, 255, 0.2);
-  padding: 6rpx 18rpx;
-  border-radius: 20rpx;
-  margin-top: 12rpx;
-}
-
-.role-tag text {
-  font-size: 22rpx;
-  color: #ffffff;
-}
-
-/* ========== 菜单列表 ========== */
-.menu-section {
-  padding: 24rpx 28rpx 0;
-}
-
-.menu-group {
-  background: #ffffff;
-  border-radius: 20rpx;
-  margin-bottom: 16rpx;
-  border: 1rpx solid #eef0f5;
-  overflow: hidden;
-}
-
-.menu-item {
-  display: flex;
-  align-items: center;
-  padding: 28rpx 24rpx;
-  transition: background 0.15s ease;
-}
-
-.menu-item--hover {
-  background: #f5f6f8;
-}
-
-.menu-divider {
-  height: 1rpx;
-  background: #f2f3f5;
-  margin-left: 88rpx;
-}
-
-.menu-icon-wrap {
-  width: 44rpx;
-  height: 44rpx;
-  border-radius: 12rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  margin-right: 20rpx;
-}
-
-.menu-icon-wrap--account { background: #eef2ff; }
-.menu-icon-wrap--help { background: #f0faf4; }
-.menu-icon-wrap--about { background: #eff6ff; }
-.menu-icon-wrap--privacy { background: #f3f0ff; }
-.menu-icon-wrap--version { background: #f2f3f5; }
-
-.menu-icon {
-  width: 28rpx;
-  height: 28rpx;
-  flex-shrink: 0;
-}
-
-.menu-label {
-  font-size: 28rpx;
-  color: #1d2129;
-  flex: 1;
-  font-weight: 400;
-}
-
-.menu-right {
-  display: flex;
-  align-items: center;
-}
-
-.menu-value {
-  font-size: 26rpx;
-  color: #86909c;
-  margin-right: 8rpx;
-}
-
-.menu-arrow {
-  width: 28rpx;
-  height: 28rpx;
-  flex-shrink: 0;
-  opacity: 0.35;
-}
-
-/* ========== 退出登录 ========== */
-.logout-section {
-  padding: 40rpx 28rpx 0;
-}
-
-.logout-btn {
-  width: 100%;
-  height: 96rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #ffffff;
-  border-radius: 20rpx;
-  border: 1rpx solid #fde2e2;
-  transition: background 0.15s ease;
-}
-
-.logout-btn--hover {
-  background: #fef5f5;
-}
-
-.logout-text {
-  font-size: 28rpx;
-  font-weight: 500;
-  color: #f53f3f;
-}
-
-/* ========== 底部安全占位 ========== */
-.bottom-placeholder {
-  height: calc(120rpx + env(safe-area-inset-bottom, 0rpx));
-}
+.profile-page { min-height: 100vh; background: #f3f6fb; padding-bottom: var(--safe-bottom); }
+.profile-hero { position: relative; padding-right: 28rpx; padding-bottom: 48rpx; padding-left: 28rpx; overflow: hidden; background: linear-gradient(145deg, #0f2747 0%, #173d70 65%, #1d4f91 100%); }
+.profile-orbit { position: absolute; width: 330rpx; height: 330rpx; top: -180rpx; right: -100rpx; border: 1rpx solid rgba(255,255,255,.1); border-radius: 50%; }
+.page-title-row { position: relative; z-index: 2; display: flex; align-items: flex-end; justify-content: space-between; }
+.page-title-row > view:first-child { display: flex; flex-direction: column; }
+.page-kicker { color: rgba(255,255,255,.45); font-size: 18rpx; letter-spacing: 3rpx; }
+.page-title { margin-top: 5rpx; color: #fff; font-size: 36rpx; font-weight: 700; }
+.login-state { display: flex; align-items: center; padding: 7rpx 14rpx; border-radius: 999rpx; background: rgba(15,23,42,.2); color: rgba(255,255,255,.72); font-size: 20rpx; }
+.login-state-dot { width: 9rpx; height: 9rpx; margin-right: 8rpx; border-radius: 50%; background: #4ade80; }
+.user-card { position: relative; z-index: 2; display: flex; align-items: center; margin-top: 30rpx; padding: 28rpx; border: 1rpx solid rgba(255,255,255,.14); border-radius: 28rpx; background: rgba(255,255,255,.1); backdrop-filter: blur(12rpx); }
+.avatar-wrap { display: flex; align-items: center; justify-content: center; width: 114rpx; height: 114rpx; flex-shrink: 0; border: 1rpx solid rgba(255,255,255,.2); border-radius: 28rpx; background: rgba(255,255,255,.1); }
+.avatar { width: 88rpx; height: 88rpx; }
+.user-detail { display: flex; min-width: 0; flex: 1; flex-direction: column; margin-left: 22rpx; }
+.nickname { overflow: hidden; color: #fff; font-size: 36rpx; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.username { margin-top: 5rpx; color: rgba(255,255,255,.58); font-size: 23rpx; }
+.identity-row { display: flex; align-items: center; margin-top: 14rpx; }
+.role-tag, .scope-tag { display: inline-flex; padding: 6rpx 14rpx; border-radius: 999rpx; background: rgba(255,255,255,.12); color: rgba(255,255,255,.82); font-size: 20rpx; }
+.scope-tag { margin-left: 10rpx; }
+.menu-section { padding: 28rpx 28rpx 0; }
+.section-label { margin: 0 4rpx 14rpx; color: #64748b; font-size: 23rpx; font-weight: 600; }
+.section-label--spaced { margin-top: 26rpx; }
+.menu-group { overflow: hidden; border: 1rpx solid #e5ebf3; border-radius: 24rpx; background: #fff; box-shadow: 0 8rpx 26rpx rgba(30,64,175,.045); }
+.menu-item { display: flex; align-items: center; min-height: 112rpx; padding: 22rpx 22rpx; transition: background .15s ease; }
+.menu-item--hover { background: #f7f9fc; }
+.menu-divider { height: 1rpx; margin-left: 88rpx; background: #edf1f6; }
+.menu-icon-wrap { display: flex; align-items: center; justify-content: center; width: 52rpx; height: 52rpx; flex-shrink: 0; margin-right: 18rpx; border-radius: 15rpx; }
+.menu-icon-wrap--account { background: #eaf1ff; } .menu-icon-wrap--help { background: #eaf8ef; } .menu-icon-wrap--about { background: #eaf7fd; } .menu-icon-wrap--privacy { background: #f4efff; } .menu-icon-wrap--version { background: #eef2f7; }
+.menu-icon { width: 30rpx; height: 30rpx; }
+.menu-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; }
+.menu-label { color: #172033; font-size: 28rpx; font-weight: 600; }
+.menu-desc { margin-top: 5rpx; overflow: hidden; color: #8a98aa; font-size: 21rpx; text-overflow: ellipsis; white-space: nowrap; }
+.menu-right { display: flex; align-items: center; max-width: 210rpx; }
+.menu-value { margin-right: 7rpx; overflow: hidden; color: #7b8aa0; font-size: 23rpx; text-overflow: ellipsis; white-space: nowrap; }
+.menu-arrow { width: 28rpx; height: 28rpx; flex-shrink: 0; opacity: .38; }
+.logout-section { padding: 32rpx 28rpx 0; }
+.logout-btn { display: flex; width: 100%; height: 92rpx; align-items: center; justify-content: center; border: 1rpx solid #f4d5d5; border-radius: 20rpx; background: #fff; }
+.logout-btn--hover { background: #fff6f6; }
+.logout-text { color: #ef4444; font-size: 27rpx; font-weight: 600; }
+.bottom-placeholder { height: calc(154rpx + var(--safe-bottom)); }
 </style>

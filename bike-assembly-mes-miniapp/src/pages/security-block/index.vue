@@ -89,7 +89,7 @@ async function handleLogout(): Promise<void> {
   flex-direction: column;
   align-items: center;
   min-height: 100vh;
-  background: #f5f7fa;
+  background: #f3f6fb;
   padding: 120rpx 48rpx 0;
   box-sizing: border-box;
 }
@@ -131,7 +131,7 @@ async function handleLogout(): Promise<void> {
 
 .block-desc {
   font-size: 28rpx;
-  color: #4e5969;
+  color: #475569;
   line-height: 1.6;
   text-align: center;
   margin-bottom: 32rpx;
@@ -139,8 +139,8 @@ async function handleLogout(): Promise<void> {
 
 .rules-card {
   width: 100%;
-  background: #f7f8fa;
-  border-radius: 16rpx;
+  background: #f7f9fc;
+  border-radius: 18rpx;
   padding: 24rpx 28rpx;
   margin-bottom: 36rpx;
   box-sizing: border-box;
@@ -149,7 +149,7 @@ async function handleLogout(): Promise<void> {
 .rules-title {
   font-size: 26rpx;
   font-weight: 600;
-  color: #1d2129;
+  color: #172033;
   margin-bottom: 14rpx;
   display: block;
 }
@@ -162,14 +162,14 @@ async function handleLogout(): Promise<void> {
 
 .rule-dot {
   font-size: 24rpx;
-  color: #86909c;
+  color: #7b8aa0;
   margin-right: 10rpx;
   line-height: 1.6;
 }
 
 .rule-text {
   font-size: 24rpx;
-  color: #86909c;
+  color: #7b8aa0;
   line-height: 1.6;
   flex: 1;
 }
@@ -178,11 +178,11 @@ async function handleLogout(): Promise<void> {
   width: 100%;
   height: 88rpx;
   line-height: 88rpx;
-  background: #f53f3f;
+  background: #ef4444;
   color: #ffffff;
   font-size: 30rpx;
   font-weight: 600;
-  border-radius: 16rpx;
+  border-radius: 18rpx;
   border: none;
 }
 
@@ -192,7 +192,7 @@ async function handleLogout(): Promise<void> {
 
 .hint-text {
   font-size: 24rpx;
-  color: #c9cdd4;
+  color: #a7b1c2;
   margin-top: 20rpx;
 }
 </style>

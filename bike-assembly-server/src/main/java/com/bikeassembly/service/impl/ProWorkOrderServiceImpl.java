@@ -45,7 +45,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -348,15 +351,24 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
             throw new BaseException("当前状态[" + status.getLabel() + "]不可取消指派");
         }
 
-        ProWorkOrder entity = new ProWorkOrder();
-        entity.setWorkOrderId(workOrderId);
-        entity.setAssigneeUserId(null);
-        entity.setVersion(existing.getVersion());
-        int rows = proWorkOrderMapper.updateById(entity);
+        // 使用 LambdaUpdateWrapper 显式 set null，因为 MyBatis-Plus updateById 默认忽略 null 字段
+        LambdaUpdateWrapper<ProWorkOrder> wrapper = new LambdaUpdateWrapper<>();
+        wrapper.eq(ProWorkOrder::getWorkOrderId, workOrderId)
+               .eq(ProWorkOrder::getVersion, existing.getVersion())
+               .set(ProWorkOrder::getAssigneeUserId, null)
+               .set(ProWorkOrder::getVersion, existing.getVersion() + 1);
+
+        // 已下达状态取消指派 → 回退到已创建（无人执行的已下达工单没有意义）
+        if (status == WorkOrderStatus.RELEASED) {
+            wrapper.set(ProWorkOrder::getStatus, WorkOrderStatus.CREATED.getCode());
+        }
+
+        int rows = proWorkOrderMapper.update(null, wrapper);
         if (rows == 0) {
             throw new StateMachineException(MessageConstant.DATA_CONCURRENT_MODIFIED);
         }
-        log.info("取消指派成功：workOrderId={}, oldAssigneeUserId={}", workOrderId, existing.getAssigneeUserId());
+        String newStatus = status == WorkOrderStatus.RELEASED ? WorkOrderStatus.CREATED.getLabel() : status.getLabel();
+        log.info("取消指派成功：workOrderId={}, oldAssigneeUserId={}, status={}", workOrderId, existing.getAssigneeUserId(), newStatus);
 
         ProWorkOrder updated = proWorkOrderMapper.selectById(workOrderId);
         return toVO(updated);
@@ -468,6 +480,10 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
         }
     }
 
+    /**
+     * 下达前预校验：路线存在/启用/产品匹配 + 每道工序存在/启用 + stepSeq 合法性。
+     * V3.6: 直接读取 processId 和 stepSeq，禁止兜底解析 process_code / seq / 数组下标。
+     */
     private void validateRouteAndProcessesBeforeRelease(ProWorkOrder workOrder) {
         Long routeId = workOrder.getRouteId();
         BaseRoute route = baseRouteMapper.selectById(routeId);
@@ -499,17 +515,26 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
             throw new BaseException("工艺路线没有工序明细：routeId=" + routeId);
         }
 
-        // 收集并校验每道工序的 processId 和 seq
-        java.util.Set<Integer> seqSet = new java.util.HashSet<>();
+        // 逐步骤校验：直接读取 processId 和 stepSeq，不做任何兜底
+        Set<Integer> seqSet = new HashSet<>();
         int maxSeq = 0;
         for (int i = 0; i < steps.size(); i++) {
             JsonNode step = steps.get(i);
 
-            Long processId = resolveProcessIdFromStep(step);
-            if (processId == null) {
+            // processId：必须存在且为有效数字
+            if (!step.has("processId")) {
                 throw new BaseException(String.format(
-                        "工艺路线第%d步缺少工序标识（需要 processId 或 process_code）：routeId=%d",
-                        i + 1, routeId));
+                        "工艺路线第%d步缺少processId：routeId=%d", i + 1, routeId));
+            }
+            JsonNode pidNode = step.get("processId");
+            if (!pidNode.isNumber()) {
+                throw new BaseException(String.format(
+                        "工艺路线第%d步processId必须为数字：routeId=%d", i + 1, routeId));
+            }
+            Long processId = pidNode.asLong();
+            if (processId <= 0) {
+                throw new BaseException(String.format(
+                        "工艺路线第%d步processId必须大于0：routeId=%d", i + 1, routeId));
             }
 
             BaseProcess process = baseProcessMapper.selectById(processId);
@@ -517,34 +542,58 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
                 throw new BaseException("工序不存在：processId=" + processId);
             }
             if (!"0".equals(process.getStatus())) {
-                throw new BaseException("工序已禁用：" + process.getProcessName() + "（processId=" + processId + "）");
+                throw new BaseException("基础工序已禁用：" + process.getProcessName()
+                        + "（processId=" + processId + "）");
             }
 
-            int stepSeq = resolveStepSeqFromStep(step, i);
+            // stepSeq：必须存在且为有效数字，禁止兜底
+            if (!step.has("stepSeq")) {
+                throw new BaseException(String.format(
+                        "工艺路线第%d步缺少stepSeq：routeId=%d", i + 1, routeId));
+            }
+            JsonNode seqNode = step.get("stepSeq");
+            if (!seqNode.isNumber()) {
+                throw new BaseException(String.format(
+                        "工艺路线第%d步stepSeq必须为数字：routeId=%d", i + 1, routeId));
+            }
+            int stepSeq = seqNode.asInt();
             if (stepSeq <= 0) {
-                throw new BaseException(String.format("工序顺序号必须大于0：stepSeq=%d", stepSeq));
+                throw new BaseException(String.format(
+                        "工序顺序号必须大于0：stepSeq=%d", stepSeq));
             }
             if (!seqSet.add(stepSeq)) {
-                throw new BaseException(String.format("工序顺序号重复：stepSeq=%d", stepSeq));
+                throw new BaseException(String.format(
+                        "工序顺序号重复：stepSeq=%d", stepSeq));
             }
             if (stepSeq > maxSeq) {
                 maxSeq = stepSeq;
             }
         }
 
-        // 校验 seq 从 1 开始连续排列，不允许缺号
+        // 校验从 1 开始连续排列，不允许缺号
         if (maxSeq != steps.size()) {
             throw new BaseException(String.format(
-                    "工序顺序号不连续：共%d道工序，最大序号为%d，存在缺号", steps.size(), maxSeq));
+                    "工序顺序号不连续：共%d道工序，最大序号为%d，存在缺号",
+                    steps.size(), maxSeq));
         }
     }
 
     /**
      * 根据工艺路线生成工序执行记录。
      * 前置条件：validateRouteAndProcessesBeforeRelease 已通过。
+     * V3.6: 直接读取 processId 和 stepSeq，禁止任何兜底行为。
      * [数据库操作] 逐条插入 pro_work_process 记录，依赖唯一索引 (work_order_id, step_seq) 防并发重复
      */
     private void generateProcessRecords(Long workOrderId, Long routeId) {
+        // 检查是否已有工序记录（如取消指派回退后重新下达）
+        Long existingCount = proWorkProcessMapper.selectCount(
+                new LambdaQueryWrapper<ProWorkProcess>()
+                        .eq(ProWorkProcess::getWorkOrderId, workOrderId));
+        if (existingCount != null && existingCount > 0) {
+            log.info("工序记录已存在（如回退后重新下达），跳过生成：workOrderId={}", workOrderId);
+            return;
+        }
+
         BaseRoute route = baseRouteMapper.selectById(routeId);
         if (route == null) {
             throw new BaseException("工艺路线不存在：routeId=" + routeId);
@@ -558,128 +607,71 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
             throw new BaseException("工艺路线 steps_json 解析失败：routeId=" + routeId);
         }
 
-        // 构建步骤列表并按 seq 排序
-        java.util.List<JsonNode> stepList = new java.util.ArrayList<>();
+        // 1. 内部记录类
+        record ParsedRouteStep(Long processId, int stepSeq) {}
+
+        // 2. 直接解析：只读取 processId 和 stepSeq，不做兜底
+        List<ParsedRouteStep> parsedSteps = new ArrayList<>();
         for (int i = 0; i < steps.size(); i++) {
-            stepList.add(steps.get(i));
+            JsonNode step = steps.get(i);
+
+            // 直接读取 processId（校验阶段已确保字段存在）
+            if (!step.has("processId") || !step.get("processId").isNumber()) {
+                throw new BaseException(String.format(
+                        "工艺路线第%d步processId缺失或非数字：routeId=%d", i + 1, routeId));
+            }
+            Long processId = step.get("processId").asLong();
+
+            // 直接读取 stepSeq（校验阶段已确保字段存在），禁止兜底
+            if (!step.has("stepSeq") || !step.get("stepSeq").isNumber()) {
+                throw new BaseException(String.format(
+                        "工艺路线第%d步stepSeq缺失或非数字：routeId=%d", i + 1, routeId));
+            }
+            int stepSeq = step.get("stepSeq").asInt();
+
+            parsedSteps.add(new ParsedRouteStep(processId, stepSeq));
         }
-        stepList.sort((a, b) -> {
-            int seqA = resolveStepSeqFromStep(a, 0);
-            int seqB = resolveStepSeqFromStep(b, 0);
-            return Integer.compare(seqA, seqB);
-        });
 
-        int generatedCount = 0;
-        for (int i = 0; i < stepList.size(); i++) {
-            JsonNode step = stepList.get(i);
-            Long processId = resolveProcessIdFromStep(step);
-            int stepSeq = resolveStepSeqFromStep(step, i);
+        // 3. 按 stepSeq 升序排序
+        parsedSteps.sort(Comparator.comparingInt(ParsedRouteStep::stepSeq));
 
-            // 安全网：再次校验工序存在且启用
-            BaseProcess process = baseProcessMapper.selectById(processId);
+        // 4. 生成工序记录
+        for (int i = 0; i < parsedSteps.size(); i++) {
+            ParsedRouteStep step = parsedSteps.get(i);
+
+            // 安全校验（防止脏数据绕过预校验）
+            BaseProcess process = baseProcessMapper.selectById(step.processId());
             if (process == null) {
-                throw new BaseException("工序不存在：processId=" + processId);
+                throw new BaseException("工序不存在：processId=" + step.processId());
             }
             if (!"0".equals(process.getStatus())) {
-                throw new BaseException("工序已禁用：" + process.getProcessName());
+                throw new BaseException("基础工序已禁用：" + process.getProcessName());
             }
 
             ProWorkProcess record = new ProWorkProcess();
             record.setWorkOrderId(workOrderId);
-            record.setProcessId(processId);
-            record.setStepSeq(stepSeq);
-            // 第一道工序初始化为可开工(READY)，后续为待开始(PENDING)
+            record.setProcessId(step.processId());
+            record.setStepSeq(step.stepSeq());
+
+            // stepSeq 最小的为 READY（可开工），其余为 PENDING（待开始）
             record.setStatus(i == 0
                     ? WorkProcessStatus.READY.getCode()
                     : WorkProcessStatus.PENDING.getCode());
+
             record.setReportQty(java.math.BigDecimal.ZERO);
             record.setVersion(0);
             record.setReworkCount(0);
             record.setCreateTime(java.time.LocalDateTime.now());
 
             proWorkProcessMapper.insert(record);
-            generatedCount++;
 
             // 写工序状态日志
             statusTransitionLogService.logTransition("WORK_PROCESS", record.getProcessRecordId(),
                     null, record.getStatus(), "auto_generate", "工单下达自动生成");
         }
 
-        log.info("工单下达自动生成工序记录完成：workOrderId={}, 共生成{}道工序", workOrderId, generatedCount);
-    }
-
-    /**
-     * 从 steps_json 的单个步骤节点解析 processId。
-     * 优先直接读取 "processId" 字段，其次通过 "process_code" 或 "processCode" 查找 base_process。
-     */
-    private Long resolveProcessIdFromStep(JsonNode step) {
-        // 方式1：直接包含 processId
-        if (step.has("processId")) {
-            JsonNode pidNode = step.get("processId");
-            if (pidNode.isInt() || pidNode.isLong()) {
-                return pidNode.asLong();
-            }
-            if (pidNode.isTextual()) {
-                try {
-                    return Long.parseLong(pidNode.asText());
-                } catch (NumberFormatException e) {
-                    log.warn("processId 为非数字字符串：{}", pidNode.asText());
-                }
-            }
-        }
-
-        // 方式2：通过 process_code（snake_case）或 processCode（camelCase）查找
-        String processCode = null;
-        if (step.has("process_code")) {
-            processCode = step.get("process_code").asText();
-        } else if (step.has("processCode")) {
-            processCode = step.get("processCode").asText();
-        }
-        if (processCode != null && !processCode.isBlank()) {
-            BaseProcess process = baseProcessMapper.selectOne(
-                    new LambdaQueryWrapper<BaseProcess>()
-                            .eq(BaseProcess::getProcessCode, processCode));
-            if (process != null) {
-                return process.getProcessId();
-            }
-            log.warn("根据 process_code/processCode 未找到工序：{}", processCode);
-        }
-
-        return null;
-    }
-
-    /**
-     * 从 steps_json 的单个步骤节点解析工序顺序号。
-     * 优先使用 "seq" 或 "stepSeq" 字段，其次使用数组下标 + 1。
-     */
-    private int resolveStepSeqFromStep(JsonNode step, int arrayIndex) {
-        // 方式1：seq（snake_case 缩写）
-        if (step.has("seq")) {
-            JsonNode seqNode = step.get("seq");
-            int seq = parseSeqNode(seqNode);
-            if (seq > 0) return seq;
-        }
-        // 方式2：stepSeq（camelCase）
-        if (step.has("stepSeq")) {
-            JsonNode seqNode = step.get("stepSeq");
-            int seq = parseSeqNode(seqNode);
-            if (seq > 0) return seq;
-        }
-        return arrayIndex + 1;
-    }
-
-    private int parseSeqNode(JsonNode seqNode) {
-        if (seqNode.isInt() || seqNode.isLong()) {
-            return seqNode.asInt();
-        }
-        if (seqNode.isTextual()) {
-            try {
-                return Integer.parseInt(seqNode.asText());
-            } catch (NumberFormatException e) {
-                log.warn("seq/stepSeq 为非数字字符串：{}", seqNode.asText());
-            }
-        }
-        return 0;
+        log.info("工单下达自动生成工序记录完成：workOrderId={}, 共生成{}道工序",
+                workOrderId, parsedSteps.size());
     }
 
     @Override

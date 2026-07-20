@@ -8,7 +8,7 @@
           class="search-input"
           v-model="searchText"
           placeholder="搜索工单编号或产品名称"
-          placeholder-style="color: #c9cdd4"
+          placeholder-style="color: #a7b1c2"
           confirm-type="search"
           @confirm="onSearch"
         />
@@ -254,7 +254,7 @@ function goToDetail(workOrderId: number): void {
 <style scoped>
 .wo-page {
   min-height: 100vh;
-  background: #f5f7fa;
+  background: #f3f6fb;
   padding-bottom: env(safe-area-inset-bottom);
 }
 
@@ -267,8 +267,8 @@ function goToDetail(workOrderId: number): void {
 .search-input-wrap {
   display: flex;
   align-items: center;
-  background: #f7f8fa;
-  border-radius: 16rpx;
+  background: #f7f9fc;
+  border-radius: 18rpx;
   padding: 0 24rpx;
   height: 72rpx;
 }
@@ -283,12 +283,12 @@ function goToDetail(workOrderId: number): void {
 .search-input {
   flex: 1;
   font-size: 28rpx;
-  color: #1d2129;
+  color: #172033;
 }
 
 .search-clear {
   font-size: 28rpx;
-  color: #c9cdd4;
+  color: #a7b1c2;
   padding: 8rpx;
 }
 
@@ -313,8 +313,8 @@ function goToDetail(workOrderId: number): void {
   height: 56rpx;
   padding: 0 24rpx;
   font-size: 26rpx;
-  color: #4e5969;
-  background: #f2f3f5;
+  color: #475569;
+  background: #eff3f8;
   border-radius: 28rpx;
   margin-right: 12rpx;
   flex-shrink: 0;
@@ -323,7 +323,7 @@ function goToDetail(workOrderId: number): void {
 
 .filter-tag--active {
   color: #ffffff;
-  background: #2d63ff;
+  background: #2563eb;
 }
 
 /* ========== 状态区域 ========== */
@@ -345,22 +345,22 @@ function goToDetail(workOrderId: number): void {
 .empty-title {
   font-size: 28rpx;
   font-weight: 500;
-  color: #4e5969;
+  color: #475569;
   margin-bottom: 10rpx;
 }
 
 .empty-desc {
   font-size: 24rpx;
-  color: #86909c;
+  color: #7b8aa0;
 }
 
 .state-text {
   font-size: 28rpx;
-  color: #86909c;
+  color: #7b8aa0;
 }
 
 .state-text--error {
-  color: #f53f3f;
+  color: #ef4444;
   margin-bottom: 24rpx;
 }
 
@@ -371,8 +371,8 @@ function goToDetail(workOrderId: number): void {
   align-items: center;
   justify-content: center;
   background: #ffffff;
-  border: 1rpx solid #2d63ff;
-  border-radius: 16rpx;
+  border: 1rpx solid #2563eb;
+  border-radius: 18rpx;
   transition: background 0.15s ease;
 }
 
@@ -382,7 +382,7 @@ function goToDetail(workOrderId: number): void {
 
 .retry-text {
   font-size: 26rpx;
-  color: #2d63ff;
+  color: #2563eb;
   font-weight: 500;
 }
 
@@ -393,10 +393,10 @@ function goToDetail(workOrderId: number): void {
 
 .wo-card {
   background: #ffffff;
-  border-radius: 20rpx;
+  border-radius: 24rpx;
   padding: 28rpx;
   margin-bottom: 16rpx;
-  border: 1rpx solid #eef0f5;
+  border: 1rpx solid #e5ebf3;
 }
 
 .wo-card:active {
@@ -413,7 +413,7 @@ function goToDetail(workOrderId: number): void {
 .wo-no {
   font-size: 30rpx;
   font-weight: 600;
-  color: #1d2129;
+  color: #172033;
 }
 
 /* 状态标签 */
@@ -425,43 +425,43 @@ function goToDetail(workOrderId: number): void {
 }
 
 .status-tag--pending {
-  color: #ff7d00;
+  color: #f59e0b;
   background: #fff7ed;
 }
 
 .status-tag--in-progress {
-  color: #2d63ff;
+  color: #2563eb;
   background: #e8f3ff;
 }
 
 .status-tag--completed {
-  color: #00b42a;
+  color: #16a34a;
   background: #e8f8ec;
 }
 
 .status-tag--closed {
-  color: #86909c;
-  background: #f2f3f5;
+  color: #7b8aa0;
+  background: #eff3f8;
 }
 
 .status-tag--released {
-  color: #ff7d00;
+  color: #f59e0b;
   background: #fff7ed;
 }
 
 .status-tag--paused {
-  color: #ff7d00;
+  color: #f59e0b;
   background: #fff7ed;
 }
 
 .status-tag--cancelled {
-  color: #f53f3f;
+  color: #ef4444;
   background: #ffeceb;
 }
 
 .status-tag--default {
-  color: #4e5969;
-  background: #f2f3f5;
+  color: #475569;
+  background: #eff3f8;
 }
 
 .wo-card-body {
@@ -478,13 +478,13 @@ function goToDetail(workOrderId: number): void {
 
 .wo-info-label {
   font-size: 26rpx;
-  color: #86909c;
+  color: #7b8aa0;
   flex-shrink: 0;
 }
 
 .wo-info-value {
   font-size: 26rpx;
-  color: #4e5969;
+  color: #475569;
   text-align: right;
   max-width: 400rpx;
 }

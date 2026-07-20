@@ -22,8 +22,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.math.BigDecimal;
-
 @RestController
 @RequestMapping("/admin/pro-work-process")
 @Slf4j
@@ -121,15 +119,14 @@ public class ProWorkProcessController {
 
     /**
      * PUT /admin/pro-work-process/{id}/skip
-     * 跳过工序。
+     * 跳过工序（已禁用：当前系统不允许直接跳过工序，请通过工艺路线变更处理）。
      */
     @PutMapping("/{id}/skip")
     @RequirePermission(PermissionConstant.ADMIN_WORK_PROCESS_SKIP)
     public Result<ProWorkProcessVO> skip(@PathVariable Long id,
                                          @RequestParam(required = false) String remark) {
-        log.info("管理端跳过工序：processRecordId={}, remark={}", id, remark);
-        ProWorkProcessVO vo = proWorkProcessService.skipProcess(id, remark);
-        return Result.success(vo);
+        log.warn("管理端跳过工序已被禁用：processRecordId={}, remark={}", id, remark);
+        throw new com.bikeassembly.exception.BaseException("当前系统不允许直接跳过工序，请通过工艺路线变更处理");
     }
 
     /**

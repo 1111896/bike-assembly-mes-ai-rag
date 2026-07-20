@@ -1,62 +1,89 @@
 <template>
-  <view class="home-page">
-    <!-- 顶部欢迎区域 -->
-    <view class="header-area">
-      <view class="header-content">
-        <text class="greeting-text">{{ greetingText }}</text>
-        <view class="user-row">
+  <view class="home-page" :style="pageStyle">
+    <view class="hero-area" :style="heroStyle">
+      <view class="hero-orbit hero-orbit--one" />
+      <view class="hero-orbit hero-orbit--two" />
+      <view class="top-brand-row">
+        <view class="brand-mark">
+          <image class="brand-logo" src="/static/logo.png" mode="aspectFit" />
+        </view>
+        <view class="brand-copy">
+          <text class="brand-title">自行车装配 MES</text>
+          <text class="brand-subtitle">移动生产作业台</text>
+        </view>
+        <view class="online-pill">
+          <view class="online-dot" />
+          <text>在线</text>
+        </view>
+      </view>
+
+      <view class="operator-card">
+        <view class="operator-main">
+          <text class="greeting-text">{{ greetingText }}</text>
           <text class="user-name">{{ userStore.nickname || userStore.username || '用户' }}</text>
-          <view class="scope-tag" :class="hasAllDataScope() ? 'scope-all' : 'scope-self'">
+          <text class="welcome-subtitle">规范作业，及时报工，保障装配质量</text>
+        </view>
+        <view class="scope-panel" :class="hasAllDataScope() ? 'scope-panel--all' : 'scope-panel--self'">
+          <text class="scope-caption">数据范围</text>
+          <view class="scope-value-row">
             <view class="scope-dot" />
-            <text>{{ hasAllDataScope() ? '全部数据' : '我的数据' }}</text>
+            <text class="scope-value">{{ hasAllDataScope() ? '全部数据' : '我的数据' }}</text>
           </view>
         </view>
-        <text class="welcome-subtitle">自行车组装生产执行系统</text>
       </view>
-      <!-- 装饰圆 -->
-      <view class="deco-circle deco-1" />
-      <view class="deco-circle deco-2" />
+      <view class="hero-bottom-line" />
     </view>
 
-    <!-- 功能区域 -->
-    <view class="section-area">
-      <view class="section-header">
-        <view class="section-title-bar" />
-        <text class="section-title">常用功能</text>
+    <view class="workspace">
+      <view class="section-heading">
+        <view>
+          <text class="section-title">生产作业</text>
+          <text class="section-desc">选择功能进入对应业务流程</text>
+        </view>
+        <view class="section-badge">{{ menuItems.length }} 项可用</view>
       </view>
 
-      <!-- 功能卡片 3x2 网格 -->
       <view class="func-grid">
         <view
           v-for="item in menuItems"
           :key="item.key"
           class="func-card"
           hover-class="func-card--hover"
-          :hover-stay-time="60"
+          :hover-stay-time="70"
           @click="onMenuClick(item)"
         >
-          <view class="func-icon-wrap" :style="{ backgroundColor: item.iconBg }">
-            <image class="func-icon" :src="item.iconSrc" mode="aspectFit" />
+          <view class="func-card-top">
+            <view class="func-icon-wrap" :style="{ backgroundColor: item.iconBg }">
+              <image class="func-icon" :src="item.iconSrc" mode="aspectFit" />
+            </view>
+            <view class="func-arrow-wrap">
+              <image class="func-arrow" src="/static/icons/arrow-right.svg" mode="aspectFit" />
+            </view>
           </view>
-          <view class="func-info">
-            <text class="func-title">{{ item.title }}</text>
-            <text class="func-desc">{{ item.desc }}</text>
-          </view>
+          <text class="func-title">{{ item.title }}</text>
+          <text class="func-desc">{{ item.desc }}</text>
+          <view class="func-line" />
         </view>
 
-        <!-- 无权限提示 -->
         <view v-if="menuItems.length === 0 && allMenuItems.length > 0" class="empty-state">
-          <image class="empty-state-icon" src="/static/icons/lock.svg" mode="aspectFit" />
+          <view class="empty-icon-wrap">
+            <image class="empty-state-icon" src="/static/icons/lock.svg" mode="aspectFit" />
+          </view>
           <text class="empty-state-title">暂无可用功能</text>
-          <text class="empty-state-desc">您的账号尚未分配操作权限，请联系管理员</text>
+          <text class="empty-state-desc">当前账号尚未分配移动端操作权限，请联系系统管理员</text>
+        </view>
+      </view>
+
+      <view class="notice-card">
+        <view class="notice-icon"><text>i</text></view>
+        <view class="notice-copy">
+          <text class="notice-title">作业提示</text>
+          <text class="notice-desc">请按工单流程完成报工、质检和异常上报，确保生产记录及时准确。</text>
         </view>
       </view>
     </view>
 
-    <!-- 底部安全占位 -->
     <view class="bottom-placeholder" />
-
-    <!-- 自定义底部导航栏 -->
     <TabBar />
   </view>
 </template>
@@ -73,6 +100,17 @@ const userStore = useUserStore()
 
 let lastRefreshTime = 0
 const REFRESH_INTERVAL = 60_000
+
+/** 获取系统安全区信息，处理自定义导航栏下的顶部/底部适配 */
+const systemInfo = uni.getSystemInfoSync()
+const statusBarHeightPx = systemInfo.statusBarHeight ?? 20
+const safeAreaBottomPx = systemInfo.safeAreaInsets?.bottom ?? 0
+
+/** 页面级安全区样式 */
+const pageStyle = `--safe-bottom: ${safeAreaBottomPx}px;`
+
+/** hero 顶部样式：状态栏高度 + 24rpx 呼吸空间 */
+const heroStyle = `padding-top: ${statusBarHeightPx + 12}px;`
 
 /** 问候语 */
 const greetingText = computed(() => {
@@ -171,229 +209,148 @@ function onMenuClick(item: MenuItem): void {
 <style scoped>
 .home-page {
   min-height: 100vh;
-  background: #f5f7fa;
-  padding-bottom: constant(safe-area-inset-bottom);
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: var(--safe-bottom);
+  overflow-x: hidden;
+  background: #ffffff;
 }
 
-/* ========== 顶部欢迎区域 ========== */
-.header-area {
+/* Hero 自成一个完整区块：用户卡始终留在蓝色背景内部 */
+.hero-area {
   position: relative;
-  background: #2d63ff;
-  padding: 0 32rpx 56rpx;
-  padding-top: calc(env(safe-area-inset-top, 0rpx) + 24rpx);
+  z-index: 1;
+  box-sizing: border-box;
+  width: 100%;
+  padding-right: 28rpx;
+  padding-bottom: 52rpx;
+  padding-left: 28rpx;
   overflow: hidden;
+  background: linear-gradient(145deg, #0f2747 0%, #163c70 58%, #1d4f91 100%);
 }
 
-.header-content {
-  position: relative;
-  z-index: 2;
-}
-
-.greeting-text {
-  font-size: 26rpx;
-  color: rgba(255, 255, 255, 0.75);
-  letter-spacing: 1rpx;
-}
-
-.user-row {
-  display: flex;
-  align-items: center;
-  margin-top: 12rpx;
-}
-
-.user-name {
-  font-size: 40rpx;
-  font-weight: 700;
-  color: #ffffff;
-  letter-spacing: 2rpx;
-  line-height: 1.3;
-}
-
-.scope-tag {
-  display: flex;
-  align-items: center;
-  margin-left: 16rpx;
-  padding: 6rpx 16rpx;
-  border-radius: 20rpx;
-  font-size: 22rpx;
-  color: #ffffff;
-  flex-shrink: 0;
-}
-
-.scope-all {
-  background: rgba(255, 255, 255, 0.2);
-}
-
-.scope-self {
+/* 明确标记 Hero 的结束边界，避免内容区产生视觉重叠 */
+.hero-bottom-line {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 1rpx;
   background: rgba(255, 255, 255, 0.12);
 }
 
-.scope-dot {
-  width: 10rpx;
-  height: 10rpx;
-  border-radius: 50%;
-  background: #ffffff;
-  margin-right: 8rpx;
-  flex-shrink: 0;
-}
-
-.welcome-subtitle {
-  display: block;
-  font-size: 24rpx;
-  color: rgba(255, 255, 255, 0.6);
-  margin-top: 16rpx;
-  letter-spacing: 1rpx;
-}
-
-/* 装饰圆形 */
-.deco-circle {
+.hero-orbit {
   position: absolute;
+  border: 1rpx solid rgba(255, 255, 255, 0.1);
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.05);
   pointer-events: none;
 }
 
-.deco-1 {
-  width: 220rpx;
-  height: 220rpx;
-  top: -70rpx;
-  right: -50rpx;
-}
+.hero-orbit--one { width: 360rpx; height: 360rpx; top: -80rpx; right: -100rpx; }
+.hero-orbit--two { width: 210rpx; height: 210rpx; right: 38rpx; bottom: -16rpx; }
 
-.deco-2 {
-  width: 140rpx;
-  height: 140rpx;
-  bottom: 32rpx;
-  right: 32rpx;
-  background: rgba(255, 255, 255, 0.035);
+.top-brand-row { position: relative; z-index: 2; display: flex; align-items: center; }
+.brand-mark {
+  display: flex; align-items: center; justify-content: center;
+  width: 70rpx; height: 70rpx; border-radius: 18rpx;
+  background: rgba(255, 255, 255, 0.12); border: 1rpx solid rgba(255,255,255,.18);
 }
+.brand-logo { width: 44rpx; height: 44rpx; }
+.brand-copy { display: flex; flex: 1; flex-direction: column; margin-left: 16rpx; }
+.brand-title { color: #fff; font-size: 28rpx; font-weight: 700; letter-spacing: 1rpx; }
+.brand-subtitle { margin-top: 2rpx; color: rgba(255,255,255,.58); font-size: 21rpx; letter-spacing: 1rpx; }
+.online-pill {
+  display: flex; align-items: center; padding: 8rpx 16rpx; border-radius: 999rpx;
+  background: rgba(15, 23, 42, .2); color: rgba(255,255,255,.82); font-size: 21rpx;
+}
+.online-dot { width: 10rpx; height: 10rpx; margin-right: 8rpx; border-radius: 50%; background: #4ade80; box-shadow: 0 0 0 6rpx rgba(74,222,128,.12); }
 
-/* ========== 功能区域 ========== */
-.section-area {
-  padding: 0 28rpx;
-  margin-top: -20rpx;
+.operator-card {
+  position: relative; z-index: 2; display: flex; align-items: stretch; justify-content: space-between;
+  margin-top: 36rpx; padding: 30rpx; border: 1rpx solid rgba(255,255,255,.14); border-radius: 28rpx;
+  background: rgba(255,255,255,.1); box-shadow: inset 0 1rpx 0 rgba(255,255,255,.08);
+  backdrop-filter: blur(12rpx);
+}
+.operator-main { display: flex; min-width: 0; flex: 1; flex-direction: column; padding-right: 18rpx; }
+.greeting-text { color: rgba(255,255,255,.64); font-size: 23rpx; }
+.user-name { margin-top: 8rpx; color: #fff; font-size: 40rpx; font-weight: 700; letter-spacing: 1rpx; }
+.welcome-subtitle { margin-top: 12rpx; color: rgba(255,255,255,.65); font-size: 22rpx; line-height: 1.55; }
+.scope-panel {
+  display: flex; width: 174rpx; flex-shrink: 0; flex-direction: column; justify-content: center;
+  padding: 18rpx; border-radius: 20rpx; background: rgba(15,23,42,.18);
+}
+.scope-caption { color: rgba(255,255,255,.5); font-size: 20rpx; }
+.scope-value-row { display: flex; align-items: center; margin-top: 10rpx; }
+.scope-dot { width: 10rpx; height: 10rpx; margin-right: 9rpx; border-radius: 50%; background: #60a5fa; }
+.scope-panel--all .scope-dot { background: #4ade80; }
+.scope-value { color: #fff; font-size: 23rpx; font-weight: 600; }
+
+/* 内容区从 Hero 结束后正常排版，不使用负 margin、位移或跨层覆盖 */
+.workspace {
   position: relative;
   z-index: 3;
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  margin-top: 0 !important;
+  padding: 40rpx 28rpx 0;
+  clear: both;
+  transform: none !important;
+  background: #ffffff;
 }
-
-.section-header {
+.section-heading {
   display: flex;
-  align-items: center;
-  padding: 36rpx 4rpx 20rpx;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin: 0;
+  padding: 0 6rpx 22rpx;
 }
 
-.section-title-bar {
-  width: 6rpx;
-  height: 28rpx;
-  background: #2d63ff;
-  border-radius: 3rpx;
-  margin-right: 14rpx;
-  flex-shrink: 0;
+.section-heading > view:first-child {
+  display: flex;
+  flex-direction: column;
 }
 
 .section-title {
-  font-size: 32rpx;
-  font-weight: 600;
-  color: #1d2129;
-}
-
-/* 3列2行 功能网格 */
-.func-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16rpx;
-}
-
-.func-card {
-  width: calc((100% - 32rpx) / 3);
-  background: #ffffff;
-  border-radius: 20rpx;
-  padding: 28rpx 12rpx 24rpx;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  box-sizing: border-box;
-  border: 1rpx solid #eef0f5;
-  transition: all 0.15s ease;
-}
-
-.func-card--hover {
-  background: #f8f9fc;
-  transform: scale(0.96);
-}
-
-.func-icon-wrap {
-  width: 84rpx;
-  height: 84rpx;
-  border-radius: 20rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 16rpx;
-}
-
-.func-icon {
-  width: 44rpx;
-  height: 44rpx;
-}
-
-.func-info {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 100%;
-}
-
-.func-title {
-  font-size: 26rpx;
-  font-weight: 600;
-  color: #1d2129;
-  text-align: center;
-  line-height: 1.3;
-}
-
-.func-desc {
-  font-size: 20rpx;
-  color: #86909c;
-  margin-top: 6rpx;
-  text-align: center;
+  display: block;
+  color: #172033;
+  font-size: 34rpx;
+  font-weight: 700;
   line-height: 1.4;
 }
+.section-desc { margin-top: 6rpx; color: #7b8aa0; font-size: 23rpx; }
+.section-badge { padding: 7rpx 14rpx; border-radius: 999rpx; background: #eaf1ff; color: #2563eb; font-size: 21rpx; font-weight: 600; }
 
-/* ========== 无权限空状态 ========== */
+.func-grid { display: flex; flex-wrap: wrap; gap: 18rpx; }
+.func-card {
+  position: relative; width: calc((100% - 18rpx) / 2); min-height: 236rpx; padding: 24rpx;
+  overflow: hidden; border: 1rpx solid #e5ebf3; border-radius: 24rpx; background: #fff;
+  box-shadow: 0 8rpx 26rpx rgba(30,64,175,.05); transition: all .18s ease;
+}
+.func-card--hover { transform: translateY(-4rpx) scale(.985); background: #fbfcff; box-shadow: 0 12rpx 32rpx rgba(30,64,175,.09); }
+.func-card-top { display: flex; align-items: flex-start; justify-content: space-between; }
+.func-icon-wrap { display: flex; align-items: center; justify-content: center; width: 76rpx; height: 76rpx; border-radius: 20rpx; }
+.func-icon { width: 40rpx; height: 40rpx; }
+.func-arrow-wrap { display: flex; align-items: center; justify-content: center; width: 42rpx; height: 42rpx; border-radius: 50%; background: #f3f6fa; }
+.func-arrow { width: 24rpx; height: 24rpx; opacity: .42; }
+.func-title { display: block; margin-top: 23rpx; color: #172033; font-size: 29rpx; font-weight: 700; }
+.func-desc { display: block; margin-top: 8rpx; color: #7b8aa0; font-size: 21rpx; line-height: 1.45; }
+.func-line { position: absolute; right: 24rpx; bottom: 0; left: 24rpx; height: 5rpx; border-radius: 6rpx 6rpx 0 0; background: #2563eb; opacity: .75; }
+
 .empty-state {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 80rpx 0;
+  display: flex; width: 100%; flex-direction: column; align-items: center; padding: 86rpx 32rpx;
+  border: 1rpx dashed #d8e0ea; border-radius: 24rpx; background: rgba(255,255,255,.7);
 }
+.empty-icon-wrap { display: flex; align-items: center; justify-content: center; width: 96rpx; height: 96rpx; border-radius: 26rpx; background: #eef2f7; }
+.empty-state-icon { width: 46rpx; height: 46rpx; opacity: .45; }
+.empty-state-title { margin-top: 22rpx; color: #334155; font-size: 29rpx; font-weight: 700; }
+.empty-state-desc { margin-top: 10rpx; padding: 0 30rpx; color: #7b8aa0; font-size: 23rpx; line-height: 1.6; text-align: center; }
 
-.empty-state-icon {
-  width: 80rpx;
-  height: 80rpx;
-  opacity: 0.25;
-  margin-bottom: 24rpx;
+.notice-card {
+  display: flex; align-items: flex-start; margin-top: 22rpx; padding: 24rpx;
+  border: 1rpx solid #dce8fb; border-radius: 22rpx; background: #f7faff;
 }
-
-.empty-state-title {
-  font-size: 28rpx;
-  font-weight: 600;
-  color: #4e5969;
-  margin-bottom: 10rpx;
-}
-
-.empty-state-desc {
-  font-size: 24rpx;
-  color: #86909c;
-  text-align: center;
-  padding: 0 40rpx;
-  line-height: 1.5;
-}
-
-/* ========== 底部安全占位 ========== */
-.bottom-placeholder {
-  height: calc(120rpx + env(safe-area-inset-bottom, 0rpx));
-}
+.notice-icon { display: flex; align-items: center; justify-content: center; width: 42rpx; height: 42rpx; flex-shrink: 0; border-radius: 50%; background: #2563eb; color: #fff; font-size: 24rpx; font-weight: 700; }
+.notice-copy { display: flex; flex-direction: column; margin-left: 16rpx; }
+.notice-title { color: #274060; font-size: 25rpx; font-weight: 700; }
+.notice-desc { margin-top: 5rpx; color: #6b7d93; font-size: 22rpx; line-height: 1.6; }
+.bottom-placeholder { height: calc(154rpx + var(--safe-bottom)); }
 </style>

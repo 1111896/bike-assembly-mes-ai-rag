@@ -9,6 +9,7 @@ import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.exception.ForbiddenException;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
+import com.bikeassembly.service.IdempotencyService;
 import com.bikeassembly.service.PermissionService;
 import com.bikeassembly.service.ProWorkProcessService;
 import com.bikeassembly.util.UserContextHelper;
@@ -23,11 +24,15 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.List;
 
 /**
@@ -44,6 +49,8 @@ public class AppProWorkProcessController {
     private PermissionService permissionService;
     @Autowired
     private UserContextHelper userContextHelper;
+    @Autowired
+    private IdempotencyService idempotencyService;
 
     /**
      * GET /app/pro-work-process/list
@@ -119,15 +126,96 @@ public class AppProWorkProcessController {
      * - 无需质检工序：IN_PROGRESS → COMPLETED
      * - 需质检工序：IN_PROGRESS → WAIT_INSPECTION + 自动创建质检单
      * 请求参数：reportQty（必填），qcResultNote（选填）
+     * 请求头：X-Idempotency-Key（必填，幂等键）
      */
     @PutMapping("/{id}/report")
     @RequirePermission(PermissionConstant.APP_WORK_PROCESS_REPORT)
     public Result<ProWorkProcessVO> report(@PathVariable Long id,
                                             @RequestParam BigDecimal reportQty,
-                                            @RequestParam(required = false) String qcResultNote) {
-        log.info("小程序统一报工：processRecordId={}, reportQty={}", id, reportQty);
-        ProWorkProcessVO vo = proWorkProcessService.unifiedReport(id, reportQty, qcResultNote);
-        return Result.success(vo);
+                                            @RequestParam(required = false) String qcResultNote,
+                                            @RequestHeader(value = "X-Idempotency-Key", required = false) String idempotencyKey) {
+        // 一、幂等键必填校验
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            throw new BaseException("缺少报工幂等键，请重新打开报工页面");
+        }
+        if (idempotencyKey.length() > 128) {
+            throw new BaseException("报工幂等键过长");
+        }
+
+        log.info("小程序统一报工：processRecordId={}, reportQty={}, idempotencyKey={}", id, reportQty, idempotencyKey);
+
+        // 二、生成请求摘要
+        String requestHash = buildReportRequestHash(id, reportQty, qcResultNote);
+
+        // 三、调用幂等服务尝试占位
+        Long currentUserId = BaseContext.getCurrentId();
+        long acquireResult = idempotencyService.tryAcquire(
+                idempotencyKey, "WORK_PROCESS", "report", requestHash, currentUserId);
+
+        // 3a. 同 key 不同内容 → 幂等键冲突
+        if (acquireResult == -2) {
+            throw new BaseException("该报工幂等键已被其他请求使用，请重新打开报工页面");
+        }
+
+        // 3b. 同 key 同内容 → 重复请求（处理中或已成功）
+        if (acquireResult == -1) {
+            String existingResponse = idempotencyService.getExistingResponse(
+                    idempotencyKey, "WORK_PROCESS", "report");
+            if (existingResponse != null) {
+                // 已成功：返回当前工序最新数据
+                Long businessId = Long.valueOf(existingResponse);
+                ProWorkProcessVO vo = proWorkProcessService.getProWorkProcessById(businessId);
+                log.info("幂等返回已成功报工：processRecordId={}, idempotencyKey={}", businessId, idempotencyKey);
+                return Result.success(vo);
+            }
+            // 处理中
+            throw new BaseException("相同报工请求正在处理中，请勿重复提交");
+        }
+
+        // 3c. 占位成功（acquireResult > 0），执行原有统一报工逻辑
+        long recordId = acquireResult;
+        try {
+            ProWorkProcessVO vo = proWorkProcessService.unifiedReport(id, reportQty, qcResultNote);
+            // 标记成功，以 processRecordId 作为 businessId 和 responseData
+            idempotencyService.markSuccess(recordId, vo.getProcessRecordId(),
+                    vo.getProcessRecordId().toString());
+            return Result.success(vo);
+        } catch (Exception e) {
+            log.error("报工失败：processRecordId={}, idempotencyKey={}", id, idempotencyKey, e);
+            try {
+                int errorCode = (e instanceof BaseException) ? ((BaseException) e).getCode() : 0;
+                String errorMsg = e.getMessage() != null ? e.getMessage() : "未知错误";
+                idempotencyService.markFailure(recordId, errorCode, errorMsg);
+            } catch (Exception markEx) {
+                log.error("标记幂等记录失败失败：recordId={}", recordId, markEx);
+            }
+            // 业务异常必须继续抛出，让全局异常处理器处理
+            throw e;
+        }
+    }
+
+    // ==================== 辅助方法 ====================
+
+    /**
+     * 为报工请求生成稳定的 SHA-256 请求摘要。
+     * 摘要包含：工序记录 id、报工数量（标准化）、质检备注（trim + null→""）。
+     * 同一组参数始终生成相同摘要。
+     */
+    private String buildReportRequestHash(Long processRecordId, BigDecimal reportQty, String qcResultNote) {
+        String normalizedQty = reportQty.stripTrailingZeros().toPlainString();
+        String normalizedNote = qcResultNote == null ? "" : qcResultNote.trim();
+        String raw = processRecordId + "|" + normalizedQty + "|" + normalizedNote;
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(raw.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            for (byte b : digest) {
+                sb.append(String.format("%02x", b));
+            }
+            return sb.toString();
+        } catch (NoSuchAlgorithmException e) {
+            throw new BaseException("系统错误：SHA-256 算法不可用");
+        }
     }
 
     /**

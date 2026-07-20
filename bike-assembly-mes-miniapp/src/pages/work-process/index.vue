@@ -183,7 +183,7 @@
               v-model="completeForm.reportQty"
               type="digit"
               placeholder="请输入报工数量"
-              placeholder-style="color: #c9cdd4"
+              placeholder-style="color: #a7b1c2"
             />
           </view>
         </view>
@@ -252,8 +252,7 @@ const statusFilters = [
   { label: '进行中', value: '1' },
   { label: '待检', value: '3' },
   { label: '已完成', value: '2' },
-  { label: '检验合格', value: '4' },
-  { label: '检验不合格', value: '5' },
+  { label: '待返工', value: '5' },
   { label: '返工中', value: '6' },
 ]
 
@@ -263,6 +262,30 @@ const completingProc = ref<WorkProcessVO | null>(null)
 const completeForm = reactive({
   reportQty: '',
 })
+
+/** 当前报工幂等键（防重复提交） */
+const reportIdempotencyKey = ref('')
+/** 当前报工请求指纹（processRecordId | reportQty | qcResultNote） */
+const reportRequestFingerprint = ref('')
+
+// ==================== 幂等键 ====================
+
+/** 生成幂等键：前缀 report + 时间戳 + 随机串，不依赖 npm 包，长度 < 128 */
+function generateIdempotencyKey(): string {
+  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789'
+  let random = ''
+  for (let i = 0; i < 8; i++) {
+    random += chars.charAt(Math.floor(Math.random() * chars.length))
+  }
+  return `report_${Date.now()}_${random}`
+}
+
+/** 计算请求指纹：同一组参数生成相同指纹，参数变化后指纹不同 */
+function computeReportFingerprint(processRecordId: number, reportQty: number, qcResultNote?: string): string {
+  return `${processRecordId}|${reportQty}|${qcResultNote || ''}`
+}
+
+// ==================== 摘要 ====================
 
 const summary = computed(() => {
   const total = processList.value.length
@@ -393,6 +416,9 @@ function openCompleteForm(proc: WorkProcessVO, mode: 'qc' | 'done' = 'done'): vo
   completingProc.value = proc
   completeForm.reportQty = ''
   completeMode.value = mode
+  // 每次重新打开弹窗：清空旧幂等键和指纹，保证新报工生成新 key
+  reportIdempotencyKey.value = ''
+  reportRequestFingerprint.value = ''
   showCompleteForm.value = true
 }
 
@@ -420,6 +446,8 @@ function openReworkCompleteForm(proc: WorkProcessVO): void {
   completingProc.value = proc
   completeForm.reportQty = ''
   completeMode.value = 'rework'
+  reportIdempotencyKey.value = ''
+  reportRequestFingerprint.value = ''
   showCompleteForm.value = true
 }
 
@@ -439,14 +467,33 @@ async function submitComplete(): Promise<void> {
       uni.showToast({ title: '返工完成，待复检', icon: 'success' })
     } else {
       // 统一报工（后端自动判断是否需要质检）
-      await reportWorkProcessApi(completingProc.value.processRecordId, reportQty)
+      // 计算当前请求指纹
+      const fp = computeReportFingerprint(
+        completingProc.value.processRecordId,
+        reportQty,
+      )
+      // 指纹变化或首次 → 生成新幂等键；指纹相同 → 复用原 key（重试场景）
+      if (!reportIdempotencyKey.value || reportRequestFingerprint.value !== fp) {
+        reportIdempotencyKey.value = generateIdempotencyKey()
+      }
+      reportRequestFingerprint.value = fp
+
+      await reportWorkProcessApi(
+        completingProc.value.processRecordId,
+        reportQty,
+        reportIdempotencyKey.value,
+      )
       uni.showToast({ title: '已报工送检', icon: 'success' })
     }
+    // 成功：清空幂等键和指纹
+    reportIdempotencyKey.value = ''
+    reportRequestFingerprint.value = ''
     showCompleteForm.value = false
     completingProc.value = null
     await fetchData()
   } catch {
     // error handled by request layer
+    // ⚠️ 不清空幂等键和指纹，以便重试时复用同一个 key
   } finally {
     submitting.value = false
   }
@@ -456,7 +503,7 @@ async function submitComplete(): Promise<void> {
 <style scoped>
 .wp-page {
   min-height: 100vh;
-  background: #f5f7fa;
+  background: #f3f6fb;
   padding-bottom: 120rpx;
 }
 
@@ -478,15 +525,15 @@ async function submitComplete(): Promise<void> {
 .summary-num {
   font-size: 40rpx;
   font-weight: 700;
-  color: #1d2129;
+  color: #172033;
 }
 
-.summary-num--active { color: #2d63ff; }
-.summary-num--done { color: #00b42a; }
+.summary-num--active { color: #2563eb; }
+.summary-num--done { color: #16a34a; }
 
 .summary-label {
   font-size: 24rpx;
-  color: #86909c;
+  color: #7b8aa0;
   margin-top: 4rpx;
 }
 
@@ -514,8 +561,8 @@ async function submitComplete(): Promise<void> {
   height: 56rpx;
   padding: 0 24rpx;
   font-size: 26rpx;
-  color: #4e5969;
-  background: #f2f3f5;
+  color: #475569;
+  background: #eff3f8;
   border-radius: 28rpx;
   margin-right: 12rpx;
   flex-shrink: 0;
@@ -524,7 +571,7 @@ async function submitComplete(): Promise<void> {
 
 .filter-tag--active {
   color: #ffffff;
-  background: #2d63ff;
+  background: #2563eb;
 }
 
 /* ========== 通用状态 ========== */
@@ -546,22 +593,22 @@ async function submitComplete(): Promise<void> {
 .empty-title {
   font-size: 28rpx;
   font-weight: 500;
-  color: #4e5969;
+  color: #475569;
   margin-bottom: 10rpx;
 }
 
 .empty-desc {
   font-size: 24rpx;
-  color: #86909c;
+  color: #7b8aa0;
 }
 
 .state-text {
   font-size: 28rpx;
-  color: #86909c;
+  color: #7b8aa0;
 }
 
 .state-text--error {
-  color: #f53f3f;
+  color: #ef4444;
   margin-bottom: 24rpx;
 }
 
@@ -572,8 +619,8 @@ async function submitComplete(): Promise<void> {
   align-items: center;
   justify-content: center;
   background: #ffffff;
-  border: 1rpx solid #2d63ff;
-  border-radius: 16rpx;
+  border: 1rpx solid #2563eb;
+  border-radius: 18rpx;
 }
 
 .state-retry-btn--hover {
@@ -582,7 +629,7 @@ async function submitComplete(): Promise<void> {
 
 .retry-text {
   font-size: 26rpx;
-  color: #2d63ff;
+  color: #2563eb;
   font-weight: 500;
 }
 
@@ -593,10 +640,10 @@ async function submitComplete(): Promise<void> {
 
 .process-card {
   background: #ffffff;
-  border-radius: 20rpx;
+  border-radius: 24rpx;
   padding: 28rpx;
   margin-bottom: 16rpx;
-  border: 1rpx solid #eef0f5;
+  border: 1rpx solid #e5ebf3;
 }
 
 .card-header {
@@ -614,12 +661,12 @@ async function submitComplete(): Promise<void> {
 .process-name {
   font-size: 30rpx;
   font-weight: 600;
-  color: #1d2129;
+  color: #172033;
 }
 
 .wo-no {
   font-size: 24rpx;
-  color: #86909c;
+  color: #7b8aa0;
   margin-top: 6rpx;
 }
 
@@ -632,16 +679,16 @@ async function submitComplete(): Promise<void> {
   flex-shrink: 0;
 }
 
-.status--0 { color: #86909c; background: #f2f3f5; }
-.status--1 { color: #2d63ff; background: #e8f3ff; }
-.status--2 { color: #00b42a; background: #e8f8ec; }
-.status--3 { color: #ff7d00; background: #fff7ed; }
-.status--4 { color: #00b42a; background: #e8f8ec; }
-.status--5 { color: #f53f3f; background: #ffeceb; }
-.status--6 { color: #ff7d00; background: #fff3ed; }
-.status--7 { color: #86909c; background: #f2f3f5; }
-.status--8 { color: #86909c; background: #f2f3f5; }
-.status--9 { color: #2d63ff; background: #e8f3ff; }
+.status--0 { color: #7b8aa0; background: #eff3f8; }
+.status--1 { color: #2563eb; background: #e8f3ff; }
+.status--2 { color: #16a34a; background: #e8f8ec; }
+.status--3 { color: #f59e0b; background: #fff7ed; }
+.status--4 { color: #16a34a; background: #e8f8ec; }
+.status--5 { color: #ef4444; background: #ffeceb; }
+.status--6 { color: #f59e0b; background: #fff3ed; }
+.status--7 { color: #7b8aa0; background: #eff3f8; }
+.status--8 { color: #7b8aa0; background: #eff3f8; }
+.status--9 { color: #2563eb; background: #e8f3ff; }
 
 .card-body {
   display: flex;
@@ -657,18 +704,18 @@ async function submitComplete(): Promise<void> {
 
 .info-label {
   font-size: 24rpx;
-  color: #86909c;
+  color: #7b8aa0;
 }
 
 .info-value {
   font-size: 24rpx;
-  color: #4e5969;
+  color: #475569;
 }
 
-.qc--0 { color: #ff7d00; font-weight: 500; }
-.qc--1 { color: #00b42a; font-weight: 500; }
-.qc--2 { color: #f53f3f; font-weight: 500; }
-.qc--3 { color: #ff7d00; font-weight: 500; }
+.qc--0 { color: #f59e0b; font-weight: 500; }
+.qc--1 { color: #16a34a; font-weight: 500; }
+.qc--2 { color: #ef4444; font-weight: 500; }
+.qc--3 { color: #f59e0b; font-weight: 500; }
 
 /* 操作按钮 */
 .card-actions {
@@ -677,7 +724,7 @@ async function submitComplete(): Promise<void> {
   gap: 16rpx;
   margin-top: 20rpx;
   padding-top: 20rpx;
-  border-top: 1rpx solid #f2f3f5;
+  border-top: 1rpx solid #eff3f8;
 }
 
 .action-btn {
@@ -685,19 +732,19 @@ async function submitComplete(): Promise<void> {
   line-height: 60rpx;
   padding: 0 28rpx;
   font-size: 26rpx;
-  border-radius: 16rpx;
+  border-radius: 18rpx;
   border: none;
   font-weight: 500;
 }
 
 .action-btn--start {
   color: #ffffff;
-  background: #2d63ff;
+  background: #2563eb;
 }
 
 .action-btn--complete {
   color: #ffffff;
-  background: #00b42a;
+  background: #16a34a;
 }
 
 .action-btn:active {
@@ -720,11 +767,11 @@ async function submitComplete(): Promise<void> {
   width: 100%;
   height: 88rpx;
   line-height: 88rpx;
-  background: #2d63ff;
+  background: #2563eb;
   color: #ffffff;
   font-size: 30rpx;
   font-weight: 600;
-  border-radius: 16rpx;
+  border-radius: 18rpx;
   border: none;
 }
 
@@ -757,18 +804,18 @@ async function submitComplete(): Promise<void> {
   justify-content: space-between;
   align-items: center;
   padding: 32rpx;
-  border-bottom: 1rpx solid #f2f3f5;
+  border-bottom: 1rpx solid #eff3f8;
 }
 
 .modal-title {
   font-size: 32rpx;
   font-weight: 600;
-  color: #1d2129;
+  color: #172033;
 }
 
 .modal-close {
   font-size: 32rpx;
-  color: #c9cdd4;
+  color: #a7b1c2;
   padding: 8rpx;
   width: 48rpx;
   height: 48rpx;
@@ -785,7 +832,7 @@ async function submitComplete(): Promise<void> {
   display: flex;
   gap: 16rpx;
   padding: 24rpx 32rpx;
-  border-top: 1rpx solid #f2f3f5;
+  border-top: 1rpx solid #eff3f8;
 }
 
 .modal-btn {
@@ -794,18 +841,18 @@ async function submitComplete(): Promise<void> {
   line-height: 88rpx;
   font-size: 28rpx;
   font-weight: 500;
-  border-radius: 16rpx;
+  border-radius: 18rpx;
   border: none;
   text-align: center;
 }
 
 .modal-btn--cancel {
-  background: #f2f3f5;
-  color: #4e5969;
+  background: #eff3f8;
+  color: #475569;
 }
 
 .modal-btn--confirm {
-  background: #2d63ff;
+  background: #2563eb;
   color: #ffffff;
 }
 
@@ -822,17 +869,17 @@ async function submitComplete(): Promise<void> {
   display: block;
   font-size: 28rpx;
   font-weight: 600;
-  color: #1d2129;
+  color: #172033;
   margin-bottom: 14rpx;
 }
 
 .form-required {
-  color: #f53f3f;
+  color: #ef4444;
 }
 
 .form-desc {
   font-size: 24rpx;
-  color: #86909c;
+  color: #7b8aa0;
   line-height: 1.6;
 }
 
@@ -840,22 +887,22 @@ async function submitComplete(): Promise<void> {
   width: 100%;
   height: 88rpx;
   line-height: 88rpx;
-  background: #f7f8fa;
-  border-radius: 16rpx;
+  background: #f7f9fc;
+  border-radius: 18rpx;
   padding: 0 24rpx;
   font-size: 28rpx;
-  color: #1d2129;
+  color: #172033;
   box-sizing: border-box;
 }
 
 .form-input {
   width: 100%;
   height: 88rpx;
-  background: #f7f8fa;
-  border-radius: 16rpx;
+  background: #f7f9fc;
+  border-radius: 18rpx;
   padding: 0 24rpx;
   font-size: 28rpx;
-  color: #1d2129;
+  color: #172033;
   box-sizing: border-box;
 }
 
@@ -870,17 +917,17 @@ async function submitComplete(): Promise<void> {
   line-height: 64rpx;
   text-align: center;
   font-size: 26rpx;
-  color: #4e5969;
-  background: #f2f3f5;
-  border-radius: 16rpx;
+  color: #475569;
+  background: #eff3f8;
+  border-radius: 18rpx;
   border: 2rpx solid transparent;
   transition: all 0.2s ease;
 }
 
 .qc-option--active {
-  color: #2d63ff;
+  color: #2563eb;
   background: #e8f3ff;
-  border-color: #2d63ff;
+  border-color: #2563eb;
   font-weight: 600;
 }
 </style>

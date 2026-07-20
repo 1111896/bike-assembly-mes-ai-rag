@@ -107,7 +107,7 @@ CREATE TABLE `base_item` (
   `item_id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '物料ID',
   `item_code` VARCHAR(64) NOT NULL COMMENT '物料编码',
   `item_name` VARCHAR(128) NOT NULL COMMENT '物料名称',
-  `item_type` CHAR(1) NOT NULL COMMENT '物料类型',
+  `item_type` VARCHAR(1) NOT NULL COMMENT '物料类型',
   `spec_model` VARCHAR(128) NULL COMMENT '规格型号',
   `unit` VARCHAR(16) NOT NULL COMMENT '单位',
   `status` CHAR(1) NOT NULL DEFAULT '0' COMMENT '状态',
@@ -167,7 +167,7 @@ CREATE TABLE `base_route` (
   `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time` DATETIME NULL ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`route_id`),
-  UNIQUE KEY `uk_base_route_route_code` (`route_code`)
+  UNIQUE KEY `uk_route_code_version` (`route_code`, `version`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='工艺路线主表（工序步骤JSON）';
 
 -- 基础数据 / 设备台账表

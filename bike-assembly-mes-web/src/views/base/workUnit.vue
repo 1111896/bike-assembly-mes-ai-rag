@@ -19,7 +19,11 @@
       <el-table-column prop="unitId" label="ID" width="80" />
       <el-table-column prop="unitCode" label="单元编码" width="140" />
       <el-table-column prop="unitName" label="单元名称" width="160" />
-      <el-table-column prop="unitType" label="单元类型" width="120" />
+      <el-table-column prop="unitType" label="单元类型" width="120">
+        <template #default="{ row }">
+          {{ unitTypeLabel(row.unitType) }}
+        </template>
+      </el-table-column>
       <el-table-column prop="leader" label="负责人" width="120" />
       <el-table-column prop="status" label="状态" width="100">
         <template #default="{ row }">
@@ -69,7 +73,12 @@
           <el-input v-model="form.unitName" placeholder="请输入单元名称" />
         </el-form-item>
         <el-form-item label="单元类型" prop="unitType">
-          <el-input v-model="form.unitType" placeholder="请输入单元类型" />
+          <el-select v-model="form.unitType" placeholder="请选择单元类型" style="width: 100%">
+            <el-option label="部门" value="D" />
+            <el-option label="车间" value="W" />
+            <el-option label="产线" value="L" />
+            <el-option label="工位" value="S" />
+          </el-select>
         </el-form-item>
         <el-form-item label="负责人" prop="leader">
           <el-input v-model="form.leader" placeholder="请输入负责人（选填）" />
@@ -96,6 +105,18 @@ import type { FormInstance, FormRules } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
 import { getBaseWorkUnitList, createBaseWorkUnit, updateBaseWorkUnit, deleteBaseWorkUnit } from '@/api/baseWorkUnit'
 import type { BaseWorkUnit } from '@/types/api'
+
+/** 单元类型 CHAR(1) → 中文显示映射 */
+const UNIT_TYPE_MAP: Record<string, string> = {
+  D: '部门',
+  W: '车间',
+  L: '产线',
+  S: '工位'
+}
+
+function unitTypeLabel(code: string): string {
+  return UNIT_TYPE_MAP[code] ?? code
+}
 
 const tableData = ref<BaseWorkUnit[]>([])
 const loading = ref(false)
@@ -129,7 +150,7 @@ function getFormRules(_isEdit: boolean): FormRules {
   return {
     unitCode: [{ required: true, message: '请输入单元编码', trigger: 'blur' }],
     unitName: [{ required: true, message: '请输入单元名称', trigger: 'blur' }],
-    unitType: [{ required: true, message: '请输入单元类型', trigger: 'blur' }],
+    unitType: [{ required: true, message: '请选择单元类型', trigger: 'change' }],
     // leader: 新增和编辑都选填（DB VARCHAR(64) NULL）
     status: [{ required: true, message: '请选择状态', trigger: 'change' }]
   }
