@@ -34,7 +34,7 @@
           class="form-input"
           v-model="existingForm.username"
           placeholder="请输入已有账号用户名"
-          placeholder-style="color: #a7b1c2"
+          placeholder-style="color: #c9cdd4"
         />
       </view>
 
@@ -46,7 +46,7 @@
             v-model="existingForm.password"
             :type="showExistingPwd ? 'text' : 'password'"
             placeholder="请输入密码"
-            placeholder-style="color: #a7b1c2"
+            placeholder-style="color: #c9cdd4"
           />
           <view class="password-toggle" @click="showExistingPwd = !showExistingPwd">
             <image
@@ -85,7 +85,7 @@
           class="form-input"
           v-model="newForm.nickname"
           placeholder="请输入您的姓名或昵称"
-          placeholder-style="color: #a7b1c2"
+          placeholder-style="color: #c9cdd4"
         />
       </view>
 
@@ -282,7 +282,7 @@ function handleBackToLogin(): void {
   flex-direction: column;
   align-items: center;
   min-height: 100vh;
-  background: #f3f6fb;
+  background: #f5f7fa;
   padding: 60rpx 40rpx 0;
 }
 
@@ -313,12 +313,12 @@ function handleBackToLogin(): void {
 .bind-title {
   font-size: 36rpx;
   font-weight: 700;
-  color: #172033;
+  color: #1d2129;
 }
 
 .bind-subtitle {
   font-size: 26rpx;
-  color: #7b8aa0;
+  color: #86909c;
   margin-top: 12rpx;
   text-align: center;
   line-height: 1.5;
@@ -328,7 +328,7 @@ function handleBackToLogin(): void {
 .bind-tabs {
   width: 100%;
   display: flex;
-  background: #dfe6ef;
+  background: #e5e6eb;
   border-radius: 12rpx;
   padding: 6rpx;
   margin-bottom: 32rpx;
@@ -340,14 +340,14 @@ function handleBackToLogin(): void {
   padding: 18rpx 0;
   font-size: 28rpx;
   font-weight: 500;
-  color: #475569;
+  color: #4e5969;
   border-radius: 10rpx;
   transition: all 0.2s ease;
 }
 
 .tab-item--active {
   background: #ffffff;
-  color: #2563eb;
+  color: #2d63ff;
   font-weight: 600;
   box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.06);
 }
@@ -369,25 +369,25 @@ function handleBackToLogin(): void {
   display: block;
   font-size: 28rpx;
   font-weight: 600;
-  color: #172033;
+  color: #1d2129;
   margin-bottom: 14rpx;
 }
 
 .form-input {
   width: 100%;
   height: 88rpx;
-  background: #f7f9fc;
-  border-radius: 18rpx;
+  background: #f7f8fa;
+  border-radius: 16rpx;
   padding: 0 24rpx;
   font-size: 28rpx;
-  color: #172033;
+  color: #1d2129;
   box-sizing: border-box;
   border: 2rpx solid transparent;
   transition: all 0.2s ease;
 }
 
 .form-input:focus {
-  border-color: #2563eb;
+  border-color: #2d63ff;
   background: #ffffff;
 }
 
@@ -422,11 +422,11 @@ function handleBackToLogin(): void {
 .form-picker {
   width: 100%;
   height: 88rpx;
-  background: #f7f9fc;
-  border-radius: 18rpx;
+  background: #f7f8fa;
+  border-radius: 16rpx;
   padding: 0 24rpx;
   font-size: 28rpx;
-  color: #172033;
+  color: #1d2129;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -434,12 +434,12 @@ function handleBackToLogin(): void {
 }
 
 .picker-placeholder {
-  color: #a7b1c2;
+  color: #c9cdd4;
 }
 
 .picker-arrow {
   font-size: 40rpx;
-  color: #a7b1c2;
+  color: #c9cdd4;
   font-weight: 300;
   transform: rotate(90deg);
 }
@@ -449,11 +449,11 @@ function handleBackToLogin(): void {
   width: 100%;
   height: 88rpx;
   line-height: 88rpx;
-  background: #2563eb;
+  background: #2d63ff;
   color: #ffffff;
   font-size: 30rpx;
   font-weight: 600;
-  border-radius: 18rpx;
+  border-radius: 16rpx;
   border: none;
   margin-top: 16rpx;
 }
@@ -465,7 +465,7 @@ function handleBackToLogin(): void {
 .form-hint {
   display: block;
   font-size: 24rpx;
-  color: #a7b1c2;
+  color: #c9cdd4;
   text-align: center;
   margin-top: 24rpx;
   line-height: 1.6;
@@ -479,6 +479,6 @@ function handleBackToLogin(): void {
 
 .footer-text {
   font-size: 28rpx;
-  color: #2563eb;
+  color: #2d63ff;
 }
 </style>

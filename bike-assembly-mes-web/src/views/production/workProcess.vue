@@ -59,6 +59,11 @@
       <el-table-column label="操作" min-width="250" fixed="right">
         <template #default="{ row }">
           <!-- V3.4 状态依赖操作按钮 -->
+          <el-button v-if="row.status === '3'" type="success" link size="small" @click="handleQcPass(row.processRecordId)">质检通过</el-button>
+          <el-button v-if="row.status === '3'" type="danger" link size="small" @click="handleQcFail(row.processRecordId)">质检驳回</el-button>
+          <el-button v-if="row.status === '5'" type="warning" link size="small" @click="handleReworkStart(row.processRecordId)">发起返工</el-button>
+          <el-button v-if="row.status === '6'" type="primary" link size="small" @click="handleReworkComplete(row.processRecordId)">返工完成</el-button>
+          <el-button v-if="row.status === '0' || row.status === '9'" type="warning" link size="small" @click="handleSkipProcess(row.processRecordId)">跳过</el-button>
           <el-button v-if="row.status === '0'" type="danger" link size="small" @click="handleCancelProcess(row.processRecordId)">取消</el-button>
           <!-- 基础操作（非终态） -->
           <el-button v-if="row.status !== '2' && row.status !== '7' && row.status !== '8'" type="primary" link size="small" @click="handleEdit(row)">编辑</el-button>
@@ -135,7 +140,8 @@ import type { FormInstance, FormRules } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
 import {
   getProWorkProcessList, createProWorkProcess, updateProWorkProcess,
-  cancelWorkProcess
+  qcPassWorkProcess, qcFailWorkProcess, reworkStartWorkProcess, reworkCompleteWorkProcess,
+  skipWorkProcess, cancelWorkProcess
 } from '@/api/proWorkProcess'
 import type { ProWorkProcess } from '@/types/api'
 import {
@@ -267,6 +273,46 @@ async function handleSubmit() {
 }
 
 // ==================== V3.4 状态转换操作 ====================
+
+async function handleQcPass(id: number) {
+  try {
+    await qcPassWorkProcess(id)
+    ElMessage.success('质检通过')
+    fetchList()
+  } catch { /* 已在 request 拦截器中处理 */ }
+}
+
+async function handleQcFail(id: number) {
+  try {
+    await qcFailWorkProcess(id)
+    ElMessage.success('质检驳回')
+    fetchList()
+  } catch { /* 已在 request 拦截器中处理 */ }
+}
+
+async function handleReworkStart(id: number) {
+  try {
+    await reworkStartWorkProcess(id)
+    ElMessage.success('已发起返工')
+    fetchList()
+  } catch { /* 已在 request 拦截器中处理 */ }
+}
+
+async function handleReworkComplete(id: number) {
+  try {
+    await reworkCompleteWorkProcess(id)
+    ElMessage.success('返工已完成，待复检')
+    fetchList()
+  } catch { /* 已在 request 拦截器中处理 */ }
+}
+
+async function handleSkipProcess(id: number) {
+  try {
+    await skipWorkProcess(id)
+    ElMessage.success('工序已跳过')
+    fetchList()
+  } catch { /* 已在 request 拦截器中处理 */ }
+}
 
 async function handleCancelProcess(id: number) {
   try {

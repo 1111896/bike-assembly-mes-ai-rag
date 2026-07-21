@@ -732,36 +732,24 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
     }
 
     /**
-     * 校验前序所有工序是否已完成。
-     * 只有前序所有工序完成或跳过时才可以跳过
+     * 校验前序工序是否已完成。
+     * 前序工序不存在时必须抛异常，不能静默跳过。
      */
     private void validatePredecessorCompletion(Long workOrderId, int stepSeq) {
         if (stepSeq <= 1) return;
 
-        List<ProWorkProcess> previousProcesses =
-                proWorkProcessMapper.selectList(
-                        new LambdaQueryWrapper<ProWorkProcess>()
-                                .eq(ProWorkProcess::getWorkOrderId, workOrderId)
-                                .lt(ProWorkProcess::getStepSeq, stepSeq)
-                                .orderByAsc(ProWorkProcess::getStepSeq)
-                );
+        ProWorkProcess predecessor = getOne(new LambdaQueryWrapper<ProWorkProcess>()
+                .eq(ProWorkProcess::getWorkOrderId, workOrderId)
+                .eq(ProWorkProcess::getStepSeq, stepSeq - 1));
 
-        if (previousProcesses.size() != stepSeq - 1) {
-            throw new StateMachineException("前序工序数据不完整");
+        if (predecessor == null) {
+            throw new StateMachineException(String.format(
+                    "前序工序不存在：workOrderId=%d, stepSeq=%d", workOrderId, stepSeq - 1));
         }
 
-        for (ProWorkProcess previous : previousProcesses) {
-            String status = previous.getStatus();
-
-            boolean done =
-                    WorkProcessStatus.COMPLETED.getCode().equals(status)
-                            || WorkProcessStatus.SKIPPED.getCode().equals(status);
-
-            if (!done) {
-                throw new StateMachineException(
-                        "前序工序[" + previous.getStepSeq() + "]尚未完成"
-                );
-            }
+        WorkProcessStatus predStatus = WorkProcessStatus.fromCode(predecessor.getStatus());
+        if (predStatus != WorkProcessStatus.COMPLETED && predStatus != WorkProcessStatus.SKIPPED) {
+            throw new StateMachineException(MessageConstant.PREDECESSOR_NOT_COMPLETED);
         }
     }
 

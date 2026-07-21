@@ -21,11 +21,7 @@
       <el-table-column prop="itemName" label="物料名称" width="140" />
       <el-table-column prop="specModel" label="规格型号" width="120" />
       <el-table-column prop="unit" label="单位" width="80" />
-      <el-table-column prop="itemType" label="物料类型" width="120">
-        <template #default="{ row }">
-          {{ itemTypeLabel(row.itemType) }}
-        </template>
-      </el-table-column>
+      <el-table-column prop="itemType" label="物料类型" width="120" />
       <el-table-column prop="status" label="状态" width="100">
         <template #default="{ row }">
           <el-tag :type="row.status === '0' ? 'success' : 'danger'" size="small">
@@ -81,10 +77,10 @@
         </el-form-item>
         <el-form-item label="物料类型" prop="itemType">
           <el-select v-model="form.itemType" placeholder="请选择物料类型" style="width: 100%">
-            <el-option label="成品" value="P" />
-            <el-option label="半成品" value="S" />
-            <el-option label="零部件" value="M" />
-            <el-option label="原材料" value="R" />
+            <el-option label="原材料" value="RAW" />
+            <el-option label="半成品" value="SEMI" />
+            <el-option label="成品" value="FINISHED" />
+            <el-option label="包装材料" value="PACKAGE" />
           </el-select>
         </el-form-item>
         <el-form-item label="状态" prop="status">
@@ -109,18 +105,6 @@ import type { FormInstance, FormRules } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
 import { getBaseItemList, createBaseItem, updateBaseItem, deleteBaseItem } from '@/api/baseItem'
 import type { BaseItem } from '@/types/api'
-
-/** 物料类型 CHAR(1) → 中文显示映射 */
-const ITEM_TYPE_MAP: Record<string, string> = {
-  P: '成品',
-  S: '半成品',
-  M: '零部件',
-  R: '原材料'
-}
-
-function itemTypeLabel(code: string): string {
-  return ITEM_TYPE_MAP[code] ?? code
-}
 
 const tableData = ref<BaseItem[]>([])
 const loading = ref(false)

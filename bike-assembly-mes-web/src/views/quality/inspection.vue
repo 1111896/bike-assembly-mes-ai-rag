@@ -32,8 +32,8 @@
       <el-table-column prop="inspectionTime" label="检验时间" width="180" />
       <el-table-column prop="status" label="状态" width="100">
         <template #default="{ row }">
-          <el-tag>
-            {{ inspectionStatusLabel(row.status) }}
+          <el-tag :type="row.status === '0' ? 'success' : 'danger'" size="small">
+            {{ row.status === '0' ? '启用' : '禁用' }}
           </el-tag>
         </template>
       </el-table-column>
@@ -159,17 +159,6 @@ const rules: FormRules = {
   workOrderId: [{ required: true, message: '请选择关联工单', trigger: 'change' }],
   status: [{ required: true, message: '请选择状态', trigger: 'change' }]
 }
-
-const inspectionStatusMap: Record<string, string> = {
-  '0': '待检',
-  '1': '已录入',
-  '2': '已确认',
-}
-
-function inspectionStatusLabel(status: string) {
-  return inspectionStatusMap[status] || '未知'
-}
-
 
 function resultTagType(result: string): 'success' | 'danger' | 'warning' | 'info' {
   if (result === 'P') return 'success'

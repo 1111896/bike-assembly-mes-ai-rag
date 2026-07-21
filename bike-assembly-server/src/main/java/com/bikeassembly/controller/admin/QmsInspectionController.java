@@ -68,23 +68,4 @@ public class QmsInspectionController {
         qmsInspectionService.deleteQmsInspection(id);
         return Result.success();
     }
-
-    @PutMapping("/{id}/result")
-    @RequirePermission(PermissionConstant.ADMIN_INSPECTION_MANAGE)
-    public Result<QmsInspectionVO> enterResult(
-            @PathVariable Long id,
-            @RequestBody QmsInspectionDTO dto) {
-        return Result.success(
-                qmsInspectionService.enterInspectionResult(id, dto)
-        );
-    }
-
-    @PutMapping("/{id}/confirm")
-    @RequirePermission(PermissionConstant.ADMIN_INSPECTION_MANAGE)
-    public Result<QmsInspectionVO> confirm(@PathVariable Long id) {
-        return Result.success(
-                qmsInspectionService.confirmInspection(id)
-        );
-    }
-
 }

@@ -35,14 +35,8 @@ export function startWorkProcessApi(id: number): Promise<WorkProcessVO> {
 /**
  * 报工并送检：IN_PROGRESS → WAIT_INSPECTION。
  * reportQty 通过 URL query string 传递（后端 @RequestParam）
- * idempotencyKey 通过请求头 X-Idempotency-Key 传递（必填，防重复提交）
  */
-export function reportWorkProcessApi(
-  id: number,
-  reportQty: number,
-  idempotencyKey: string,
-  qcResultNote?: string,
-): Promise<WorkProcessVO> {
+export function reportWorkProcessApi(id: number, reportQty: number, qcResultNote?: string): Promise<WorkProcessVO> {
   let url = `/app/pro-work-process/${id}/report?reportQty=${encodeURIComponent(reportQty)}`
   if (qcResultNote) {
     url += `&qcResultNote=${encodeURIComponent(qcResultNote)}`
@@ -50,9 +44,6 @@ export function reportWorkProcessApi(
   return http.put<WorkProcessVO>(url, {}, {
     showLoading: true,
     loadingText: '报工中...',
-    header: {
-      'X-Idempotency-Key': idempotencyKey,
-    },
   })
 }
 

@@ -248,7 +248,7 @@ function goBack(): void {
 <style scoped>
 .detail-page {
   min-height: 100vh;
-  background: #f3f6fb;
+  background: #f5f7fa;
   padding-bottom: env(safe-area-inset-bottom);
 }
 
@@ -263,11 +263,11 @@ function goBack(): void {
 
 .state-text {
   font-size: 28rpx;
-  color: #7b8aa0;
+  color: #86909c;
 }
 
 .state-text--error {
-  color: #ef4444;
+  color: #f53f3f;
   margin-bottom: 24rpx;
 }
 
@@ -278,8 +278,8 @@ function goBack(): void {
   align-items: center;
   justify-content: center;
   background: #ffffff;
-  border: 1rpx solid #2563eb;
-  border-radius: 18rpx;
+  border: 1rpx solid #2d63ff;
+  border-radius: 16rpx;
 }
 
 .state-retry-btn--hover {
@@ -288,7 +288,7 @@ function goBack(): void {
 
 .retry-text {
   font-size: 26rpx;
-  color: #2563eb;
+  color: #2d63ff;
   font-weight: 500;
 }
 
@@ -296,9 +296,9 @@ function goBack(): void {
 .section {
   margin: 16rpx 28rpx;
   background: #ffffff;
-  border-radius: 24rpx;
+  border-radius: 20rpx;
   padding: 28rpx;
-  border: 1rpx solid #e5ebf3;
+  border: 1rpx solid #eef0f5;
 }
 
 .section-header {
@@ -307,18 +307,18 @@ function goBack(): void {
   align-items: center;
   margin-bottom: 24rpx;
   padding-bottom: 20rpx;
-  border-bottom: 1rpx solid #eff3f8;
+  border-bottom: 1rpx solid #f2f3f5;
 }
 
 .section-title {
   font-size: 30rpx;
   font-weight: 600;
-  color: #172033;
+  color: #1d2129;
 }
 
 .section-count {
   font-size: 24rpx;
-  color: #7b8aa0;
+  color: #86909c;
 }
 
 /* ========== 状态标签 ========== */
@@ -330,43 +330,43 @@ function goBack(): void {
 }
 
 .status-tag--pending {
-  color: #f59e0b;
+  color: #ff7d00;
   background: #fff7ed;
 }
 
 .status-tag--in-progress {
-  color: #2563eb;
+  color: #2d63ff;
   background: #e8f3ff;
 }
 
 .status-tag--completed {
-  color: #16a34a;
+  color: #00b42a;
   background: #e8f8ec;
 }
 
 .status-tag--closed {
-  color: #7b8aa0;
-  background: #eff3f8;
+  color: #86909c;
+  background: #f2f3f5;
 }
 
 .status-tag--released {
-  color: #f59e0b;
+  color: #ff7d00;
   background: #fff7ed;
 }
 
 .status-tag--paused {
-  color: #f59e0b;
+  color: #ff7d00;
   background: #fff7ed;
 }
 
 .status-tag--cancelled {
-  color: #ef4444;
+  color: #f53f3f;
   background: #ffeceb;
 }
 
 .status-tag--default {
-  color: #475569;
-  background: #eff3f8;
+  color: #4e5969;
+  background: #f2f3f5;
 }
 
 /* ========== 信息网格 ========== */
@@ -381,7 +381,7 @@ function goBack(): void {
   justify-content: space-between;
   align-items: center;
   padding: 18rpx 0;
-  border-bottom: 1rpx solid #eff3f8;
+  border-bottom: 1rpx solid #f2f3f5;
 }
 
 .info-item:last-child {
@@ -390,13 +390,13 @@ function goBack(): void {
 
 .info-label {
   font-size: 26rpx;
-  color: #7b8aa0;
+  color: #86909c;
   flex-shrink: 0;
 }
 
 .info-value {
   font-size: 26rpx;
-  color: #475569;
+  color: #4e5969;
   text-align: right;
   max-width: 440rpx;
   word-break: break-all;
@@ -410,7 +410,7 @@ function goBack(): void {
 
 .empty-text {
   font-size: 26rpx;
-  color: #a7b1c2;
+  color: #c9cdd4;
 }
 
 .process-list {
@@ -420,10 +420,10 @@ function goBack(): void {
 }
 
 .process-card {
-  background: #f7f9fc;
-  border-radius: 18rpx;
+  background: #f7f8fa;
+  border-radius: 16rpx;
   padding: 24rpx;
-  border-left: 4rpx solid #2563eb;
+  border-left: 4rpx solid #2d63ff;
 }
 
 .process-header {
@@ -443,29 +443,29 @@ function goBack(): void {
   height: 16rpx;
   border-radius: 50%;
   margin-right: 12rpx;
-  background: #a7b1c2;
+  background: #c9cdd4;
 }
 
-.step-dot--0 { background: #a7b1c2; }
-.step-dot--1 { background: #2563eb; }
-.step-dot--2 { background: #16a34a; }
-.step-dot--3 { background: #f59e0b; }
-.step-dot--4 { background: #16a34a; }
-.step-dot--5 { background: #ef4444; }
-.step-dot--6 { background: #f59e0b; }
-.step-dot--7 { background: #7b8aa0; }
-.step-dot--8 { background: #7b8aa0; }
-.step-dot--9 { background: #2563eb; }
+.step-dot--0 { background: #c9cdd4; }
+.step-dot--1 { background: #2d63ff; }
+.step-dot--2 { background: #00b42a; }
+.step-dot--3 { background: #ff7d00; }
+.step-dot--4 { background: #00b42a; }
+.step-dot--5 { background: #f53f3f; }
+.step-dot--6 { background: #ff7d00; }
+.step-dot--7 { background: #86909c; }
+.step-dot--8 { background: #86909c; }
+.step-dot--9 { background: #2d63ff; }
 
 .step-name {
   font-size: 28rpx;
   font-weight: 600;
-  color: #172033;
+  color: #1d2129;
 }
 
 .process-status-text {
   font-size: 24rpx;
-  color: #7b8aa0;
+  color: #86909c;
 }
 
 .process-body {
@@ -482,16 +482,16 @@ function goBack(): void {
 
 .process-label {
   font-size: 24rpx;
-  color: #7b8aa0;
+  color: #86909c;
 }
 
 .process-value {
   font-size: 24rpx;
-  color: #475569;
+  color: #4e5969;
 }
 
-.qc--0 { color: #f59e0b; font-weight: 500; }
-.qc--1 { color: #16a34a; font-weight: 500; }
-.qc--2 { color: #ef4444; font-weight: 500; }
-.qc--3 { color: #f59e0b; font-weight: 500; }
+.qc--0 { color: #ff7d00; font-weight: 500; }
+.qc--1 { color: #00b42a; font-weight: 500; }
+.qc--2 { color: #f53f3f; font-weight: 500; }
+.qc--3 { color: #ff7d00; font-weight: 500; }
 </style>

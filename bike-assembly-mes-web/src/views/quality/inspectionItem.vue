@@ -17,11 +17,7 @@
     <!-- 表格 -->
     <el-table :data="tableData" border stripe v-loading="loading" style="width: 100%">
       <el-table-column prop="inspectionItemId" label="ID" width="80" />
-      <el-table-column label="工序" min-width="160">
-        <template #default="{ row }">
-          {{ processNameLabel(row.processId) }}
-        </template>
-      </el-table-column>
+      <el-table-column prop="processId" label="工序 ID" width="100" />
       <el-table-column prop="itemName" label="质检项名称" min-width="140" />
       <el-table-column prop="standard" label="检验标准" min-width="180">
         <template #default="{ row }">
@@ -72,21 +68,13 @@
       :close-on-click-modal="false"
     >
       <el-form ref="formRef" :model="form" :rules="rules" label-width="110px">
-        <el-form-item label="工序" prop="processId">
-          <el-select
+        <el-form-item label="工序 ID" prop="processId">
+          <el-input-number
             v-model="form.processId"
-            placeholder="请选择关联工序"
-            filterable
-            clearable
+            :min="1"
+            placeholder="请输入关联工序 ID"
             style="width: 100%"
-          >
-            <el-option
-              v-for="p in processOptions"
-              :key="p.processId"
-              :label="`${p.processCode} - ${p.processName}`"
-              :value="p.processId"
-            />
-          </el-select>
+          />
         </el-form-item>
         <el-form-item label="质检项名称" prop="itemName">
           <el-input v-model="form.itemName" placeholder="请输入质检项名称" />
@@ -129,8 +117,7 @@ import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
 import { getQmsInspectionItemList, createQmsInspectionItem, updateQmsInspectionItem, deleteQmsInspectionItem } from '@/api/qmsInspectionItem'
-import { getBaseProcessList } from '@/api/baseProcess'
-import type { QmsInspectionItem, BaseProcess } from '@/types/api'
+import type { QmsInspectionItem } from '@/types/api'
 
 const tableData = ref<QmsInspectionItem[]>([])
 const loading = ref(false)
@@ -162,7 +149,7 @@ const form = reactive<QmsInspectionItem>({
 /** 新增和编辑校验规则分开定义，支持后续差异化 */
 function getFormRules(_isEdit: boolean): FormRules {
   return {
-    processId: [{ required: true, message: '请选择工序', trigger: 'change' }],
+    processId: [{ required: true, message: '请输入工序 ID', trigger: 'change' }],
     itemName: [{ required: true, message: '请输入质检项名称', trigger: 'blur' }],
     standard: [{ required: true, message: '请输入检验标准', trigger: 'blur' }],
     checkMethod: [{ required: true, message: '请选择检验方法', trigger: 'change' }],
@@ -172,14 +159,8 @@ function getFormRules(_isEdit: boolean): FormRules {
 
 const rules = ref<FormRules>(getFormRules(false))
 
-/** 可选工序列表（仅启用状态） */
-const processOptions = ref<BaseProcess[]>([])
-/** 工序 ID → 工序信息映射（表格显示用） */
-const processMap = ref<Map<number, BaseProcess>>(new Map())
-
 onMounted(() => {
   fetchList()
-  fetchProcessOptions()
 })
 
 async function fetchList() {
@@ -213,21 +194,6 @@ function handleSearch() {
   fetchList()
 }
 
-async function fetchProcessOptions() {
-  try {
-    const res = await getBaseProcessList({ page: 1, size: 9999 })
-    const all: BaseProcess[] = Array.isArray(res?.records) ? res.records : []
-    processOptions.value = all.filter(p => p.status === '0')
-    processMap.value = new Map(all.map(p => [p.processId!, p]))
-  } catch { /* ignore */ }
-}
-
-function processNameLabel(processId?: number): string {
-  if (processId == null) return '-'
-  const p = processMap.value.get(processId)
-  return p ? `${p.processCode} - ${p.processName}` : `ID: ${processId}`
-}
-
 function resetForm() {
   form.processId = undefined
   form.itemName = ''
@@ -242,7 +208,6 @@ function handleAdd() {
   resetForm()
   rules.value = getFormRules(false)
   dialogVisible.value = true
-  fetchProcessOptions()
 }
 
 function handleEdit(row: QmsInspectionItem) {
@@ -255,7 +220,6 @@ function handleEdit(row: QmsInspectionItem) {
   form.status = row.status
   rules.value = getFormRules(true)
   dialogVisible.value = true
-  fetchProcessOptions()
 }
 
 async function handleSubmit() {
