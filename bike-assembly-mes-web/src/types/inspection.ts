@@ -10,6 +10,7 @@ export interface QmsInspectionVO {
   inspectionNo: string
   workOrderId: number
   processId: number | null
+  processRecordId: number | null
   /** P=合格, F=不合格, 0=尚未录入 */
   result: string
   /** 质检明细 JSON 字符串 */
@@ -19,6 +20,18 @@ export interface QmsInspectionVO {
   inspectionTime: string | null
   /** 0=待检, 1=已录入, 2=已确认 */
   status: string
+  /** 质检轮次（从1开始，初检=1） */
+  inspectionRound: number
+  /** 上一张质检单ID（复检追溯） */
+  parentInspectionId: number | null
+  /** 确认人 */
+  confirmedBy: string | null
+  /** 确认人ID */
+  confirmedUserId: number | null
+  /** 确认时间 */
+  confirmTime: string | null
+  /** 创建时间 */
+  createTime: string | null
   /** 乐观锁版本号 */
   version: number
 }

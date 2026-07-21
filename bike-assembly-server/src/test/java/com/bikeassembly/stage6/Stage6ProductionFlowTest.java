@@ -37,7 +37,7 @@ class Stage6ProductionFlowTest {
     }
 
     // ========== autoCreateInspection 写入 processRecordId ==========
-    @Test @DisplayName("2. 自动质检任务写入 processRecordId")
+    @Test @DisplayName("2. 自动质检任务写入 processRecordId（含轮次和父质检单）")
     void autoCreateInspectionWritesProcessRecordId() {
         var processMapper = mock(ProWorkProcessMapper.class);
         var orderMapper = mock(ProWorkOrderMapper.class);
@@ -48,6 +48,8 @@ class Stage6ProductionFlowTest {
         setField(processService, "qmsInspectionMapper", qmsMapper);
 
         when(qmsMapper.selectCount(any())).thenReturn(0L);
+        // 历史查询：无历史质检单（初检）
+        when(qmsMapper.selectOne(any())).thenReturn(null);
 
         var captor = ArgumentCaptor.forClass(QmsInspection.class);
         when(qmsMapper.insert(captor.capture())).thenReturn(1);
@@ -60,6 +62,8 @@ class Stage6ProductionFlowTest {
         assertEquals(Long.valueOf(42L), inspection.getProcessRecordId());
         assertEquals("0", inspection.getStatus(), "must be PENDING");
         assertEquals(Long.valueOf(10L), inspection.getWorkOrderId());
+        assertEquals(Integer.valueOf(1), inspection.getInspectionRound(), "初检轮次应为1");
+        assertNull(inspection.getParentInspectionId(), "初检无父质检单");
     }
 
     // ========== deleteProWorkProcess 被拒 ==========
@@ -126,6 +130,7 @@ class Stage6ProductionFlowTest {
         setField(processService, "qmsInspectionMapper", qmsMapper);
 
         when(qmsMapper.selectCount(any())).thenReturn(0L);
+        when(qmsMapper.selectOne(any())).thenReturn(null);
         when(qmsMapper.insert(any(QmsInspection.class))).thenThrow(nonTargetDup);
 
         assertThrows(org.springframework.dao.DuplicateKeyException.class,
@@ -156,6 +161,7 @@ class Stage6ProductionFlowTest {
         var process = new ProWorkProcess();
         process.setProcessRecordId(42L);
         process.setWorkOrderId(10L);
+        process.setReportQty(java.math.BigDecimal.TEN);
         process.setStatus(WorkProcessStatus.WAIT_INSPECTION.getCode());
 
         when(processMapper.selectById(42L)).thenReturn(process);
@@ -168,7 +174,7 @@ class Stage6ProductionFlowTest {
     }
 
     // ========== 返工完成创建复检绑定同一 processRecordId ==========
-    @Test @DisplayName("10. 返工复检绑定同一 processRecordId")
+    @Test @DisplayName("10. 返工复检绑定同一 processRecordId（复检轮次递增）")
     void reworkReinspectionBindsSameProcessRecordId() {
         var qmsMapper = mock(QmsInspectionMapper.class);
         var processMapper = mock(ProWorkProcessMapper.class);
@@ -180,12 +186,21 @@ class Stage6ProductionFlowTest {
 
         when(qmsMapper.selectCount(any())).thenReturn(0L);
 
+        // 模拟已有一次历史质检（初检，round=1）
+        var lastInspection = new QmsInspection();
+        lastInspection.setInspectionId(99L);
+        lastInspection.setInspectionRound(1);
+        when(qmsMapper.selectOne(any())).thenReturn(lastInspection);
+
         var captor = ArgumentCaptor.forClass(QmsInspection.class);
         when(qmsMapper.insert(captor.capture())).thenReturn(1);
 
         invokeAutoCreateInspection(processService, 10L, 5L, 42L);
 
-        assertEquals(Long.valueOf(42L), captor.getValue().getProcessRecordId());
+        var inspection = captor.getValue();
+        assertEquals(Long.valueOf(42L), inspection.getProcessRecordId());
+        assertEquals(Integer.valueOf(2), inspection.getInspectionRound(), "复检轮次应为2");
+        assertEquals(Long.valueOf(99L), inspection.getParentInspectionId(), "应关联初检质检单");
     }
 
     // ---- helpers ----

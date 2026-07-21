@@ -59,8 +59,8 @@
       <el-table-column label="操作" min-width="250" fixed="right">
         <template #default="{ row }">
           <!-- V3.4 状态依赖操作按钮 -->
-          <el-button v-if="row.status === '3'" type="success" link size="small" @click="handleQcPass(row.processRecordId)">质检通过</el-button>
-          <el-button v-if="row.status === '3'" type="danger" link size="small" @click="handleQcFail(row.processRecordId)">质检驳回</el-button>
+          <!-- 质检通过/质检驳回已废弃：所有质检判定必须通过质检单确认流程 -->
+          <el-button v-if="row.status === '3'" type="info" link size="small" @click="handleViewInspection(row.processRecordId)">查看质检单</el-button>
           <el-button v-if="row.status === '5'" type="warning" link size="small" @click="handleReworkStart(row.processRecordId)">发起返工</el-button>
           <el-button v-if="row.status === '6'" type="primary" link size="small" @click="handleReworkComplete(row.processRecordId)">返工完成</el-button>
           <el-button v-if="row.status === '0' || row.status === '9'" type="warning" link size="small" @click="handleSkipProcess(row.processRecordId)">跳过</el-button>
@@ -140,9 +140,10 @@ import type { FormInstance, FormRules } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
 import {
   getProWorkProcessList, createProWorkProcess, updateProWorkProcess,
-  qcPassWorkProcess, qcFailWorkProcess, reworkStartWorkProcess, reworkCompleteWorkProcess,
+  reworkStartWorkProcess, reworkCompleteWorkProcess,
   skipWorkProcess, cancelWorkProcess
 } from '@/api/proWorkProcess'
+import { getQmsInspectionList } from '@/api/qmsInspection'
 import type { ProWorkProcess } from '@/types/api'
 import {
   WORK_PROCESS_STATUS_MAP, QC_RESULT_MAP,
@@ -274,20 +275,22 @@ async function handleSubmit() {
 
 // ==================== V3.4 状态转换操作 ====================
 
-async function handleQcPass(id: number) {
+// 质检通过/质检驳回已废弃：所有质检判定必须通过质检单确认流程。
+// 查看工序关联的质检单，跳转到质检管理页面。
+async function handleViewInspection(processRecordId: number) {
   try {
-    await qcPassWorkProcess(id)
-    ElMessage.success('质检通过')
-    fetchList()
-  } catch { /* 已在 request 拦截器中处理 */ }
-}
-
-async function handleQcFail(id: number) {
-  try {
-    await qcFailWorkProcess(id)
-    ElMessage.success('质检驳回')
-    fetchList()
-  } catch { /* 已在 request 拦截器中处理 */ }
+    const res = await getQmsInspectionList({ processRecordId } as any)
+    const records = res?.records ?? []
+    if (records.length === 0) {
+      ElMessage.warning('该工序暂无关联质检单')
+      return
+    }
+    // 跳转到质检管理页面
+    const latest = records[0]
+    window.open(`/qms-inspection?inspectionId=${latest.inspectionId}`, '_blank')
+  } catch {
+    ElMessage.warning('查询质检单失败，请前往质检管理页面查看')
+  }
 }
 
 async function handleReworkStart(id: number) {

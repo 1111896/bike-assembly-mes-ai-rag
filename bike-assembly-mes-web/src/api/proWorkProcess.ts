@@ -25,21 +25,8 @@ export function deleteProWorkProcess(id: number) {
 
 // ==================== V3.4 状态转换操作（支持幂等键） ====================
 
-/** [幂等保护] 传递 idempotencyKey 防止重复提交 */
-export function qcPassWorkProcess(id: number, qcNote?: string, idempotencyKey?: string) {
-  return request.put(`${BASE}/${id}/qc-pass`, null, {
-    params: { qcNote },
-    headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined
-  })
-}
-
-/** [幂等保护] 传递 idempotencyKey 防止重复提交 */
-export function qcFailWorkProcess(id: number, qcNote?: string, idempotencyKey?: string) {
-  return request.put(`${BASE}/${id}/qc-fail`, null, {
-    params: { qcNote },
-    headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined
-  })
-}
+// qcPassWorkProcess / qcFailWorkProcess 已废弃：
+// 所有质检判定必须通过质检单确认流程（/admin/qms-inspection/{id}/confirm）
 
 /** [幂等保护] 传递 idempotencyKey 防止重复提交 */
 export function reworkStartWorkProcess(id: number, idempotencyKey?: string) {

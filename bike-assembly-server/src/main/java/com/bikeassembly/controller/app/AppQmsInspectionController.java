@@ -6,7 +6,6 @@ import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.constant.PermissionConstant;
 import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.dto.QmsInspectionDTO;
-import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.exception.ForbiddenException;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
@@ -20,7 +19,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -28,7 +26,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -103,33 +100,6 @@ public class AppQmsInspectionController {
     }
 
     /**
-     * POST /app/qms-inspection
-     * 新建质检单（录入）。检验人由后端根据当前登录用户自动填充。
-     */
-    @PostMapping
-    @RequirePermission(PermissionConstant.APP_INSPECTION_CREATE)
-    public Result<QmsInspectionVO> create(@Validated @RequestBody QmsInspectionDTO dto) {
-        // 禁止前端传入 user_id 字段
-        dto.setInspectorUserId(null);
-
-        if (dto.getWorkOrderId() == null) {
-            throw new BaseException("工单不能为空");
-        }
-        if (dto.getInspectionNo() == null || dto.getInspectionNo().isBlank()) {
-            dto.setInspectionNo(generateInspectionNo());
-        }
-        dto.setInspector(userContextHelper.getCurrentUserDisplayName());
-        dto.setInspectorUserId(userContextHelper.getCurrentUserId());
-        if (dto.getInspectionTime() == null) {
-            dto.setInspectionTime(LocalDateTime.now());
-        }
-        log.info("小程序新建质检单：workOrderId={}, processId={}, result={}, inspector={}",
-                dto.getWorkOrderId(), dto.getProcessId(), dto.getResult(), dto.getInspector());
-        QmsInspectionVO vo = qmsInspectionService.saveQmsInspection(dto);
-        return Result.success(vo);
-    }
-
-    /**
      * PUT /app/qms-inspection/{id}/result
      * 录入检验结果：更新已有待检质检单，status: 0 → 1。
      * 检验人由后端根据当前登录用户自动填充。
@@ -162,9 +132,5 @@ public class AppQmsInspectionController {
         log.info("小程序确认质检：inspectionId={}, userId={}", id, BaseContext.getCurrentId());
         QmsInspectionVO vo = qmsInspectionService.confirmInspection(id);
         return Result.success(vo);
-    }
-
-    private String generateInspectionNo() {
-        return "QC" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
     }
 }

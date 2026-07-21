@@ -277,15 +277,24 @@ CREATE TABLE `qms_inspection` (
   `inspection_no` VARCHAR(64) NOT NULL COMMENT '质检单号',
   `work_order_id` BIGINT NOT NULL COMMENT '工单ID',
   `process_id` BIGINT NULL COMMENT '工序ID',
+  `process_record_id` BIGINT NULL COMMENT '关联工序执行记录ID(pro_work_process.process_record_id)',
   `result` CHAR(1) NOT NULL DEFAULT '0' COMMENT '检验结果',
   `details_json` JSON NOT NULL COMMENT '质检明细JSON',
   `inspector` VARCHAR(64) NULL COMMENT '检验人',
   `inspector_user_id` BIGINT NULL COMMENT '检验人ID',
-  `inspection_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '检验时间',
-  `status` CHAR(1) NOT NULL DEFAULT '1' COMMENT '状态',
+  `inspection_time` DATETIME NULL COMMENT '检验时间',
+  `status` CHAR(1) NOT NULL DEFAULT '0' COMMENT '状态: 0=待检, 1=已录入, 2=已确认',
+  `inspection_round` INT NOT NULL DEFAULT 1 COMMENT '质检轮次（从1开始，初检=1，复检递增）',
+  `parent_inspection_id` BIGINT NULL COMMENT '上一张质检单ID（复检时关联初检/上一次质检单）',
+  `confirmed_by` VARCHAR(64) NULL COMMENT '确认人',
+  `confirmed_user_id` BIGINT NULL COMMENT '确认人ID',
+  `confirm_time` DATETIME NULL COMMENT '确认时间',
+  `version` INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本号',
+  `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   PRIMARY KEY (`inspection_id`),
   UNIQUE KEY `uk_qms_inspection_inspection_no` (`inspection_no`),
-  INDEX `idx_qi_inspector` (`inspector_user_id`)
+  INDEX `idx_qi_inspector` (`inspector_user_id`),
+  INDEX `idx_qms_process_record` (`process_record_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='质检单表（明细JSON）';
 
 -- 质量管理 / 不合格品表

@@ -8,7 +8,6 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.dto.QmsInspectionDTO;
-import com.bikeassembly.dto.message.QualityMessageDTO;
 import com.bikeassembly.entity.ProWorkOrder;
 import com.bikeassembly.entity.ProWorkProcess;
 import com.bikeassembly.entity.QmsInspection;
@@ -24,7 +23,6 @@ import com.bikeassembly.service.IdempotencyService;
 import com.bikeassembly.service.IdempotentResult;
 import com.bikeassembly.service.PermissionService;
 import com.bikeassembly.result.PageResult;
-import com.bikeassembly.service.MessageProducerService;
 import com.bikeassembly.service.ProWorkProcessService;
 import com.bikeassembly.service.QmsInspectionService;
 import com.bikeassembly.utils.ScopeValidator;
@@ -32,7 +30,6 @@ import com.bikeassembly.vo.QmsInspectionVO;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,29 +53,11 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
     @Autowired
     private PermissionService permissionService;
     @Autowired
-    private ObjectProvider<MessageProducerService> messageProducerProvider;
-    @Autowired
     private IdempotencyService idempotencyService;
+    @Autowired
+    private com.bikeassembly.util.UserContextHelper userContextHelper;
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
-
-    @Override
-    public QmsInspectionVO saveQmsInspection(QmsInspectionDTO dto) {
-        checkInspectionNoUnique(dto.getInspectionNo(), null);
-
-        if (dto.getWorkOrderId() != null
-                && proWorkOrderMapper.selectById(dto.getWorkOrderId()) == null) {
-            throw new BaseException("工单不存在");
-        }
-
-        QmsInspection entity = toEntity(dto);
-        qmsInspectionMapper.insert(entity);
-        log.info("新增质检单成功：inspectionId={}, inspectionNo={}", entity.getInspectionId(), entity.getInspectionNo());
-
-        sendQualityMessageSafely(entity);
-
-        return toVO(entity);
-    }
 
     /**
      * 录入检验结果：更新已有待检质检单，status: 0(待检) → 1(已录入)。
@@ -200,36 +179,6 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
         return toVO(updated);
     }
 
-    @Override
-    public QmsInspectionVO updateQmsInspection(Long id, QmsInspectionDTO dto) {
-        QmsInspection existing = qmsInspectionMapper.selectById(id);
-        if (existing == null) {
-            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
-        }
-        // 已确认记录不允许修改
-        if (InspectionStatus.CONFIRMED.getCode().equals(existing.getStatus())) {
-            throw new BaseException("已确认的质检单不可修改");
-        }
-
-        checkInspectionNoUnique(dto.getInspectionNo(), id);
-
-        if (dto.getWorkOrderId() != null
-                && proWorkOrderMapper.selectById(dto.getWorkOrderId()) == null) {
-            throw new BaseException("工单不存在");
-        }
-
-        // 禁止前端传入 user_id 字段
-        dto.setInspectorUserId(null);
-
-        QmsInspection entity = toEntity(dto);
-        entity.setInspectionId(id);
-        qmsInspectionMapper.updateById(entity);
-        log.info("修改质检单成功：inspectionId={}", id);
-
-        QmsInspection updated = qmsInspectionMapper.selectById(id);
-        return toVO(updated);
-    }
-
     /**
      * 校验质检单读取归属。
      * 质检员（有 inspection:view 权限）可查看活动质检单；
@@ -304,6 +253,15 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
             throw new BaseException("当前状态不允许确认操作");
         }
 
+        // 校验检验结果有效性
+        String result = existing.getResult();
+        if (result == null || result.isBlank() || "0".equals(result)) {
+            throw new BaseException("质检结果未录入或无效，无法确认。请先录入检验结果。");
+        }
+        if (!"P".equals(result) && !"F".equals(result) && !"1".equals(result) && !"2".equals(result)) {
+            throw new BaseException("质检结果无效：" + result + "，必须为 P/1(合格) 或 F/2(不合格)");
+        }
+
         // 归属校验：只有当前 inspector 可以确认（管理员例外通过 view-all 权限）
         Long currentUserId = BaseContext.getCurrentId();
         if (existing.getInspectorUserId() != null
@@ -315,23 +273,44 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
             }
         }
 
-        // 校验质检单关联了工单和工序
+        // 校验质检单关联了工单和工序执行记录
         if (existing.getWorkOrderId() == null || existing.getProcessId() == null) {
             throw new BaseException("质检单缺少工单或工序关联，无法确认");
         }
-        QmsInspection entity = new QmsInspection();
-        entity.setInspectionId(id);
-        entity.setStatus(InspectionStatus.CONFIRMED.getCode());
-        entity.setInspectorUserId(currentUserId);
-        // 乐观锁：防止并发重复确认
-        entity.setVersion(existing.getVersion());
-        int rows = qmsInspectionMapper.updateById(entity);
-        if (rows == 0) {
-            throw new BaseException("数据已被其他用户修改，请刷新后重试");
+        if (existing.getProcessRecordId() == null) {
+            throw new BaseException("质检单未绑定工序执行记录，无法确认");
         }
-        log.info("确认质检单成功：inspectionId={}, inspectorUserId={}", id, currentUserId);
 
-        // ====== 联动工序状态机 ======
+        // 并发保护：条件UPDATE — 只在 status='1' (ENTERED) 且 version 匹配时才执行
+        // 使用 LambdaUpdateWrapper 替代 updateById，确保不会重复确认
+        String confirmedByName = userContextHelper.getCurrentUserDisplayName();
+        LambdaUpdateWrapper<QmsInspection> confirmWrapper = new LambdaUpdateWrapper<>();
+        confirmWrapper.eq(QmsInspection::getInspectionId, id)
+                      .eq(QmsInspection::getStatus, InspectionStatus.ENTERED.getCode())
+                      .eq(QmsInspection::getVersion, existing.getVersion())
+                      .set(QmsInspection::getStatus, InspectionStatus.CONFIRMED.getCode())
+                      .set(QmsInspection::getConfirmedBy, confirmedByName)
+                      .set(QmsInspection::getConfirmedUserId, currentUserId)
+                      .set(QmsInspection::getConfirmTime, LocalDateTime.now())
+                      .setSql("version = version + 1");
+
+        int rows = qmsInspectionMapper.update(null, confirmWrapper);
+        if (rows == 0) {
+            // 诊断失败原因
+            QmsInspection recheck = qmsInspectionMapper.selectById(id);
+            if (recheck == null) {
+                throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+            }
+            if (InspectionStatus.CONFIRMED.getCode().equals(recheck.getStatus())) {
+                throw new BaseException("该质检单已被确认，请勿重复操作");
+            }
+            throw new BaseException("数据已被其他用户修改或质检单状态已变更，请刷新后重试");
+        }
+
+        log.info("确认质检单成功：inspectionId={}, confirmedBy={}, result={}", id, confirmedByName, result);
+
+        // ====== 联动工序状态机（同一事务中） ======
+        // 注意：qcPass/qcFail 由同一事务传播，任一步失败整体回滚
         syncProcessStatusAfterConfirm(existing);
 
         QmsInspection updated = qmsInspectionMapper.selectById(id);
@@ -341,9 +320,10 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
     /**
      * 质检确认后联动更新对应工序的流转状态。
      * 找不到对应 WAIT_INSPECTION 工序时抛出异常，不允许静默成功。
+     * 在同一事务中运行，任一步失败整体回滚。
      */
     private void syncProcessStatusAfterConfirm(QmsInspection inspection) {
-        // 按 processRecordId 精确查找工序执行记录（不再按 workOrderId+processId 模糊匹配）
+        // 按 processRecordId 精确查找工序执行记录
         Long processRecordId = inspection.getProcessRecordId();
         if (processRecordId == null) {
             throw new BaseException("质检单未绑定工序执行记录，无法联动");
@@ -367,18 +347,23 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
                     WorkProcessStatus.fromCode(process.getStatus()).getLabel()));
         }
 
+        // 校验工序已有报工数量
+        if (process.getReportQty() == null || process.getReportQty().compareTo(java.math.BigDecimal.ZERO) <= 0) {
+            throw new BaseException("工序[%d]报工数量为0，无法确认质检。请先完成报工。");
+        }
+
         // 根据检验结果联动工序
         String result = inspection.getResult();
         if ("P".equalsIgnoreCase(result) || "1".equals(result)) {
             proWorkProcessService.qcPass(processRecordId,
                     "质检单[" + inspection.getInspectionNo() + "]确认合格");
-            log.info("质检单确认联动工序质检合格：inspectionId={}, processRecordId={}",
-                    inspection.getInspectionId(), processRecordId);
+            log.info("质检单确认联动工序质检合格：inspectionId={}, processRecordId={}, round={}",
+                    inspection.getInspectionId(), processRecordId, inspection.getInspectionRound());
         } else if ("F".equalsIgnoreCase(result) || "2".equals(result)) {
             proWorkProcessService.qcFail(processRecordId,
                     "质检单[" + inspection.getInspectionNo() + "]确认不合格");
-            log.info("质检单确认联动工序质检不合格：inspectionId={}, processRecordId={}",
-                    inspection.getInspectionId(), processRecordId);
+            log.info("质检单确认联动工序质检不合格：inspectionId={}, processRecordId={}, round={}",
+                    inspection.getInspectionId(), processRecordId, inspection.getInspectionRound());
         } else {
             throw new BaseException("质检结果无效：" + result + "，必须为 P(合格) 或 F(不合格)");
         }
@@ -418,39 +403,6 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
                 .map(this::toVO)
                 .collect(Collectors.toList());
         return PageResult.of(records, pageResult.getTotal(), pageResult.getCurrent(), pageResult.getSize());
-    }
-
-    @Override
-    public void deleteQmsInspection(Long id) {
-        QmsInspection existing = qmsInspectionMapper.selectById(id);
-        if (existing == null) {
-            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
-        }
-
-        int refCount = qmsInspectionMapper.countReferences(id);
-        if (refCount > 0) {
-            throw new BaseException("该质检单被 " + refCount + " 条缺陷记录引用，无法删除");
-        }
-
-        qmsInspectionMapper.deleteById(id);
-        log.info("删除质检单成功：inspectionId={}", id);
-    }
-
-    private void checkInspectionNoUnique(String inspectionNo, Long excludeId) {
-        LambdaQueryWrapper<QmsInspection> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(QmsInspection::getInspectionNo, inspectionNo);
-        if (excludeId != null) {
-            wrapper.ne(QmsInspection::getInspectionId, excludeId);
-        }
-        if (qmsInspectionMapper.selectCount(wrapper) > 0) {
-            throw new BaseException("质检单号已存在：" + inspectionNo);
-        }
-    }
-
-    private QmsInspection toEntity(QmsInspectionDTO dto) {
-        QmsInspection entity = new QmsInspection();
-        BeanUtils.copyProperties(dto, entity);
-        return entity;
     }
 
     private QmsInspectionVO toVO(QmsInspection entity) {
@@ -513,27 +465,6 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
             idempotencyService.markFailure(recordId, 0, "business_error");
         } catch (Exception e) {
             log.error("标记质检幂等失败异常", e);
-        }
-    }
-
-    private void sendQualityMessageSafely(QmsInspection entity) {
-        try {
-            MessageProducerService producer = messageProducerProvider.getIfAvailable();
-            if (producer == null) {
-                log.debug("RabbitMQ 未启用，跳过质检消息发送：inspectionId={}", entity.getInspectionId());
-                return;
-            }
-            QualityMessageDTO message = QualityMessageDTO.builder()
-                    .inspectionId(entity.getInspectionId())
-                    .workOrderId(entity.getWorkOrderId())
-                    .result(entity.getResult())
-                    .eventType("QMS_INSPECTION_CREATED")
-                    .createTime(LocalDateTime.now())
-                    .build();
-            producer.sendQualityMessage(message);
-        } catch (Exception e) {
-            log.warn("质检消息发送失败（不影响主业务）：inspectionId={}, error={}",
-                    entity.getInspectionId(), e.getMessage(), e);
         }
     }
 }

@@ -30,10 +30,20 @@ public interface ProWorkProcessService extends IService<ProWorkProcess> {
     /** 报工完成（无需质检）：IN_PROGRESS → COMPLETED */
     ProWorkProcessVO reportComplete(Long id, java.math.BigDecimal reportQty);
 
-    /** 质检通过：WAIT_INSPECTION → QUALIFIED，然后自动 → COMPLETED */
+    /**
+     * [内部方法] 质检通过：WAIT_INSPECTION → QUALIFIED → COMPLETED。
+     * 仅供 QmsInspectionServiceImpl.confirmInspection() 内部调用，禁止 Controller 直接调用。
+     * 所有质检判定必须通过质检单确认流程。
+     */
+    @Deprecated
     ProWorkProcessVO qcPass(Long id, String qcNote);
 
-    /** 质检不合格：WAIT_INSPECTION → REJECTED */
+    /**
+     * [内部方法] 质检不合格：WAIT_INSPECTION → REJECTED。
+     * 仅供 QmsInspectionServiceImpl.confirmInspection() 内部调用，禁止 Controller 直接调用。
+     * 所有质检判定必须通过质检单确认流程。
+     */
+    @Deprecated
     ProWorkProcessVO qcFail(Long id, String qcNote);
 
     /** 开始返工：REJECTED → REWORK */

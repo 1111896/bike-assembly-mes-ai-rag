@@ -11,20 +11,14 @@ export function getQmsInspectionById(id: number) {
   return request.get(`${BASE}/${id}`)
 }
 
-export function createQmsInspection(data: QmsInspection) {
-  return request.post(BASE, data)
-}
-
-export function updateQmsInspection(id: number, data: QmsInspection) {
-  return request.put(`${BASE}/${id}`, data)
-}
-
-export function deleteQmsInspection(id: number) {
-  return request.delete(`${BASE}/${id}`)
-}
-
 // ==================== V3.4 状态转换操作 ====================
 
+/** 录入检验结果：待检(0) → 已录入(1) */
+export function enterInspectionResult(id: number, data: QmsInspection) {
+  return request.put(`${BASE}/${id}/result`, data)
+}
+
+/** 确认质检：已录入(1) → 已确认(2)，联动更新工序质检状态 */
 export function confirmInspection(id: number) {
   return request.put(`${BASE}/${id}/confirm`)
 }

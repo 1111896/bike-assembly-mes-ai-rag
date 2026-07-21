@@ -88,6 +88,13 @@ CALL ts_add_column_if_missing('pro_work_order', 'version', "INT NOT NULL DEFAULT
 CALL ts_add_column_if_missing('pro_work_order', 'actual_start_time', "DATETIME NULL COMMENT '实际开始时间'");
 CALL ts_add_column_if_missing('pro_work_order', 'actual_end_time', "DATETIME NULL COMMENT '实际完工时间'");
 CALL ts_add_column_if_missing('qms_inspection', 'version', "INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本号'");
+CALL ts_add_column_if_missing('qms_inspection', 'process_record_id', "BIGINT NULL COMMENT '关联工序执行记录ID'");
+CALL ts_add_column_if_missing('qms_inspection', 'inspection_round', "INT NOT NULL DEFAULT 1 COMMENT '质检轮次（从1开始）'");
+CALL ts_add_column_if_missing('qms_inspection', 'parent_inspection_id', "BIGINT NULL COMMENT '上一张质检单ID'");
+CALL ts_add_column_if_missing('qms_inspection', 'confirmed_by', "VARCHAR(64) NULL COMMENT '确认人'");
+CALL ts_add_column_if_missing('qms_inspection', 'confirmed_user_id', "BIGINT NULL COMMENT '确认人ID'");
+CALL ts_add_column_if_missing('qms_inspection', 'confirm_time', "DATETIME NULL COMMENT '确认时间'");
+CALL ts_add_column_if_missing('qms_inspection', 'create_time', "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间'");
 
 -- step_seq 唯一索引
 DELETE p1 FROM pro_work_process p1 INNER JOIN pro_work_process p2

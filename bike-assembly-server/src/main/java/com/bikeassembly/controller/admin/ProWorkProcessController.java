@@ -72,30 +72,35 @@ public class ProWorkProcessController {
 
     /**
      * PUT /admin/pro-work-process/{id}/qc-pass
-     * 质检通过。
+     * [已废弃] 质检通过——禁止直接通过工序接口修改质检结果。
+     * 所有质检判定必须通过质检单确认流程：
+     * QmsInspectionController.enterResult → QmsInspectionController.confirm → 联动工序状态。
      */
     @PutMapping("/{id}/qc-pass")
     @RequirePermission(PermissionConstant.ADMIN_WORK_PROCESS_QC_PASS)
-    @IdempotencyRequired
+    @Deprecated
     public Result<ProWorkProcessVO> qcPass(@PathVariable Long id,
                                            @RequestParam(required = false) String qcNote) {
-        log.info("管理端质检通过：processRecordId={}", id);
-        ProWorkProcessVO vo = proWorkProcessService.qcPass(id, qcNote);
-        return Result.success(vo);
+        log.warn("管理端尝试直接调用已废弃的质检通过接口：processRecordId={}", id);
+        throw new com.bikeassembly.exception.BaseException(
+                "该接口已废弃。质检结果必须通过质检单确认，请前往质检管理页面操作。"
+                + "路径：/admin/qms-inspection → 找到工序关联的质检单 → 录入结果 → 确认质检。");
     }
 
     /**
      * PUT /admin/pro-work-process/{id}/qc-fail
-     * 质检驳回。
+     * [已废弃] 质检驳回——禁止直接通过工序接口修改质检结果。
+     * 所有质检判定必须通过质检单确认流程。
      */
     @PutMapping("/{id}/qc-fail")
     @RequirePermission(PermissionConstant.ADMIN_WORK_PROCESS_QC_FAIL)
-    @IdempotencyRequired
+    @Deprecated
     public Result<ProWorkProcessVO> qcFail(@PathVariable Long id,
                                            @RequestParam(required = false) String qcNote) {
-        log.info("管理端质检驳回：processRecordId={}", id);
-        ProWorkProcessVO vo = proWorkProcessService.qcFail(id, qcNote);
-        return Result.success(vo);
+        log.warn("管理端尝试直接调用已废弃的质检驳回接口：processRecordId={}", id);
+        throw new com.bikeassembly.exception.BaseException(
+                "该接口已废弃。质检结果必须通过质检单确认，请前往质检管理页面操作。"
+                + "路径：/admin/qms-inspection → 找到工序关联的质检单 → 录入结果 → 确认质检。");
     }
 
     /**

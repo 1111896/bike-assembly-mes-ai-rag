@@ -237,7 +237,7 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
      * [调用链] Controller → ProWorkProcessService.startProWorkProcess → optimisticUpdate → ProWorkProcessMapper.updateById
      * [事务] @Transactional(rollbackFor = Exception.class)
      * [并发控制] 乐观锁：乐观更新 version，更新行数为 0 时抛 StateMachineException
-     * [状态变化联动] 如果是首道工序（stepSeq=1），自动调用 onFirstProcessStarted 将工单状态从 RELEASED 转为 IN_PROGRESS
+     * [状态变化联动] 任何可执行工序开工时，工单若仍为 RELEASED，自动转为 IN_PROGRESS（不再依赖 stepSeq==1）
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -292,10 +292,9 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
         statusTransitionLogService.logTransition("WORK_PROCESS", id,
                 currentStatus.getCode(), WorkProcessStatus.IN_PROGRESS.getCode(), "start", null);
 
-        // 9. 联动：首道工序开工 → 工单自动从 RELEASED 转为 IN_PROGRESS
-        if (existing.getStepSeq() != null && existing.getStepSeq() == 1) {
-            proWorkOrderServiceImpl.onFirstProcessStarted(existing.getWorkOrderId());
-        }
+        // 9. 联动：任何可执行工序第一次开工时，工单若仍为 RELEASED，自动转为 IN_PROGRESS
+        // （onFirstProcessStarted 内部有状态守卫，即使多次调用也安全幂等）
+        proWorkOrderServiceImpl.onFirstProcessStarted(existing.getWorkOrderId());
 
         log.info("开始工序成功：processRecordId={}, userId={}", id, BaseContext.getCurrentId());
         return getByIdAsVO(id);
@@ -535,13 +534,15 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
     // ==================== 状态机：质检 ====================
 
     /**
-     * [答辩入口] 质检通过。
+     * [内部方法] 质检通过。仅供 QmsInspectionServiceImpl.confirmInspection() 调用。
+     * 禁止 Controller 或其他外部代码直接调用。所有质检判定必须通过质检单确认流程。
      * [状态变化] WAIT_INSPECTION → QUALIFIED → COMPLETED（两步自动完成）
      * [核心业务] 质检通过后自动标记为完成，并推进下一道工序
      * [业务规则] qcResult 设置为 "1"（合格）
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
+    @Deprecated
     public ProWorkProcessVO qcPass(Long id, String qcNote) {
         // [幂等保护]
         java.util.LinkedHashMap<String, Object> idmParams = new java.util.LinkedHashMap<>();
@@ -602,12 +603,14 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
     }
 
     /**
-     * [答辩入口] 质检不合格。
+     * [内部方法] 质检不合格。仅供 QmsInspectionServiceImpl.confirmInspection() 调用。
+     * 禁止 Controller 或其他外部代码直接调用。所有质检判定必须通过质检单确认流程。
      * [状态变化] WAIT_INSPECTION（待检）→ REJECTED（检验不合格）
      * [业务规则] 只有待检状态的工序才能质检，不合格后 qcResult 设置为 "2"（不合格）
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
+    @Deprecated
     public ProWorkProcessVO qcFail(Long id, String qcNote) {
         // [幂等保护]
         java.util.LinkedHashMap<String, Object> idmParams = new java.util.LinkedHashMap<>();
@@ -1167,10 +1170,10 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
     /**
      * 自动创建质检任务（在工序进入 WAIT_INSPECTION 时调用）。
      * [业务规则] 同一次待检周期不重复创建；insert 失败时工序回滚（同一事务）。
-     * [并发控制] 唯一索引 uk_qc_wo_process_pending (work_order_id, process_id) WHERE status='0'
-     *   保证同一工序同一时刻只有一张待检单。selectCount 仅做快速跳过，实际并发保护依靠数据库约束。
-     * [轮次机制] 质检确认后 status 变为 1→2，不再匹配 WHERE status='0'，
-     *   返工完成后的新一轮质检可以创建新的 PENDING 记录。
+     * [并发控制] 唯一索引 uk_qms_active_by_record (active_task_key)
+     *   保证同一工序同一时刻只有一张活动质检单。selectCount 仅做快速跳过，实际并发保护依靠数据库约束。
+     * [轮次机制] 查询该工序历史质检单的最大轮次，新质检单轮次 = maxRound + 1（初检=1）。
+     *   返工完成后的新一轮质检可以创建新的 PENDING 记录，轮次递增。
      * inspectionNo 使用纳秒时间戳 + 随机数保证并发唯一。
      */
     private void autoCreateInspection(Long workOrderId, Long processId, Long processRecordId) {
@@ -1185,6 +1188,21 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
             return;
         }
 
+        // 确定质检轮次和父质检单：查询该工序历史最大轮次
+        int newRound = 1;
+        Long parentInspectionId = null;
+        LambdaQueryWrapper<QmsInspection> historyWrapper = new LambdaQueryWrapper<>();
+        historyWrapper.eq(QmsInspection::getProcessRecordId, processRecordId)
+                      .orderByDesc(QmsInspection::getInspectionRound)
+                      .last("LIMIT 1");
+        QmsInspection lastInspection = qmsInspectionMapper.selectOne(historyWrapper);
+        if (lastInspection != null) {
+            newRound = (lastInspection.getInspectionRound() != null ? lastInspection.getInspectionRound() : 0) + 1;
+            parentInspectionId = lastInspection.getInspectionId();
+            log.info("检测到历史质检单，创建复检单：processRecordId={}, newRound={}, parentInspectionId={}",
+                    processRecordId, newRound, parentInspectionId);
+        }
+
         QmsInspection inspection = new QmsInspection();
         inspection.setInspectionNo(generateUniqueInspectionNo());
         inspection.setWorkOrderId(workOrderId);
@@ -1196,12 +1214,15 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
         inspection.setInspectorUserId(null);
         inspection.setInspectionTime(null);
         inspection.setStatus(InspectionStatus.PENDING.getCode());
+        inspection.setInspectionRound(newRound);
+        inspection.setParentInspectionId(parentInspectionId);
         inspection.setVersion(0);
+        inspection.setCreateTime(LocalDateTime.now());
 
         try {
             qmsInspectionMapper.insert(inspection);
-            log.info("自动创建质检单成功：inspectionId={}, inspectionNo={}, processRecordId={}",
-                    inspection.getInspectionId(), inspection.getInspectionNo(), processRecordId);
+            log.info("自动创建质检单成功：inspectionId={}, inspectionNo={}, processRecordId={}, round={}",
+                    inspection.getInspectionId(), inspection.getInspectionNo(), processRecordId, newRound);
         } catch (org.springframework.dao.DuplicateKeyException e) {
             String msg = e.getMessage() != null ? e.getMessage() : "";
             // 仅活动任务唯一索引冲突 → 业务提示；其他冲突（如inspection_no）→ 重新抛出

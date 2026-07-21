@@ -839,8 +839,11 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
     // ==================== 自动流转（由工序 Service 调用） ====================
 
     /**
-     * 首道工序开工时，自动将工单状态从 RELEASED 转为 IN_PROGRESS。
+     * 任何可执行工序第一次开工时，自动将工单状态从 RELEASED 转为 IN_PROGRESS。
      * 此方法由 ProWorkProcessServiceImpl 在工序 start 成功后调用。
+     * <p>
+     * 内部有状态守卫：仅当工单当前状态为 RELEASED 时才执行转换，
+     * 因此即使多次调用（如多道工序先后开工）也安全幂等。
      */
     @Transactional(rollbackFor = Exception.class)
     public void onFirstProcessStarted(Long workOrderId) {
@@ -870,8 +873,14 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
     }
 
     /**
-     * 末道工序完成时，自动将工单状态从 IN_PROGRESS 转为 COMPLETED。
-     * 此方法由 ProWorkProcessServiceImpl 在最后一道工序完成后调用。
+     * 末道工序完成（或被跳过）时，自动将工单状态转为 COMPLETED。
+     * 此方法由 ProWorkProcessServiceImpl 在所有工序均为终端状态后调用。
+     * <p>
+     * 支持两条路径：
+     * <ul>
+     *   <li>正常完工：{@code IN_PROGRESS → COMPLETED}</li>
+     *   <li>全部工序被跳过（工单从未进入进行中）：{@code RELEASED → COMPLETED}</li>
+     * </ul>
      */
     @Transactional(rollbackFor = Exception.class)
     public void onLastProcessCompleted(Long workOrderId) {
@@ -895,6 +904,24 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
                     WorkOrderStatus.IN_PROGRESS.getCode(), WorkOrderStatus.COMPLETED.getCode(),
                     "complete", "末道工序完成自动触发");
             log.info("末道工序完成，工单自动完工：workOrderId={}", workOrderId);
+        } else if (currentStatus == WorkOrderStatus.RELEASED) {
+            // 全部工序被跳过，工单从未进入进行中，直接从已下达完工
+            LambdaUpdateWrapper<ProWorkOrder> wrapper = new LambdaUpdateWrapper<>();
+            wrapper.eq(ProWorkOrder::getWorkOrderId, workOrderId)
+                   .eq(ProWorkOrder::getVersion, existing.getVersion())
+                   .eq(ProWorkOrder::getStatus, WorkOrderStatus.RELEASED.getCode())
+                   .set(ProWorkOrder::getStatus, WorkOrderStatus.COMPLETED.getCode())
+                   .set(ProWorkOrder::getActualEndTime, LocalDateTime.now())
+                   .setSql("version = version + 1");
+            int rows = proWorkOrderMapper.update(null, wrapper);
+            if (rows == 0) {
+                throw new StateMachineException(MessageConstant.DATA_CONCURRENT_MODIFIED);
+            }
+
+            statusTransitionLogService.logTransition("WORK_ORDER", workOrderId,
+                    WorkOrderStatus.RELEASED.getCode(), WorkOrderStatus.COMPLETED.getCode(),
+                    "complete", "全部工序已跳过，工单自动完工");
+            log.info("全部工序已跳过，工单自动完工：workOrderId={}", workOrderId);
         }
     }
 

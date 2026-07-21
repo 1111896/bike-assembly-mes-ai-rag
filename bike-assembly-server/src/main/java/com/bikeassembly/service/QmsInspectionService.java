@@ -8,15 +8,9 @@ import com.bikeassembly.vo.QmsInspectionVO;
 
 public interface QmsInspectionService extends IService<QmsInspection> {
 
-    QmsInspectionVO saveQmsInspection(QmsInspectionDTO dto);
-
-    QmsInspectionVO updateQmsInspection(Long id, QmsInspectionDTO dto);
-
     QmsInspectionVO getQmsInspectionById(Long id);
 
     PageResult<QmsInspectionVO> listQmsInspections(Long page, Long size, String inspectionNo, String itemName, String inspector, String scope);
-
-    void deleteQmsInspection(Long id);
 
     /** 录入检验结果：待检(0) → 已录入(1) */
     QmsInspectionVO enterInspectionResult(Long id, QmsInspectionDTO dto);

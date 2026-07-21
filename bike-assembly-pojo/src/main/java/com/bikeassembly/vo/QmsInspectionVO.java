@@ -32,4 +32,16 @@ public class QmsInspectionVO implements Serializable {
     private LocalDateTime inspectionTime;
     /** 状态 */
     private String status;
+    /** 质检轮次（从1开始，初检=1，第一次复检=2...） */
+    private Integer inspectionRound;
+    /** 上一张质检单ID（复检时关联初检/上一次质检单） */
+    private Long parentInspectionId;
+    /** 确认人 */
+    private String confirmedBy;
+    /** 确认人ID */
+    private Long confirmedUserId;
+    /** 确认时间 */
+    private LocalDateTime confirmTime;
+    /** 创建时间 */
+    private LocalDateTime createTime;
 }

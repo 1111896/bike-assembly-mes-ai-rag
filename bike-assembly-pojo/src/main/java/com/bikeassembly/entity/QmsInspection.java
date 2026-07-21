@@ -49,8 +49,26 @@ public class QmsInspection implements Serializable {
     /** 状态 */
     @TableField("status")
     private String status;
+    /** 质检轮次（从1开始，初检=1，第一次复检=2...） */
+    @TableField("inspection_round")
+    private Integer inspectionRound;
+    /** 上一张质检单ID（复检时关联初检/上一次质检单） */
+    @TableField("parent_inspection_id")
+    private Long parentInspectionId;
+    /** 确认人 */
+    @TableField("confirmed_by")
+    private String confirmedBy;
+    /** 确认人ID */
+    @TableField("confirmed_user_id")
+    private Long confirmedUserId;
+    /** 确认时间 */
+    @TableField("confirm_time")
+    private LocalDateTime confirmTime;
     /** 乐观锁版本号 */
     @Version
     @TableField("version")
     private Integer version;
+    /** 创建时间 */
+    @TableField("create_time")
+    private LocalDateTime createTime;
 }
