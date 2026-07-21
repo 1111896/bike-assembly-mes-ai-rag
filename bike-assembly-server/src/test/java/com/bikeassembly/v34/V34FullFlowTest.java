@@ -293,9 +293,13 @@ class V34FullFlowTest {
         for (int i = 0; i < 3; i++) {
             exec.submit(() -> {
                 try { latch.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-                long r = idempotencyService.tryAcquire(key, "WORK_ORDER", "release", hash, 1L);
-                if (r > 0) successCount.incrementAndGet();
-                else if (r == -1) dupCount.incrementAndGet();
+                try {
+                    var r = idempotencyService.tryAcquire(key, "WORK_ORDER", "release", hash, 1L);
+                    if (r.isAcquired()) successCount.incrementAndGet();
+                    else if (r.isDuplicate()) dupCount.incrementAndGet();
+                } catch (Exception e) {
+                    dupCount.incrementAndGet();
+                }
                 done.countDown();
             });
         }

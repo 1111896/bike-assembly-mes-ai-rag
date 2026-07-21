@@ -1,5 +1,6 @@
 package com.bikeassembly.controller.admin;
 
+import com.bikeassembly.annotation.IdempotencyRequired;
 import com.bikeassembly.annotation.RequirePermission;
 import com.bikeassembly.constant.PermissionConstant;
 import com.bikeassembly.dto.ProWorkProcessDTO;
@@ -36,7 +37,7 @@ public class ProWorkProcessController {
     @RequirePermission(PermissionConstant.ADMIN_WORK_PROCESS_VIEW)
     public Result<PageResult<ProWorkProcessVO>> list(@RequestParam(defaultValue = "1") Long page,
                                                       @RequestParam(defaultValue = "15") Long size) {
-        PageResult<ProWorkProcessVO> pageResult = proWorkProcessService.listProWorkProcesses(page, size, null);
+        PageResult<ProWorkProcessVO> pageResult = proWorkProcessService.listProWorkProcesses(page, size, "all");
         return Result.success(pageResult);
     }
 
@@ -75,6 +76,7 @@ public class ProWorkProcessController {
      */
     @PutMapping("/{id}/qc-pass")
     @RequirePermission(PermissionConstant.ADMIN_WORK_PROCESS_QC_PASS)
+    @IdempotencyRequired
     public Result<ProWorkProcessVO> qcPass(@PathVariable Long id,
                                            @RequestParam(required = false) String qcNote) {
         log.info("管理端质检通过：processRecordId={}", id);
@@ -88,6 +90,7 @@ public class ProWorkProcessController {
      */
     @PutMapping("/{id}/qc-fail")
     @RequirePermission(PermissionConstant.ADMIN_WORK_PROCESS_QC_FAIL)
+    @IdempotencyRequired
     public Result<ProWorkProcessVO> qcFail(@PathVariable Long id,
                                            @RequestParam(required = false) String qcNote) {
         log.info("管理端质检驳回：processRecordId={}", id);
@@ -101,6 +104,7 @@ public class ProWorkProcessController {
      */
     @PutMapping("/{id}/rework-start")
     @RequirePermission(PermissionConstant.ADMIN_WORK_PROCESS_REWORK)
+    @IdempotencyRequired
     public Result<ProWorkProcessVO> reworkStart(@PathVariable Long id) {
         log.info("管理端发起返工：processRecordId={}", id);
         ProWorkProcessVO vo = proWorkProcessService.reworkStart(id);
@@ -113,6 +117,7 @@ public class ProWorkProcessController {
      */
     @PutMapping("/{id}/rework-complete")
     @RequirePermission(PermissionConstant.ADMIN_WORK_PROCESS_REWORK)
+    @IdempotencyRequired
     public Result<ProWorkProcessVO> reworkComplete(@PathVariable Long id) {
         log.info("管理端返工完成：processRecordId={}", id);
         ProWorkProcessVO vo = proWorkProcessService.reworkComplete(id);

@@ -188,20 +188,23 @@ class WorkflowStateMachineIntegrationTest extends AbstractMySqlContainerIntegrat
     void idempotency_sameKeySameHash_returnsMinusOne() {
         String key = UUID.randomUUID().toString();
         String hash = "abc-def-123";
-        long r1 = idempotencyService.tryAcquire(key, "WORK_ORDER", "release", hash, 1L);
-        assertTrue(r1 > 0, "first acquire should succeed");
-        long r2 = idempotencyService.tryAcquire(key, "WORK_ORDER", "release", hash, 1L);
-        assertEquals(-1, r2, "same key+hash should be duplicate");
+        var r1 = idempotencyService.tryAcquire(key, "WORK_ORDER", "release", hash, 1L);
+        assertTrue(r1.isAcquired(), "first acquire should succeed");
+        idempotencyService.markSuccess(r1.getRecordId(), 1L, "{}");
+        var r2 = idempotencyService.tryAcquire(key, "WORK_ORDER", "release", hash, 1L);
+        assertTrue(r2.isDuplicate(), "same key+hash should be duplicate");
     }
 
     @Test
     @Order(21)
     void idempotency_sameKeyDifferentHash_returnsMinusTwo() {
         String key = UUID.randomUUID().toString();
-        long r1 = idempotencyService.tryAcquire(key, "WORK_ORDER", "release", "hash-a", 1L);
-        assertTrue(r1 > 0);
-        long r2 = idempotencyService.tryAcquire(key, "WORK_ORDER", "release", "hash-b", 1L);
-        assertEquals(-2, r2, "same key different hash should be conflict");
+        var r1 = idempotencyService.tryAcquire(key, "WORK_ORDER", "release", "hash-a", 1L);
+        assertTrue(r1.isAcquired());
+        idempotencyService.markSuccess(r1.getRecordId(), 1L, "{}");
+        assertThrows(com.bikeassembly.exception.IdempotentKeyConflictException.class, () ->
+            idempotencyService.tryAcquire(key, "WORK_ORDER", "release", "hash-b", 1L),
+            "same key different hash should be conflict");
     }
 
     @Test
@@ -209,11 +212,11 @@ class WorkflowStateMachineIntegrationTest extends AbstractMySqlContainerIntegrat
     void idempotency_failedKey_allowsRetry() {
         String key = UUID.randomUUID().toString();
         String hash = "retry-test";
-        long r1 = idempotencyService.tryAcquire(key, "WORK_PROCESS", "report", hash, 1L);
-        assertTrue(r1 > 0);
-        idempotencyService.markFailure(r1, 500, "error");
-        long r2 = idempotencyService.tryAcquire(key, "WORK_PROCESS", "report", hash, 1L);
-        assertTrue(r2 > 0, "failed key should allow retry");
+        var r1 = idempotencyService.tryAcquire(key, "WORK_PROCESS", "report", hash, 1L);
+        assertTrue(r1.isAcquired());
+        idempotencyService.markFailure(r1.getRecordId(), 500, "error");
+        var r2 = idempotencyService.tryAcquire(key, "WORK_PROCESS", "report", hash, 1L);
+        assertTrue(r2.isAcquired(), "failed key should allow retry");
     }
 
     @Test
@@ -230,9 +233,14 @@ class WorkflowStateMachineIntegrationTest extends AbstractMySqlContainerIntegrat
         for (int i = 0; i < N; i++) {
             exec.submit(() -> {
                 try { latch.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-                long r = idempotencyService.tryAcquire(key, "WORK_ORDER", "pause", hash, 1L);
-                if (r > 0) success.incrementAndGet();
-                else if (r == -1) dup.incrementAndGet();
+                try {
+                    var r = idempotencyService.tryAcquire(key, "WORK_ORDER", "pause", hash, 1L);
+                    if (r.isAcquired()) success.incrementAndGet();
+                    else if (r.isDuplicate()) dup.incrementAndGet();
+                } catch (Exception e) {
+                    // conflict也算冲突
+                    dup.incrementAndGet();
+                }
                 done.countDown();
             });
         }

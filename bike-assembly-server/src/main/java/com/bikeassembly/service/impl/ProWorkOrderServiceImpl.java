@@ -28,14 +28,17 @@ import com.bikeassembly.mapper.ProWorkOrderMapper;
 import com.bikeassembly.mapper.ProWorkProcessMapper;
 import com.bikeassembly.mapper.SysRoleMapper;
 import com.bikeassembly.mapper.SysUserMapper;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.bikeassembly.result.PageResult;
+import com.bikeassembly.service.IdempotencyService;
+import com.bikeassembly.service.IdempotentResult;
 import com.bikeassembly.service.MessageProducerService;
 import com.bikeassembly.service.ProWorkOrderService;
 import com.bikeassembly.service.StatusTransitionLogService;
+import com.bikeassembly.utils.ScopeValidator;
 import com.bikeassembly.vo.ProWorkOrderVO;
 import com.bikeassembly.vo.SimpleUserVO;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.ObjectProvider;
@@ -72,6 +75,8 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
     private ObjectProvider<MessageProducerService> messageProducerProvider;
     @Autowired
     private StatusTransitionLogService statusTransitionLogService;
+    @Autowired
+    private IdempotencyService idempotencyService;
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -214,10 +219,14 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
      * [数据库操作] 分页查询 pro_work_order 表 LEFT JOIN base_item 表
      * [数据转换] Entity → VO 通过 BeanUtils.copyProperties
      * [权限控制] scope="mine" 时过滤当前登录用户被指派的工单
+     *
+     * Service 层作为最终安全边界：再次校验 scope 合法性，防止 Controller 被绕过。
      */
     @Override
     public PageResult<ProWorkOrderVO> listProWorkOrders(Long page, Long size,
             String workOrderNo, String orderNo, String productName, String scope) {
+        // Service 层最终安全边界：重新校验 scope 合法性
+        scope = ScopeValidator.requireValid(scope, ScopeValidator.MINE_OR_ALL);
         boolean isMine = "mine".equals(scope);
         boolean hasFilter = (workOrderNo != null && !workOrderNo.isBlank())
                 || (orderNo != null && !orderNo.isBlank())
@@ -234,6 +243,7 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
             pageResult = proWorkOrderMapper.selectPageByCondition(
                     pageParam, workOrderNo, orderNo, productName, currentUserId);
         } else {
+            // scope=all 且无其他筛选条件：查询全部（Controller 已校验 all 权限）
             pageResult = proWorkOrderMapper.selectPage(pageParam, null);
         }
         List<ProWorkOrderVO> records = pageResult.getRecords().stream()
@@ -398,6 +408,26 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ProWorkOrderVO releaseWorkOrder(Long workOrderId) {
+        // [幂等保护]
+        java.util.LinkedHashMap<String, Object> idmParams = new java.util.LinkedHashMap<>();
+        idmParams.put("workOrderId", workOrderId);
+        ProWorkOrderVO cachedVo = checkWorkOrderIdempotency(
+                IdempotencyService.ACTION_RELEASE, idmParams, workOrderId);
+        if (cachedVo != null) {
+            return cachedVo;
+        }
+
+        try {
+            ProWorkOrderVO result = doReleaseWorkOrder(workOrderId);
+            markWorkOrderIdempotencySuccess(result);
+            return result;
+        } catch (Exception e) {
+            markWorkOrderIdempotencyFailure();
+            throw e;
+        }
+    }
+
+    private ProWorkOrderVO doReleaseWorkOrder(Long workOrderId) {
         // 1. 查询工单，获取当前状态
         ProWorkOrder existing = getByIdOrThrow(workOrderId);
         WorkOrderStatus currentStatus = WorkOrderStatus.fromCode(existing.getStatus());
@@ -937,6 +967,63 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
         ProWorkOrderVO vo = new ProWorkOrderVO();
         BeanUtils.copyProperties(entity, vo);
         return vo;
+    }
+
+    // ==================== 幂等保护辅助方法 ====================
+
+    private ProWorkOrderVO checkWorkOrderIdempotency(String action,
+                                                      java.util.Map<String, Object> requestParams,
+                                                      Long businessId) {
+        String idempotencyKey = BaseContext.getIdempotencyKey();
+        if (idempotencyKey == null) {
+            return null; // 内部调用，跳过
+        }
+
+        Long userId = BaseContext.getCurrentId();
+        IdempotentResult result = idempotencyService.tryAcquire(
+                idempotencyKey, IdempotencyService.BIZ_TYPE_WORK_ORDER,
+                action, requestParams, userId);
+
+        if (result.isDuplicate()) {
+            try {
+                return objectMapper.readValue(result.getExistingResponse(), ProWorkOrderVO.class);
+            } catch (Exception e) {
+                log.error("解析工单幂等缓存响应失败：recordId={}", result.getRecordId(), e);
+                throw new BaseException("系统繁忙，请稍后重试");
+            }
+        }
+
+        if (result.isProcessing()) {
+            throw new BaseException(result.getExistingResponse());
+        }
+
+        BaseContext.setIdempotencyKey(idempotencyKey + "::" + result.getRecordId());
+        return null;
+    }
+
+    private void markWorkOrderIdempotencySuccess(ProWorkOrderVO vo) {
+        String keyWithId = BaseContext.getIdempotencyKey();
+        if (keyWithId == null || !keyWithId.contains("::")) return;
+        try {
+            String[] parts = keyWithId.split("::", 2);
+            long recordId = Long.parseLong(parts[1]);
+            String responseJson = objectMapper.writeValueAsString(vo);
+            idempotencyService.markSuccess(recordId, vo.getWorkOrderId(), responseJson);
+        } catch (Exception e) {
+            log.error("标记工单幂等成功失败（不影响业务）：workOrderId={}", vo.getWorkOrderId(), e);
+        }
+    }
+
+    private void markWorkOrderIdempotencyFailure() {
+        String keyWithId = BaseContext.getIdempotencyKey();
+        if (keyWithId == null || !keyWithId.contains("::")) return;
+        try {
+            String[] parts = keyWithId.split("::", 2);
+            long recordId = Long.parseLong(parts[1]);
+            idempotencyService.markFailure(recordId, 0, "business_error");
+        } catch (Exception e) {
+            log.error("标记工单幂等失败异常", e);
+        }
     }
 
     private void sendWorkOrderMessageSafely(ProWorkOrder entity) {

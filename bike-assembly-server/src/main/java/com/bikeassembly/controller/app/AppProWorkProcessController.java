@@ -1,5 +1,6 @@
 package com.bikeassembly.controller.app;
 
+import com.bikeassembly.annotation.IdempotencyRequired;
 import com.bikeassembly.annotation.RequirePermission;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.constant.PermissionConstant;
@@ -12,6 +13,7 @@ import com.bikeassembly.result.Result;
 import com.bikeassembly.service.PermissionService;
 import com.bikeassembly.service.ProWorkProcessService;
 import com.bikeassembly.util.UserContextHelper;
+import com.bikeassembly.utils.ScopeValidator;
 import com.bikeassembly.validation.OnCreate;
 import com.bikeassembly.vo.ProWorkProcessVO;
 import jakarta.validation.groups.Default;
@@ -51,6 +53,8 @@ public class AppProWorkProcessController {
     @GetMapping("/list")
     @RequirePermission(PermissionConstant.APP_WORK_PROCESS_VIEW)
     public Result<List<ProWorkProcessVO>> list(@RequestParam(defaultValue = "mine") String scope) {
+        // Controller 层严格校验 scope 合法值，拒绝未知值、空字符串、空格、大小写变体
+        scope = ScopeValidator.requireValid(scope, ScopeValidator.MINE_OR_ALL);
         if ("all".equals(scope)) {
             if (!permissionService.hasPermission(BaseContext.getCurrentId(),
                     PermissionConstant.APP_WORK_PROCESS_VIEW_ALL)) {
@@ -93,6 +97,7 @@ public class AppProWorkProcessController {
      */
     @PutMapping("/{id}/start")
     @RequirePermission(PermissionConstant.APP_WORK_PROCESS_START)
+    @IdempotencyRequired
     public Result<ProWorkProcessVO> start(@PathVariable Long id) {
         log.info("小程序开始工序：processRecordId={}, userId={}", id, BaseContext.getCurrentId());
         ProWorkProcessVO vo = proWorkProcessService.startProWorkProcess(id);
@@ -110,6 +115,7 @@ public class AppProWorkProcessController {
      */
     @PutMapping("/{id}/report")
     @RequirePermission(PermissionConstant.APP_WORK_PROCESS_REPORT)
+    @IdempotencyRequired
     public Result<ProWorkProcessVO> report(@PathVariable Long id,
                                             @RequestParam BigDecimal reportQty,
                                             @RequestParam(required = false) String qcResultNote) {
@@ -135,6 +141,7 @@ public class AppProWorkProcessController {
      */
     @PutMapping("/{id}/rework-start")
     @RequirePermission(PermissionConstant.APP_WORK_PROCESS_REWORK_START)
+    @IdempotencyRequired
     public Result<ProWorkProcessVO> reworkStart(@PathVariable Long id) {
         log.info("小程序发起返工：processRecordId={}", id);
         ProWorkProcessVO vo = proWorkProcessService.reworkStart(id);
@@ -148,6 +155,7 @@ public class AppProWorkProcessController {
      */
     @PutMapping("/{id}/rework-complete")
     @RequirePermission(PermissionConstant.APP_WORK_PROCESS_REWORK_COMPLETE)
+    @IdempotencyRequired
     public Result<ProWorkProcessVO> reworkComplete(@PathVariable Long id) {
         log.info("小程序返工完成：processRecordId={}", id);
         ProWorkProcessVO vo = proWorkProcessService.reworkComplete(id);

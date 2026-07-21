@@ -23,22 +23,37 @@ export function deleteProWorkProcess(id: number) {
   return request.delete(`${BASE}/${id}`)
 }
 
-// ==================== V3.4 状态转换操作 ====================
+// ==================== V3.4 状态转换操作（支持幂等键） ====================
 
-export function qcPassWorkProcess(id: number, qcNote?: string) {
-  return request.put(`${BASE}/${id}/qc-pass`, null, { params: { qcNote } })
+/** [幂等保护] 传递 idempotencyKey 防止重复提交 */
+export function qcPassWorkProcess(id: number, qcNote?: string, idempotencyKey?: string) {
+  return request.put(`${BASE}/${id}/qc-pass`, null, {
+    params: { qcNote },
+    headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined
+  })
 }
 
-export function qcFailWorkProcess(id: number, qcNote?: string) {
-  return request.put(`${BASE}/${id}/qc-fail`, null, { params: { qcNote } })
+/** [幂等保护] 传递 idempotencyKey 防止重复提交 */
+export function qcFailWorkProcess(id: number, qcNote?: string, idempotencyKey?: string) {
+  return request.put(`${BASE}/${id}/qc-fail`, null, {
+    params: { qcNote },
+    headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined
+  })
 }
 
-export function reworkStartWorkProcess(id: number) {
-  return request.put(`${BASE}/${id}/rework-start`)
+/** [幂等保护] 传递 idempotencyKey 防止重复提交 */
+export function reworkStartWorkProcess(id: number, idempotencyKey?: string) {
+  return request.put(`${BASE}/${id}/rework-start`, null, {
+    headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined
+  })
 }
 
-export function reworkCompleteWorkProcess(id: number, reportQty?: number) {
-  return request.put(`${BASE}/${id}/rework-complete`, null, { params: { reportQty } })
+/** [幂等保护] 传递 idempotencyKey 防止重复提交 */
+export function reworkCompleteWorkProcess(id: number, reportQty?: number, idempotencyKey?: string) {
+  return request.put(`${BASE}/${id}/rework-complete`, null, {
+    params: { reportQty },
+    headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined
+  })
 }
 
 export function skipWorkProcess(id: number, remark?: string) {

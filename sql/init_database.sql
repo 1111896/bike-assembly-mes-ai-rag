@@ -346,22 +346,28 @@ CREATE TABLE `pro_work_process` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='工序流转表';
 
 -- 生产执行 / 幂等记录表
+-- [幂等保护] 唯一索引 (operator_id, business_type, action, idempotency_key) 保证：
+--   不同用户相同 Key 互不影响
+--   同一用户相同业务+操作用相同 Key 只执行一次
+--   同一用户不同业务用相同 Key 可以独立执行
 CREATE TABLE `pro_idempotency_record` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
-  `idempotency_key` VARCHAR(128) NOT NULL COMMENT '幂等键（客户端生成）',
+  `idempotency_key` VARCHAR(128) NOT NULL COMMENT '幂等键（客户端生成，建议UUID）',
   `business_type` VARCHAR(32) NOT NULL COMMENT '业务类型: WORK_ORDER/WORK_PROCESS/INSPECTION',
   `business_id` BIGINT NULL COMMENT '业务实体ID',
-  `action` VARCHAR(64) NOT NULL COMMENT '操作: release/pause/report/qc_pass等',
-  `request_hash` VARCHAR(128) NOT NULL COMMENT '请求体SHA-256哈希',
+  `action` VARCHAR(64) NOT NULL COMMENT '操作: unified_report/start/release/rework_start/qc_pass等',
+  `request_hash` VARCHAR(128) NOT NULL COMMENT '请求参数SHA-256哈希',
   `process_status` CHAR(1) NOT NULL DEFAULT '0' COMMENT '处理状态: 0=处理中 1=成功 2=失败',
   `response_code` INT NULL COMMENT '业务响应码',
   `response_data` TEXT NULL COMMENT '响应数据快照(JSON)',
-  `operator_id` BIGINT NULL COMMENT '操作人ID',
+  `operator_id` BIGINT NOT NULL COMMENT '操作人ID',
   `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `expire_time` DATETIME NOT NULL COMMENT '过期时间',
+  `updated_at` DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `expire_time` DATETIME NOT NULL COMMENT '过期时间（默认24小时后）',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_idm_biz_key` (`business_type`, `action`, `idempotency_key`),
-  INDEX `idx_idm_expire` (`expire_time`)
+  UNIQUE KEY `uk_idm_user_op_key` (`operator_id`, `business_type`, `action`, `idempotency_key`),
+  INDEX `idx_idm_expire` (`expire_time`),
+  INDEX `idx_idm_status` (`process_status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='幂等记录表';
 
 -- 生产执行 / 状态流转日志表

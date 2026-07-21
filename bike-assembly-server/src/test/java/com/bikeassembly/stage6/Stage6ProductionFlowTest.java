@@ -74,20 +74,8 @@ class Stage6ProductionFlowTest {
         assertTrue(ex.getMessage().contains("不支持物理删除"));
     }
 
-    // ========== 旧 complete 端点废弃 ==========
-    @Test @DisplayName("4. 旧 complete 接口返回废弃错误")
-    void oldCompleteEndpointReturnsDeprecatedError() {
-        var processService = mock(com.bikeassembly.service.ProWorkProcessService.class);
-        var controller = new com.bikeassembly.controller.app.AppProWorkProcessController();
-        setField(controller, "proWorkProcessService", processService);
-
-        var ex = assertThrows(com.bikeassembly.exception.BaseException.class,
-                () -> controller.complete(1L));
-        assertTrue(ex.getMessage().contains("已废弃"));
-    }
-
-    // ========== 旧 reportComplete 端点废弃 ==========
-    @Test @DisplayName("5. 旧 report-complete 接口返回废弃错误")
+    // ========== 旧 report-complete 端点废弃 ==========
+    @Test @DisplayName("4. 旧 report-complete 端点存在且返回废弃错误")
     void oldReportCompleteEndpointReturnsDeprecatedError() {
         var processService = mock(com.bikeassembly.service.ProWorkProcessService.class);
         var controller = new com.bikeassembly.controller.app.AppProWorkProcessController();

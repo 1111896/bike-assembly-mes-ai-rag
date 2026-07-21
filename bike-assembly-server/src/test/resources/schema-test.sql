@@ -108,17 +108,20 @@ CREATE TABLE IF NOT EXISTS `pro_status_transition_log` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CALL ts_add_column_if_missing('pro_status_transition_log', 'request_id', "VARCHAR(64) NULL COMMENT '请求追踪ID'");
 
--- 独立幂等记录表
+-- 独立幂等记录表 (V3.7: operator_id NOT NULL, uk_idm_user_op_key)
 CREATE TABLE IF NOT EXISTS `pro_idempotency_record` (
     `id` BIGINT NOT NULL AUTO_INCREMENT, `idempotency_key` VARCHAR(128) NOT NULL,
     `business_type` VARCHAR(32) NOT NULL, `business_id` BIGINT NULL,
     `action` VARCHAR(64) NOT NULL, `request_hash` VARCHAR(128) NOT NULL,
     `process_status` CHAR(1) NOT NULL DEFAULT '0',
     `response_code` INT NULL, `response_data` TEXT NULL,
-    `operator_id` BIGINT NULL, `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `operator_id` BIGINT NOT NULL, `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
     `expire_time` DATETIME NOT NULL,
-    PRIMARY KEY (`id`), UNIQUE KEY `uk_idm_biz_key` (`business_type`, `action`, `idempotency_key`),
-    INDEX `idx_idm_expire` (`expire_time`)
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_idm_user_op_key` (`operator_id`, `business_type`, `action`, `idempotency_key`),
+    INDEX `idx_idm_expire` (`expire_time`),
+    INDEX `idx_idm_status` (`process_status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 消息消费记录表

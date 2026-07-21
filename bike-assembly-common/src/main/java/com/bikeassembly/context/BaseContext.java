@@ -23,6 +23,7 @@ public class BaseContext {
     private static final ThreadLocal<String> dataScopeLocal = new ThreadLocal<>();
     private static final ThreadLocal<String> clientTypeLocal = new ThreadLocal<>();
     private static final ThreadLocal<String> tokenJtiLocal = new ThreadLocal<>();
+    private static final ThreadLocal<String> idempotencyKeyLocal = new ThreadLocal<>();
 
     // ========== 用户 ID ==========
 
@@ -94,6 +95,20 @@ public class BaseContext {
         tokenJtiLocal.remove();
     }
 
+    // ========== 幂等键 ==========
+
+    public static void setIdempotencyKey(String key) {
+        idempotencyKeyLocal.set(key);
+    }
+
+    public static String getIdempotencyKey() {
+        return idempotencyKeyLocal.get();
+    }
+
+    public static void removeIdempotencyKey() {
+        idempotencyKeyLocal.remove();
+    }
+
     // ========== 全部清理 ==========
 
     public static void removeAll() {
@@ -102,5 +117,6 @@ public class BaseContext {
         removeCurrentDataScope();
         removeCurrentClientType();
         removeCurrentTokenJti();
+        removeIdempotencyKey();
     }
 }

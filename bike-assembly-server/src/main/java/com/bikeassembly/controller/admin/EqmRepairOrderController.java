@@ -34,7 +34,7 @@ public class EqmRepairOrderController {
     @RequirePermission(PermissionConstant.ADMIN_REPAIR_VIEW)
     public Result<PageResult<EqmRepairOrderVO>> list(@RequestParam(defaultValue = "1") Long page,
                                                       @RequestParam(defaultValue = "15") Long size) {
-        PageResult<EqmRepairOrderVO> pageResult = eqmRepairOrderService.listEqmRepairOrders(page, size, null, null);
+        PageResult<EqmRepairOrderVO> pageResult = eqmRepairOrderService.listEqmRepairOrders(page, size, "all", null);
         return Result.success(pageResult);
     }
 

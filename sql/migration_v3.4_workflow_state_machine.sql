@@ -104,23 +104,36 @@ CALL v34_add_column_if_missing('qms_inspection', 'version',
     "INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本号'");
 
 -- ==================== 独立幂等记录表 ====================
+-- [幂等保护] 唯一索引 (operator_id, business_type, action, idempotency_key)
+-- V3.7 修改：operator_id 改为 NOT NULL，唯一索引改为包含 operator_id，
+--   新增 updated_at 列和 idx_idm_status 索引
 CREATE TABLE IF NOT EXISTS `pro_idempotency_record` (
     `id`               BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
-    `idempotency_key`  VARCHAR(128) NOT NULL COMMENT '幂等键（客户端生成）',
+    `idempotency_key`  VARCHAR(128) NOT NULL COMMENT '幂等键（客户端生成，建议UUID）',
     `business_type`    VARCHAR(32)  NOT NULL COMMENT '业务类型: WORK_ORDER/WORK_PROCESS/INSPECTION',
     `business_id`      BIGINT       NULL     COMMENT '业务实体ID',
-    `action`           VARCHAR(64)  NOT NULL COMMENT '操作: release/pause/report/qc_pass 等',
-    `request_hash`     VARCHAR(128) NOT NULL COMMENT '请求体 SHA-256 哈希',
+    `action`           VARCHAR(64)  NOT NULL COMMENT '操作: unified_report/start/release/rework_start/qc_pass 等',
+    `request_hash`     VARCHAR(128) NOT NULL COMMENT '请求参数 SHA-256 哈希',
     `process_status`   CHAR(1)      NOT NULL DEFAULT '0' COMMENT '0=处理中 1=成功 2=失败',
     `response_code`    INT          NULL     COMMENT '业务响应码',
     `response_data`    TEXT         NULL     COMMENT '响应数据快照(JSON)',
-    `operator_id`      BIGINT       NULL     COMMENT '操作人ID',
+    `operator_id`      BIGINT       NOT NULL COMMENT '操作人ID',
     `create_time`      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-    `expire_time`      DATETIME     NOT NULL COMMENT '过期时间',
+    `updated_at`       DATETIME     NULL     DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `expire_time`      DATETIME     NOT NULL COMMENT '过期时间（默认24小时后）',
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_idm_biz_key` (`business_type`, `action`, `idempotency_key`),
-    INDEX `idx_idm_expire` (`expire_time`)
+    UNIQUE KEY `uk_idm_user_op_key` (`operator_id`, `business_type`, `action`, `idempotency_key`),
+    INDEX `idx_idm_expire` (`expire_time`),
+    INDEX `idx_idm_status` (`process_status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='幂等记录表';
+
+-- V3.7 迁移语句：对已存在的旧表进行结构升级
+-- ALTER TABLE `pro_idempotency_record`
+--     MODIFY COLUMN `operator_id` BIGINT NOT NULL COMMENT '操作人ID',
+--     ADD COLUMN `updated_at` DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间' AFTER `create_time`,
+--     DROP INDEX `uk_idm_biz_key`,
+--     ADD UNIQUE INDEX `uk_idm_user_op_key` (`operator_id`, `business_type`, `action`, `idempotency_key`),
+--     ADD INDEX `idx_idm_status` (`process_status`);
 
 -- ==================== 状态流转日志表 ====================
 CREATE TABLE IF NOT EXISTS `pro_status_transition_log` (

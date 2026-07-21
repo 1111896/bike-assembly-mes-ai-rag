@@ -20,6 +20,7 @@ import com.bikeassembly.mapper.BaseEquipmentMapper;
 import com.bikeassembly.mapper.BaseWorkUnitMapper;
 import com.bikeassembly.service.AndonAlertService;
 import com.bikeassembly.service.MessageProducerService;
+import com.bikeassembly.utils.ScopeValidator;
 import com.bikeassembly.vo.AndonAlertVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
@@ -224,6 +225,8 @@ public class AndonAlertServiceImpl extends ServiceImpl<AndonAlertMapper, AndonAl
 
     @Override
     public PageResult<AndonAlertVO> listAndonAlerts(Long page, Long size, String scope, String relation) {
+        // Service 层最终安全边界：重新校验 scope 合法性，防止 Controller 被绕过
+        scope = ScopeValidator.requireValid(scope, ScopeValidator.MINE_OR_ALL);
         Page<AndonAlert> pageParam = new Page<>(page, size);
         IPage<AndonAlert> pageResult;
 
@@ -247,6 +250,7 @@ public class AndonAlertServiceImpl extends ServiceImpl<AndonAlertMapper, AndonAl
         if (hasFilter) {
             pageResult = andonAlertMapper.selectPageByCondition(pageParam, reporterUserId, handlerUserId, isPending);
         } else {
+            // scope=all（管理员）且无 relation 筛选：查询全部（Controller 已校验 all 权限）
             pageResult = andonAlertMapper.selectPage(pageParam, null);
         }
 

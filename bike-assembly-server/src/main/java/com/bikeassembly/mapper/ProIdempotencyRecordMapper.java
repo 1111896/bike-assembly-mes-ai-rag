@@ -22,4 +22,11 @@ public interface ProIdempotencyRecordMapper extends BaseMapper<ProIdempotencyRec
                      @Param("responseCode") Integer responseCode,
                      @Param("responseData") String responseData,
                      @Param("businessId") Long businessId);
+
+    /**
+     * 仅更新处理状态和时间戳（用于超时恢复、失败重试等场景）。
+     * 不修改 businessId、responseCode、responseData。
+     */
+    int updateStatusOnly(@Param("id") Long id,
+                         @Param("processStatus") String processStatus);
 }

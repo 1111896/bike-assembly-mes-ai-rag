@@ -11,6 +11,7 @@ import com.bikeassembly.result.Result;
 import com.bikeassembly.service.AndonAlertService;
 import com.bikeassembly.service.PermissionService;
 import com.bikeassembly.util.UserContextHelper;
+import com.bikeassembly.utils.ScopeValidator;
 import com.bikeassembly.vo.AndonAlertVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -64,6 +65,8 @@ public class AppAndonAlertController {
     public Result<List<AndonAlertVO>> list(@RequestParam(defaultValue = "mine") String scope,
                                             @RequestParam(required = false) String relation,
                                             @RequestParam(required = false) Long workOrderId) {
+        // Controller 层严格校验 scope 合法值，拒绝未知值、空字符串、空格、大小写变体
+        scope = ScopeValidator.requireValid(scope, ScopeValidator.MINE_OR_ALL);
         Long userId = BaseContext.getCurrentId();
 
         if ("all".equals(scope)) {
@@ -72,7 +75,7 @@ public class AppAndonAlertController {
             }
         }
 
-        // pending 需要独立权限，不属于 mine 数据
+        // pending 需要独立权限，不属于 mine 数据（relation 参数，不是 scope）
         if ("pending".equals(relation)) {
             if (!permissionService.hasPermission(userId, PermissionConstant.APP_ANDON_VIEW_PENDING)) {
                 throw new ForbiddenException(MessageConstant.PERMISSION_DENIED);

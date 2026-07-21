@@ -37,7 +37,7 @@ public class QmsInspectionController {
                                                      @RequestParam(required = false) String inspectionNo,
                                                      @RequestParam(required = false) String itemName,
                                                      @RequestParam(required = false) String inspector) {
-        PageResult<QmsInspectionVO> pageResult = qmsInspectionService.listQmsInspections(page, size, inspectionNo, itemName, inspector, null);
+        PageResult<QmsInspectionVO> pageResult = qmsInspectionService.listQmsInspections(page, size, inspectionNo, itemName, inspector, "all");
         return Result.success(pageResult);
     }
 

@@ -8,6 +8,7 @@ import com.bikeassembly.result.Result;
 import com.bikeassembly.exception.ForbiddenException;
 import com.bikeassembly.service.PermissionService;
 import com.bikeassembly.service.ProWorkOrderService;
+import com.bikeassembly.utils.ScopeValidator;
 import com.bikeassembly.vo.ProWorkOrderVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,6 +48,8 @@ public class AppProWorkOrderController {
                                               @RequestParam(required = false) String workOrderNo,
                                               @RequestParam(required = false) String orderNo,
                                               @RequestParam(required = false) String productName) {
+        // Controller 层严格校验 scope 合法值，拒绝未知值、空字符串、空格、大小写变体
+        scope = ScopeValidator.requireValid(scope, ScopeValidator.MINE_OR_ALL);
         if ("all".equals(scope)) {
             if (!permissionService.hasPermission(
                     com.bikeassembly.context.BaseContext.getCurrentId(),

@@ -80,6 +80,22 @@ public class GlobalExceptionHandler {
         return Result.error("请求体格式错误，请检查 JSON 格式");
     }
 
+    // ==================== 幂等异常 ====================
+
+    @ExceptionHandler(IdempotentKeyMissingException.class)
+    public ResponseEntity<Result<Void>> handleIdempotentKeyMissing(IdempotentKeyMissingException ex) {
+        log.warn("幂等键缺失：{}", ex.getMessage());
+        Result<Void> result = Result.error(400, ex.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(result);
+    }
+
+    @ExceptionHandler(IdempotentKeyConflictException.class)
+    public ResponseEntity<Result<Void>> handleIdempotentKeyConflict(IdempotentKeyConflictException ex) {
+        log.warn("幂等键冲突：{}", ex.getMessage());
+        Result<Void> result = Result.error(409, ex.getMessage());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(result);
+    }
+
     // ==================== 安全异常 ====================
 
     @ExceptionHandler(UnauthorizedException.class)

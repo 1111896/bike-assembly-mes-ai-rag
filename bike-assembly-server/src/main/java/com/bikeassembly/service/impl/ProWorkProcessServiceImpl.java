@@ -26,8 +26,11 @@ import com.bikeassembly.mapper.ProWorkProcessMapper;
 import com.bikeassembly.mapper.QmsInspectionItemMapper;
 import com.bikeassembly.mapper.QmsInspectionMapper;
 import com.bikeassembly.result.PageResult;
+import com.bikeassembly.service.IdempotencyService;
+import com.bikeassembly.service.IdempotentResult;
 import com.bikeassembly.service.ProWorkProcessService;
 import com.bikeassembly.service.StatusTransitionLogService;
+import com.bikeassembly.utils.ScopeValidator;
 import com.bikeassembly.vo.ProWorkProcessVO;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -65,6 +68,8 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
     private QmsInspectionMapper qmsInspectionMapper;
     @Autowired
     private QmsInspectionItemMapper qmsInspectionItemMapper;
+    @Autowired
+    private IdempotencyService idempotencyService;
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -185,20 +190,26 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
     /**
      * [答辩入口] 工序记录分页查询，支持 scope=mine|all。
      * scope=mine：返回当前用户操作的工序 OR 工单指派给当前用户的工序（JOIN pro_work_order）
-     * scope=all：返回全部（需 APP_WORK_PROCESS_VIEW_ALL 权限，由 Controller 校验）
+     * scope=all：返回全部（需 APP_WORK_PROCESS_VIEW_ALL 权限）
+     *
+     * Service 层作为最终安全边界：再次校验 scope 合法性 + all 权限，即使被其他代码直接调用也不会绕过。
      */
     @Override
     public PageResult<ProWorkProcessVO> listProWorkProcesses(Long page, Long size, String scope) {
+        // Service 层最终安全边界：重新校验 scope 合法性，防止 Controller 被绕过
+        scope = ScopeValidator.requireValid(scope, ScopeValidator.MINE_OR_ALL);
         Page<ProWorkProcess> pageParam = new Page<>(page, size);
         IPage<ProWorkProcess> pageResult;
 
         // mine 永远表示"当前用户的工序"，即使 data_scope=ALL 也不自动变 all
         if ("mine".equals(scope)) {
             Long currentUserId = BaseContext.getCurrentId();
-            // 传 assigneeUserId 触发 JOIN pro_work_order，匹配工单指派人
             pageResult = proWorkProcessMapper.selectPageByCondition(pageParam, null, currentUserId);
-        } else {
+        } else if ("all".equals(scope)) {
             pageResult = proWorkProcessMapper.selectPage(pageParam, null);
+        } else {
+            // requireValid 已保证不会走到这里；保留此分支作防御性编程
+            throw new com.bikeassembly.exception.BaseException(MessageConstant.SCOPE_INVALID);
         }
 
         List<ProWorkProcessVO> records = pageResult.getRecords().stream()
@@ -231,6 +242,26 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ProWorkProcessVO startProWorkProcess(Long id) {
+        // [幂等保护] 在所有业务逻辑之前检查幂等
+        java.util.LinkedHashMap<String, Object> idmParams = new java.util.LinkedHashMap<>();
+        idmParams.put("processRecordId", id);
+        ProWorkProcessVO cachedVo = checkIdempotencyAndProceed(
+                IdempotencyService.ACTION_START, idmParams, id);
+        if (cachedVo != null) {
+            return cachedVo;
+        }
+
+        try {
+            ProWorkProcessVO result = doStartProWorkProcess(id);
+            markIdempotencySuccess(result);
+            return result;
+        } catch (Exception e) {
+            markIdempotencyFailure();
+            throw e;
+        }
+    }
+
+    private ProWorkProcessVO doStartProWorkProcess(Long id) {
         // 1. 查询当前工序记录，获取当前状态
         ProWorkProcess existing = getByIdOrThrow(id);
         WorkProcessStatus currentStatus = WorkProcessStatus.fromCode(existing.getStatus());
@@ -382,6 +413,31 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ProWorkProcessVO unifiedReport(Long id, BigDecimal reportQty, String qcResultNote) {
+        // [幂等保护] 0. 在所有业务逻辑之前检查幂等（同一Key+相同参数只执行一次）
+        java.util.LinkedHashMap<String, Object> idmParams = new java.util.LinkedHashMap<>();
+        idmParams.put("processRecordId", id);
+        idmParams.put("reportQty", reportQty);
+        idmParams.put("qcResultNote", qcResultNote);
+        ProWorkProcessVO cachedVo = checkIdempotencyAndProceed(
+                IdempotencyService.ACTION_UNIFIED_REPORT, idmParams, id);
+        if (cachedVo != null) {
+            return cachedVo;
+        }
+
+        try {
+            ProWorkProcessVO result = doUnifiedReport(id, reportQty, qcResultNote);
+            markIdempotencySuccess(result);
+            return result;
+        } catch (Exception e) {
+            markIdempotencyFailure();
+            throw e;
+        }
+    }
+
+    /**
+     * 统一报工核心逻辑（不含幂等检查，幂等检查在 unifiedReport 中完成）。
+     */
+    private ProWorkProcessVO doUnifiedReport(Long id, BigDecimal reportQty, String qcResultNote) {
         // 1. 校验报工数量
         if (reportQty == null || reportQty.compareTo(BigDecimal.ZERO) <= 0) {
             throw new BaseException("报工数量必须大于0");
@@ -487,6 +543,27 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ProWorkProcessVO qcPass(Long id, String qcNote) {
+        // [幂等保护]
+        java.util.LinkedHashMap<String, Object> idmParams = new java.util.LinkedHashMap<>();
+        idmParams.put("processRecordId", id);
+        idmParams.put("qcNote", qcNote);
+        ProWorkProcessVO cachedVo = checkIdempotencyAndProceed(
+                IdempotencyService.ACTION_QC_PASS, idmParams, id);
+        if (cachedVo != null) {
+            return cachedVo;
+        }
+
+        try {
+            ProWorkProcessVO result = doQcPass(id, qcNote);
+            markIdempotencySuccess(result);
+            return result;
+        } catch (Exception e) {
+            markIdempotencyFailure();
+            throw e;
+        }
+    }
+
+    private ProWorkProcessVO doQcPass(Long id, String qcNote) {
         // 1. 查询当前工序记录，获取当前状态
         ProWorkProcess existing = getByIdOrThrow(id);
         WorkProcessStatus currentStatus = WorkProcessStatus.fromCode(existing.getStatus());
@@ -532,6 +609,27 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ProWorkProcessVO qcFail(Long id, String qcNote) {
+        // [幂等保护]
+        java.util.LinkedHashMap<String, Object> idmParams = new java.util.LinkedHashMap<>();
+        idmParams.put("processRecordId", id);
+        idmParams.put("qcNote", qcNote);
+        ProWorkProcessVO cachedVo = checkIdempotencyAndProceed(
+                IdempotencyService.ACTION_QC_FAIL, idmParams, id);
+        if (cachedVo != null) {
+            return cachedVo;
+        }
+
+        try {
+            ProWorkProcessVO result = doQcFail(id, qcNote);
+            markIdempotencySuccess(result);
+            return result;
+        } catch (Exception e) {
+            markIdempotencyFailure();
+            throw e;
+        }
+    }
+
+    private ProWorkProcessVO doQcFail(Long id, String qcNote) {
         // 1. 查询当前工序记录，获取当前状态
         ProWorkProcess existing = getByIdOrThrow(id);
         WorkProcessStatus currentStatus = WorkProcessStatus.fromCode(existing.getStatus());
@@ -567,6 +665,26 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ProWorkProcessVO reworkStart(Long id) {
+        // [幂等保护]
+        java.util.LinkedHashMap<String, Object> idmParams = new java.util.LinkedHashMap<>();
+        idmParams.put("processRecordId", id);
+        ProWorkProcessVO cachedVo = checkIdempotencyAndProceed(
+                IdempotencyService.ACTION_REWORK_START, idmParams, id);
+        if (cachedVo != null) {
+            return cachedVo;
+        }
+
+        try {
+            ProWorkProcessVO result = doReworkStart(id);
+            markIdempotencySuccess(result);
+            return result;
+        } catch (Exception e) {
+            markIdempotencyFailure();
+            throw e;
+        }
+    }
+
+    private ProWorkProcessVO doReworkStart(Long id) {
         // 1. 查询当前工序记录，获取当前状态
         ProWorkProcess existing = getByIdOrThrow(id);
         WorkProcessStatus currentStatus = WorkProcessStatus.fromCode(existing.getStatus());
@@ -616,6 +734,26 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ProWorkProcessVO reworkComplete(Long id) {
+        // [幂等保护]
+        java.util.LinkedHashMap<String, Object> idmParams = new java.util.LinkedHashMap<>();
+        idmParams.put("processRecordId", id);
+        ProWorkProcessVO cachedVo = checkIdempotencyAndProceed(
+                IdempotencyService.ACTION_REWORK_COMPLETE, idmParams, id);
+        if (cachedVo != null) {
+            return cachedVo;
+        }
+
+        try {
+            ProWorkProcessVO result = doReworkComplete(id);
+            markIdempotencySuccess(result);
+            return result;
+        } catch (Exception e) {
+            markIdempotencyFailure();
+            throw e;
+        }
+    }
+
+    private ProWorkProcessVO doReworkComplete(Long id) {
         // 1. 查询当前工序记录，获取当前状态
         ProWorkProcess existing = getByIdOrThrow(id);
         WorkProcessStatus currentStatus = WorkProcessStatus.fromCode(existing.getStatus());
@@ -1115,5 +1253,78 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
         ProWorkProcessVO vo = new ProWorkProcessVO();
         BeanUtils.copyProperties(entity, vo);
         return vo;
+    }
+
+    // ==================== 幂等保护辅助方法 ====================
+
+    /**
+     * 检查并执行幂等保护。仅当 BaseContext 中存在 Idempotency-Key 时生效。
+     * 内部调用（如 confirmInspection → qcPass）没有 Idempotency-Key，跳过幂等校验。
+     *
+     * @return null 表示需要继续执行业务；否则返回缓存的结果
+     */
+    private ProWorkProcessVO checkIdempotencyAndProceed(String action,
+                                                         java.util.Map<String, Object> requestParams,
+                                                         Long businessId) {
+        String idempotencyKey = BaseContext.getIdempotencyKey();
+        if (idempotencyKey == null) {
+            // 内部调用，跳过幂等
+            return null;
+        }
+
+        Long userId = BaseContext.getCurrentId();
+        IdempotentResult result = idempotencyService.tryAcquire(
+                idempotencyKey, IdempotencyService.BIZ_TYPE_WORK_PROCESS,
+                action, requestParams, userId);
+
+        if (result.isDuplicate()) {
+            try {
+                return objectMapper.readValue(result.getExistingResponse(), ProWorkProcessVO.class);
+            } catch (Exception e) {
+                log.error("解析幂等缓存响应失败：recordId={}", result.getRecordId(), e);
+                throw new BaseException("系统繁忙，请稍后重试");
+            }
+        }
+
+        if (result.isProcessing()) {
+            throw new BaseException(result.getExistingResponse());
+        }
+
+        // ACQUIRED：暂存 recordId 用于后续标记成功/失败
+        BaseContext.setIdempotencyKey(idempotencyKey + "::" + result.getRecordId());
+        return null;
+    }
+
+    /**
+     * 标记幂等记录成功。
+     */
+    private void markIdempotencySuccess(ProWorkProcessVO vo) {
+        String keyWithId = BaseContext.getIdempotencyKey();
+        if (keyWithId == null || !keyWithId.contains("::")) return;
+
+        try {
+            String[] parts = keyWithId.split("::", 2);
+            long recordId = Long.parseLong(parts[1]);
+            String responseJson = objectMapper.writeValueAsString(vo);
+            idempotencyService.markSuccess(recordId, vo.getProcessRecordId(), responseJson);
+        } catch (Exception e) {
+            log.error("标记幂等成功失败（不影响业务）：processRecordId={}", vo.getProcessRecordId(), e);
+        }
+    }
+
+    /**
+     * 标记幂等记录失败。
+     */
+    private void markIdempotencyFailure() {
+        String keyWithId = BaseContext.getIdempotencyKey();
+        if (keyWithId == null || !keyWithId.contains("::")) return;
+
+        try {
+            String[] parts = keyWithId.split("::", 2);
+            long recordId = Long.parseLong(parts[1]);
+            idempotencyService.markFailure(recordId, 0, "business_error");
+        } catch (Exception e) {
+            log.error("标记幂等失败异常", e);
+        }
     }
 }

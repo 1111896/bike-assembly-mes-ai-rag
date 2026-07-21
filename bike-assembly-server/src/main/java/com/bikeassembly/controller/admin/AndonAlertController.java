@@ -34,7 +34,7 @@ public class AndonAlertController {
     @RequirePermission(PermissionConstant.ADMIN_ANDON_VIEW)
     public Result<PageResult<AndonAlertVO>> list(@RequestParam(defaultValue = "1") Long page,
                                                     @RequestParam(defaultValue = "15") Long size) {
-        PageResult<AndonAlertVO> pageResult = andonAlertService.listAndonAlerts(page, size, null, null);
+        PageResult<AndonAlertVO> pageResult = andonAlertService.listAndonAlerts(page, size, "all", null);
         return Result.success(pageResult);
     }
 

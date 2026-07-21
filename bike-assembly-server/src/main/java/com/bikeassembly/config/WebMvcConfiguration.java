@@ -1,5 +1,6 @@
 package com.bikeassembly.config;
 
+import com.bikeassembly.interceptor.IdempotencyInterceptor;
 import com.bikeassembly.interceptor.JwtTokenAdminInterceptor;
 import com.bikeassembly.interceptor.JwtTokenAppInterceptor;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +18,7 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
 
     private final JwtTokenAdminInterceptor jwtTokenAdminInterceptor;
     private final JwtTokenAppInterceptor jwtTokenAppInterceptor;
+    private final IdempotencyInterceptor idempotencyInterceptor;
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
@@ -36,6 +38,20 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
      */
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
+        // [幂等] 幂等键拦截器：在所有 JWT 拦截器之前执行，提取 Idempotency-Key 请求头
+        log.info("注册幂等键拦截器...");
+        registry.addInterceptor(idempotencyInterceptor)
+                .addPathPatterns("/admin/**", "/app/**")
+                .excludePathPatterns(
+                        "/admin/user/login",
+                        "/admin/user/logout",
+                        "/admin/user/refresh-token",
+                        "/app/user/wx-login",
+                        "/app/user/login",
+                        "/app/user/refresh-token",
+                        "/app/user/logout"
+                );
+
         log.info("注册 JWT 拦截器...");
         // [Token] 管理端拦截器：拦截所有 /admin/** 请求
         registry.addInterceptor(jwtTokenAdminInterceptor)

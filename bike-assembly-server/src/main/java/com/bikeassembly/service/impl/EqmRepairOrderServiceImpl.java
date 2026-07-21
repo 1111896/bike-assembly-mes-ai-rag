@@ -19,6 +19,7 @@ import com.bikeassembly.mapper.EqmRepairOrderMapper;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.EqmRepairOrderService;
 import com.bikeassembly.service.PermissionService;
+import com.bikeassembly.utils.ScopeValidator;
 import com.bikeassembly.vo.EqmRepairOrderVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
@@ -292,6 +293,8 @@ public class EqmRepairOrderServiceImpl extends ServiceImpl<EqmRepairOrderMapper,
 
     @Override
     public PageResult<EqmRepairOrderVO> listEqmRepairOrders(Long page, Long size, String scope, String relation) {
+        // Service 层最终安全边界：重新校验 scope 合法性，防止 Controller 被绕过
+        scope = ScopeValidator.requireValid(scope, ScopeValidator.MINE_OR_ALL);
         Page<EqmRepairOrder> pageParam = new Page<>(page, size);
         IPage<EqmRepairOrder> pageResult;
 
@@ -315,6 +318,7 @@ public class EqmRepairOrderServiceImpl extends ServiceImpl<EqmRepairOrderMapper,
         if (hasFilter) {
             pageResult = eqmRepairOrderMapper.selectPageByCondition(pageParam, reporterUserId, handlerUserId, isPending);
         } else {
+            // scope=all（管理员）且无 relation 筛选：查询全部（Controller 已校验 all 权限）
             pageResult = eqmRepairOrderMapper.selectPage(pageParam, null);
         }
 

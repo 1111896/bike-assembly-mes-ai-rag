@@ -20,12 +20,16 @@ import com.bikeassembly.mapper.ProWorkOrderMapper;
 import com.bikeassembly.mapper.ProWorkProcessMapper;
 import com.bikeassembly.mapper.QmsInspectionMapper;
 import com.bikeassembly.constant.PermissionConstant;
+import com.bikeassembly.service.IdempotencyService;
+import com.bikeassembly.service.IdempotentResult;
 import com.bikeassembly.service.PermissionService;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.MessageProducerService;
 import com.bikeassembly.service.ProWorkProcessService;
 import com.bikeassembly.service.QmsInspectionService;
+import com.bikeassembly.utils.ScopeValidator;
 import com.bikeassembly.vo.QmsInspectionVO;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.ObjectProvider;
@@ -53,6 +57,10 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
     private PermissionService permissionService;
     @Autowired
     private ObjectProvider<MessageProducerService> messageProducerProvider;
+    @Autowired
+    private IdempotencyService idempotencyService;
+
+    private static final ObjectMapper objectMapper = new ObjectMapper();
 
     @Override
     public QmsInspectionVO saveQmsInspection(QmsInspectionDTO dto) {
@@ -79,6 +87,28 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
     @Override
     @Transactional(rollbackFor = Exception.class)
     public QmsInspectionVO enterInspectionResult(Long id, QmsInspectionDTO dto) {
+        // [幂等保护]
+        java.util.LinkedHashMap<String, Object> idmParams = new java.util.LinkedHashMap<>();
+        idmParams.put("inspectionId", id);
+        idmParams.put("result", dto.getResult());
+        idmParams.put("detailsJson", dto.getDetailsJson());
+        QmsInspectionVO cachedVo = checkInspectionIdempotency(
+                IdempotencyService.ACTION_ENTER_RESULT, idmParams, id);
+        if (cachedVo != null) {
+            return cachedVo;
+        }
+
+        try {
+            QmsInspectionVO result = doEnterInspectionResult(id, dto);
+            markInspectionIdempotencySuccess(result);
+            return result;
+        } catch (Exception e) {
+            markInspectionIdempotencyFailure();
+            throw e;
+        }
+    }
+
+    private QmsInspectionVO doEnterInspectionResult(Long id, QmsInspectionDTO dto) {
         QmsInspection existing = qmsInspectionMapper.selectById(id);
         if (existing == null) {
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
@@ -237,6 +267,26 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
     @Override
     @Transactional(rollbackFor = Exception.class)
     public QmsInspectionVO confirmInspection(Long id) {
+        // [幂等保护]
+        java.util.LinkedHashMap<String, Object> idmParams = new java.util.LinkedHashMap<>();
+        idmParams.put("inspectionId", id);
+        QmsInspectionVO cachedVo = checkInspectionIdempotency(
+                IdempotencyService.ACTION_CONFIRM_INSPECTION, idmParams, id);
+        if (cachedVo != null) {
+            return cachedVo;
+        }
+
+        try {
+            QmsInspectionVO result = doConfirmInspection(id);
+            markInspectionIdempotencySuccess(result);
+            return result;
+        } catch (Exception e) {
+            markInspectionIdempotencyFailure();
+            throw e;
+        }
+    }
+
+    private QmsInspectionVO doConfirmInspection(Long id) {
         QmsInspection existing = qmsInspectionMapper.selectById(id);
         if (existing == null) {
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
@@ -345,6 +395,8 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
 
     @Override
     public PageResult<QmsInspectionVO> listQmsInspections(Long page, Long size, String inspectionNo, String itemName, String inspector, String scope) {
+        // Service 层最终安全边界：重新校验 scope 合法性，防止 Controller 被绕过
+        scope = ScopeValidator.requireValid(scope, ScopeValidator.MINE_PENDING_ALL);
         boolean isMine = "mine".equals(scope);
         boolean isPending = "pending".equals(scope);
         boolean hasFilter = (inspectionNo != null && !inspectionNo.isBlank())
@@ -359,6 +411,7 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
             pageResult = qmsInspectionMapper.selectPageByCondition(
                     pageParam, inspectionNo, itemName, inspector, inspectorUserId, isPendingFilter, isMine);
         } else {
+            // scope=all 且无其他筛选条件：查询全部（Controller 已校验 all 权限）
             pageResult = qmsInspectionMapper.selectPage(pageParam, null);
         }
         List<QmsInspectionVO> records = pageResult.getRecords().stream()
@@ -404,6 +457,63 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
         QmsInspectionVO vo = new QmsInspectionVO();
         BeanUtils.copyProperties(entity, vo);
         return vo;
+    }
+
+    // ==================== 幂等保护辅助方法 ====================
+
+    private QmsInspectionVO checkInspectionIdempotency(String action,
+                                                        java.util.Map<String, Object> requestParams,
+                                                        Long businessId) {
+        String idempotencyKey = BaseContext.getIdempotencyKey();
+        if (idempotencyKey == null) {
+            return null; // 内部调用，跳过
+        }
+
+        Long userId = BaseContext.getCurrentId();
+        IdempotentResult result = idempotencyService.tryAcquire(
+                idempotencyKey, IdempotencyService.BIZ_TYPE_INSPECTION,
+                action, requestParams, userId);
+
+        if (result.isDuplicate()) {
+            try {
+                return objectMapper.readValue(result.getExistingResponse(), QmsInspectionVO.class);
+            } catch (Exception e) {
+                log.error("解析质检幂等缓存响应失败：recordId={}", result.getRecordId(), e);
+                throw new BaseException("系统繁忙，请稍后重试");
+            }
+        }
+
+        if (result.isProcessing()) {
+            throw new BaseException(result.getExistingResponse());
+        }
+
+        BaseContext.setIdempotencyKey(idempotencyKey + "::" + result.getRecordId());
+        return null;
+    }
+
+    private void markInspectionIdempotencySuccess(QmsInspectionVO vo) {
+        String keyWithId = BaseContext.getIdempotencyKey();
+        if (keyWithId == null || !keyWithId.contains("::")) return;
+        try {
+            String[] parts = keyWithId.split("::", 2);
+            long recordId = Long.parseLong(parts[1]);
+            String responseJson = objectMapper.writeValueAsString(vo);
+            idempotencyService.markSuccess(recordId, vo.getInspectionId(), responseJson);
+        } catch (Exception e) {
+            log.error("标记质检幂等成功失败（不影响业务）：inspectionId={}", vo.getInspectionId(), e);
+        }
+    }
+
+    private void markInspectionIdempotencyFailure() {
+        String keyWithId = BaseContext.getIdempotencyKey();
+        if (keyWithId == null || !keyWithId.contains("::")) return;
+        try {
+            String[] parts = keyWithId.split("::", 2);
+            long recordId = Long.parseLong(parts[1]);
+            idempotencyService.markFailure(recordId, 0, "business_error");
+        } catch (Exception e) {
+            log.error("标记质检幂等失败异常", e);
+        }
     }
 
     private void sendQualityMessageSafely(QmsInspection entity) {

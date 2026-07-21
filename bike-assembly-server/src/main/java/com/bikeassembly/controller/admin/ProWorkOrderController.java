@@ -1,5 +1,6 @@
 package com.bikeassembly.controller.admin;
 
+import com.bikeassembly.annotation.IdempotencyRequired;
 import com.bikeassembly.annotation.RequirePermission;
 import com.bikeassembly.constant.PermissionConstant;
 import com.bikeassembly.dto.ProWorkOrderDTO;
@@ -51,7 +52,7 @@ public class ProWorkOrderController {
                                                     @RequestParam(required = false) String orderNo,
                                                     @RequestParam(required = false) String productName) {
         PageResult<ProWorkOrderVO> pageResult = proWorkOrderService.listProWorkOrders(
-                page, size, workOrderNo, orderNo, productName, null);
+                page, size, workOrderNo, orderNo, productName, "all");
         return Result.success(pageResult);
     }
 
@@ -147,6 +148,7 @@ public class ProWorkOrderController {
      */
     @PutMapping("/{id}/release")
     @RequirePermission(PermissionConstant.ADMIN_WORK_ORDER_RELEASE)
+    @IdempotencyRequired
     public Result<ProWorkOrderVO> release(@PathVariable Long id) {
         log.info("管理端下达工单：workOrderId={}", id);
         ProWorkOrderVO vo = proWorkOrderService.releaseWorkOrder(id);

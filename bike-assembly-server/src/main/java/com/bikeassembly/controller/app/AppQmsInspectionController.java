@@ -1,5 +1,6 @@
 package com.bikeassembly.controller.app;
 
+import com.bikeassembly.annotation.IdempotencyRequired;
 import com.bikeassembly.annotation.RequirePermission;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.constant.PermissionConstant;
@@ -12,6 +13,7 @@ import com.bikeassembly.result.Result;
 import com.bikeassembly.service.PermissionService;
 import com.bikeassembly.service.QmsInspectionService;
 import com.bikeassembly.util.UserContextHelper;
+import com.bikeassembly.utils.ScopeValidator;
 import com.bikeassembly.vo.QmsInspectionVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -60,6 +62,8 @@ public class AppQmsInspectionController {
     public Result<List<QmsInspectionVO>> list(@RequestParam(defaultValue = "mine") String scope,
                                                @RequestParam(required = false) Long workOrderId,
                                                @RequestParam(required = false) Long processId) {
+        // Controller 层严格校验 scope 合法值，拒绝未知值、空字符串、空格、大小写变体
+        scope = ScopeValidator.requireValid(scope, ScopeValidator.MINE_PENDING_ALL);
         Long userId = BaseContext.getCurrentId();
         if ("all".equals(scope)) {
             if (!permissionService.hasPermission(userId, PermissionConstant.APP_INSPECTION_VIEW_ALL)) {
@@ -132,6 +136,7 @@ public class AppQmsInspectionController {
      */
     @PutMapping("/{id}/result")
     @RequirePermission(PermissionConstant.APP_INSPECTION_CREATE)
+    @IdempotencyRequired
     public Result<QmsInspectionVO> enterResult(@PathVariable Long id,
                                                @Validated @RequestBody QmsInspectionDTO dto) {
         dto.setInspectorUserId(null);
@@ -152,6 +157,7 @@ public class AppQmsInspectionController {
      */
     @PutMapping("/{id}/confirm")
     @RequirePermission(PermissionConstant.APP_INSPECTION_CONFIRM)
+    @IdempotencyRequired
     public Result<QmsInspectionVO> confirm(@PathVariable Long id) {
         log.info("小程序确认质检：inspectionId={}, userId={}", id, BaseContext.getCurrentId());
         QmsInspectionVO vo = qmsInspectionService.confirmInspection(id);
