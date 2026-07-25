@@ -91,90 +91,38 @@ function handleScan(): void {
 <style scoped>
 .tab-bar {
   position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-around;
-  height: calc(100rpx + env(safe-area-inset-bottom, 0rpx));
-  padding-bottom: env(safe-area-inset-bottom, 0rpx);
   z-index: 999;
+  right: 24rpx;
+  bottom: calc(16rpx + env(safe-area-inset-bottom, 0rpx));
+  left: 24rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  height: 104rpx;
+  border: 1rpx solid rgba(220, 228, 239, .92);
+  border-radius: 28rpx;
+  background: rgba(255,255,255,.96);
+  box-shadow: 0 16rpx 44rpx rgba(15, 39, 71, .14);
+  backdrop-filter: blur(18rpx);
 }
-
-.tab-bar-bg {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: #ffffff;
-  border-top: 1rpx solid #eef0f5;
-  box-shadow: 0 -2rpx 12rpx rgba(0, 0, 0, 0.03);
-}
-
+.tab-bar-bg { display: none; }
 .tab-item {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  flex: 1;
-  height: 100rpx;
+  position: relative; z-index: 2; display: flex; flex: 1; height: 100%;
+  flex-direction: column; align-items: center; justify-content: center;
 }
-
-.tab-item--hover {
-  opacity: 0.7;
-}
-
-.tab-icon {
-  width: 44rpx;
-  height: 44rpx;
-}
-
-.tab-text {
-  font-size: 20rpx;
-  color: #86909c;
-  margin-top: 4rpx;
-}
-
-.tab-text--active {
-  color: #2d63ff;
-  font-weight: 500;
-}
-
-/* ========== 中间扫码按钮 ========== */
-.tab-item--center {
-  position: relative;
-  justify-content: flex-end;
-  padding-bottom: 16rpx;
-}
-
+.tab-item--hover { opacity: .72; }
+.tab-icon { width: 42rpx; height: 42rpx; }
+.tab-text { margin-top: 4rpx; color: #8492a6; font-size: 20rpx; }
+.tab-text--active { color: #2563eb; font-weight: 700; }
+.tab-item--center { position: relative; justify-content: flex-end; padding-bottom: 12rpx; }
 .scan-btn {
-  position: absolute;
-  top: -22rpx;
-  width: 100rpx;
-  height: 100rpx;
-  border-radius: 50%;
-  background: #2d63ff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 6rpx 20rpx rgba(45, 99, 255, 0.3);
-  transition: transform 0.15s ease;
+  position: absolute; top: -34rpx; display: flex; align-items: center; justify-content: center;
+  width: 104rpx; height: 104rpx; border: 8rpx solid #f3f6fb; border-radius: 50%;
+  background: linear-gradient(145deg, #2f73f2, #1d4ed8); box-shadow: 0 12rpx 28rpx rgba(37,99,235,.3);
+  transition: transform .15s ease;
 }
-
-.scan-btn--hover {
-  transform: scale(0.92);
-}
-
-.scan-icon {
-  width: 48rpx;
-  height: 48rpx;
-}
-
-.tab-text--scan {
-  margin-top: 26rpx;
-}
+.scan-btn::after { content: ''; position: absolute; inset: 12rpx; border: 1rpx solid rgba(255,255,255,.24); border-radius: 50%; }
+.scan-btn--hover { transform: scale(.93); }
+.scan-icon { position: relative; z-index: 2; width: 46rpx; height: 46rpx; }
+.tab-text--scan { margin-top: 28rpx; color: #475569; font-weight: 600; }
 </style>

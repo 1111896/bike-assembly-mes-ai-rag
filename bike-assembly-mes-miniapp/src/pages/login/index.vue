@@ -1,97 +1,70 @@
 <template>
   <view class="login-page">
-    <!-- 顶部品牌区域 -->
-    <view class="brand-area">
-      <view class="logo-wrapper">
-        <image class="logo-img" src="/static/logo.png" mode="aspectFit" />
+    <view class="login-hero">
+      <view class="hero-grid" />
+      <view class="hero-circle hero-circle--one" />
+      <view class="hero-circle hero-circle--two" />
+      <view class="brand-area">
+        <view class="brand-kicker"><view class="kicker-dot" /><text>MES MOBILE TERMINAL</text></view>
+        <view class="brand-main">
+          <view class="logo-wrapper"><image class="logo-img" src="/static/logo.png" mode="aspectFit" /></view>
+          <view class="brand-copy">
+            <text class="app-name">自行车装配 MES</text>
+            <text class="app-desc">生产执行系统 · 移动作业端</text>
+          </view>
+        </view>
+        <text class="hero-slogan">让每一道装配工序更清晰、更及时、更可靠</text>
+        <view class="capability-row">
+          <text>工单执行</text><view class="capability-dot" />
+          <text>工序报工</text><view class="capability-dot" />
+          <text>质量追溯</text>
+        </view>
       </view>
-      <text class="app-name">自行车组装 MES</text>
-      <text class="app-desc">生产执行系统 · 移动作业端</text>
     </view>
 
-    <!-- 登录卡片 -->
     <view class="login-card">
-      <!-- 账号密码登录 -->
+      <view class="card-heading">
+        <text class="card-title">欢迎登录</text>
+        <text class="card-subtitle">请使用已分配的系统账号进入作业台</text>
+      </view>
+
       <view class="form-item">
+        <text class="form-label">账号</text>
         <view class="input-wrapper">
           <image class="input-icon" src="/static/icons/profile.svg" mode="aspectFit" />
-          <input
-            class="form-input"
-            v-model="form.username"
-            placeholder="请输入用户名"
-            placeholder-style="color: #c9cdd4"
-            :disabled="submitting"
-          />
+          <input class="form-input" v-model="form.username" placeholder="请输入用户名" placeholder-style="color: #a7b1c2" :disabled="submitting" />
         </view>
       </view>
 
       <view class="form-item">
+        <text class="form-label">密码</text>
         <view class="input-wrapper">
           <image class="input-icon" src="/static/icons/lock.svg" mode="aspectFit" />
-          <input
-            class="form-input"
-            v-model="form.password"
-            :type="showPassword ? 'text' : 'password'"
-            placeholder="请输入密码"
-            placeholder-style="color: #c9cdd4"
-            :disabled="submitting"
-          />
+          <input class="form-input" v-model="form.password" :type="showPassword ? 'text' : 'password'" placeholder="请输入密码" placeholder-style="color: #a7b1c2" :disabled="submitting" />
           <view class="password-eye" @click="showPassword = !showPassword">
-            <image
-              v-if="showPassword"
-              class="eye-icon"
-              src="/static/icons/eye-open.svg"
-              mode="aspectFit"
-            />
-            <image
-              v-else
-              class="eye-icon"
-              src="/static/icons/eye-closed.svg"
-              mode="aspectFit"
-            />
+            <image class="eye-icon" :src="showPassword ? '/static/icons/eye-open.svg' : '/static/icons/eye-closed.svg'" mode="aspectFit" />
           </view>
         </view>
       </view>
 
-      <button
-        class="login-btn"
-        :class="{ 'login-btn--loading': submitting }"
-        :loading="submitting"
-        :disabled="submitting"
-        @click="handleLogin"
-      >
-        {{ submitting ? '登录中...' : '登 录' }}
+      <button class="login-btn" :class="{ 'login-btn--loading': submitting }" :loading="submitting" :disabled="submitting" @click="handleLogin">
+        {{ submitting ? '正在安全登录...' : '登录作业台' }}
       </button>
 
-      <!-- 微信登录分隔线 -->
-      <view class="divider">
-        <view class="divider-line" />
-        <text class="divider-text">其他登录方式</text>
-        <view class="divider-line" />
-      </view>
+      <view class="divider"><view class="divider-line" /><text class="divider-text">或使用快捷登录</text><view class="divider-line" /></view>
 
-      <!-- 微信一键登录按钮 -->
-      <button
-        class="wechat-btn"
-        :loading="submitting"
-        :disabled="submitting"
-        @click="handleWxLogin"
-      >
+      <button class="wechat-btn" :loading="submitting" :disabled="submitting" @click="handleWxLogin">
         <image class="wechat-icon" src="/static/icons/wechat.svg" mode="aspectFit" />
         微信一键登录
       </button>
     </view>
 
-    <!-- 底部信息 -->
+    <view class="security-tip"><view class="security-dot" /><text>登录信息将通过安全通道传输</text></view>
     <view class="login-footer">
-      <text class="footer-text">登录即表示同意</text>
-      <text class="footer-link">《用户服务协议》</text>
-      <text class="footer-text">和</text>
-      <text class="footer-link">《隐私政策》</text>
+      <text class="footer-text">登录即表示同意</text><text class="footer-link">《用户服务协议》</text>
+      <text class="footer-text">和</text><text class="footer-link">《隐私政策》</text>
     </view>
-    <view class="version-info">
-      <text class="version-text">Bike Assembly MES v1.0</text>
-    </view>
+    <view class="version-info"><text class="version-text">Bike Assembly MES · Mobile v1.0</text></view>
   </view>
 </template>
 
@@ -252,213 +225,51 @@ async function handleWxLogin(): Promise<void> {
 </script>
 
 <style scoped>
-.login-page {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  min-height: 100vh;
-  background: #f5f7fa;
-  padding: 0 56rpx;
-  box-sizing: border-box;
-}
-
-/* ========== 品牌区域 ========== */
-.brand-area {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-top: 160rpx;
-  margin-bottom: 56rpx;
-}
-
-.logo-wrapper {
-  width: 120rpx;
-  height: 120rpx;
-  border-radius: 28rpx;
-  background: #ffffff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 8rpx 32rpx rgba(45, 99, 255, 0.1);
-  margin-bottom: 28rpx;
-}
-
-.logo-img {
-  width: 72rpx;
-  height: 72rpx;
-}
-
-.app-name {
-  font-size: 40rpx;
-  font-weight: 700;
-  color: #1d2129;
-  letter-spacing: 2rpx;
-}
-
-.app-desc {
-  font-size: 26rpx;
-  color: #86909c;
-  margin-top: 12rpx;
-  letter-spacing: 1rpx;
-}
-
-/* ========== 登录卡片 ========== */
-.login-card {
-  width: 100%;
-  background: #ffffff;
-  border-radius: 24rpx;
-  padding: 48rpx 36rpx 40rpx;
-  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.04);
-  box-sizing: border-box;
-}
-
-.form-item {
-  margin-bottom: 24rpx;
-}
-
-.input-wrapper {
-  position: relative;
-  display: flex;
-  align-items: center;
-  background: #f7f8fa;
-  border-radius: 16rpx;
-  border: 2rpx solid transparent;
-  transition: all 0.2s ease;
-  overflow: hidden;
-}
-
-.input-wrapper:focus-within {
-  border-color: #2d63ff;
-  background: #ffffff;
-}
-
-.input-icon {
-  width: 36rpx;
-  height: 36rpx;
-  margin-left: 24rpx;
-  flex-shrink: 0;
-  opacity: 0.4;
-}
-
-.form-input {
-  flex: 1;
-  height: 96rpx;
-  padding: 0 20rpx;
-  font-size: 30rpx;
-  color: #1d2129;
-  background: transparent;
-}
-
-.password-eye {
-  width: 64rpx;
-  height: 96rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.eye-icon {
-  width: 36rpx;
-  height: 36rpx;
-  opacity: 0.4;
-}
-
-/* ========== 登录按钮 ========== */
-.login-btn {
-  width: 100%;
-  height: 96rpx;
-  line-height: 96rpx;
-  background: #2d63ff;
-  color: #ffffff;
-  font-size: 32rpx;
-  font-weight: 600;
-  border-radius: 16rpx;
-  border: none;
-  margin-top: 20rpx;
-  transition: all 0.2s ease;
-}
-
-.login-btn:active {
-  opacity: 0.88;
-  transform: scale(0.985);
-}
-
-.login-btn--loading {
-  opacity: 0.72;
-}
-
-/* ========== 分隔线 ========== */
-.divider {
-  display: flex;
-  align-items: center;
-  margin: 36rpx 0 28rpx;
-}
-
-.divider-line {
-  flex: 1;
-  height: 1rpx;
-  background: #e5e6eb;
-}
-
-.divider-text {
-  padding: 0 24rpx;
-  font-size: 24rpx;
-  color: #c9cdd4;
-}
-
-/* ========== 微信登录按钮 ========== */
-.wechat-btn {
-  width: 100%;
-  height: 96rpx;
-  line-height: 96rpx;
-  background: #f0faf4;
-  color: #07c160;
-  font-size: 30rpx;
-  font-weight: 600;
-  border-radius: 16rpx;
-  border: 1rpx solid #d4f0de;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.wechat-btn:active {
-  background: #e3f5e8;
-}
-
-.wechat-icon {
-  width: 38rpx;
-  height: 38rpx;
-  margin-right: 12rpx;
-}
-
-/* ========== 底部 ========== */
-.login-footer {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  margin-top: 48rpx;
-}
-
-.footer-text {
-  font-size: 22rpx;
-  color: #c9cdd4;
-}
-
-.footer-link {
-  font-size: 22rpx;
-  color: #2d63ff;
-}
-
-.version-info {
-  margin-top: 16rpx;
-  margin-bottom: 64rpx;
-}
-
-.version-text {
-  font-size: 22rpx;
-  color: #c9cdd4;
-}
+.login-page { display: flex; min-height: 100vh; flex-direction: column; align-items: center; background: #f3f6fb; padding-bottom: env(safe-area-inset-bottom); }
+.login-hero { position: relative; width: 100%; min-height: 560rpx; padding: calc(env(safe-area-inset-top, 0rpx) + 54rpx) 44rpx 150rpx; overflow: hidden; background: linear-gradient(145deg, #0c203b 0%, #123866 58%, #1d4f91 100%); }
+.hero-grid { position: absolute; inset: 0; opacity: .2; background-image: linear-gradient(rgba(255,255,255,.08) 1rpx, transparent 1rpx), linear-gradient(90deg, rgba(255,255,255,.08) 1rpx, transparent 1rpx); background-size: 52rpx 52rpx; }
+.hero-circle { position: absolute; border: 1rpx solid rgba(255,255,255,.12); border-radius: 50%; }
+.hero-circle--one { width: 320rpx; height: 320rpx; top: -180rpx; right: -100rpx; }
+.hero-circle--two { width: 180rpx; height: 180rpx; right: 20rpx; bottom: -90rpx; }
+.brand-area { position: relative; z-index: 2; }
+.brand-kicker { display: inline-flex; align-items: center; padding: 8rpx 14rpx; border: 1rpx solid rgba(255,255,255,.14); border-radius: 999rpx; background: rgba(255,255,255,.07); color: rgba(255,255,255,.62); font-size: 18rpx; letter-spacing: 2rpx; }
+.kicker-dot { width: 8rpx; height: 8rpx; margin-right: 9rpx; border-radius: 50%; background: #60a5fa; box-shadow: 0 0 0 5rpx rgba(96,165,250,.12); }
+.brand-main { display: flex; align-items: center; margin-top: 36rpx; }
+.logo-wrapper { display: flex; align-items: center; justify-content: center; width: 104rpx; height: 104rpx; flex-shrink: 0; border: 1rpx solid rgba(255,255,255,.18); border-radius: 26rpx; background: rgba(255,255,255,.12); box-shadow: inset 0 1rpx 0 rgba(255,255,255,.12); }
+.logo-img { width: 64rpx; height: 64rpx; }
+.brand-copy { display: flex; flex-direction: column; margin-left: 22rpx; }
+.app-name { color: #fff; font-size: 40rpx; font-weight: 700; letter-spacing: 1rpx; }
+.app-desc { margin-top: 7rpx; color: rgba(255,255,255,.62); font-size: 23rpx; letter-spacing: 1rpx; }
+.hero-slogan { display: block; max-width: 590rpx; margin-top: 34rpx; color: rgba(255,255,255,.82); font-size: 27rpx; line-height: 1.6; }
+.capability-row { display: flex; align-items: center; margin-top: 24rpx; color: rgba(255,255,255,.5); font-size: 20rpx; }
+.capability-dot { width: 5rpx; height: 5rpx; margin: 0 13rpx; border-radius: 50%; background: rgba(255,255,255,.35); }
+.login-card { position: relative; z-index: 3; width: calc(100% - 56rpx); margin-top: -104rpx; padding: 38rpx 32rpx 32rpx; border: 1rpx solid #e3eaf3; border-radius: 30rpx; background: #fff; box-shadow: 0 18rpx 50rpx rgba(15,39,71,.13); }
+.card-heading { display: flex; flex-direction: column; margin-bottom: 30rpx; }
+.card-title { color: #172033; font-size: 36rpx; font-weight: 700; }
+.card-subtitle { margin-top: 7rpx; color: #7b8aa0; font-size: 23rpx; }
+.form-item { margin-bottom: 24rpx; }
+.form-label { display: block; margin: 0 0 10rpx 4rpx; color: #475569; font-size: 24rpx; font-weight: 600; }
+.input-wrapper { display: flex; align-items: center; overflow: hidden; border: 2rpx solid #e5ebf3; border-radius: 18rpx; background: #f8fafd; transition: all .2s ease; }
+.input-wrapper:focus-within { border-color: #2563eb; background: #fff; box-shadow: 0 0 0 6rpx rgba(37,99,235,.08); }
+.input-icon { width: 34rpx; height: 34rpx; margin-left: 24rpx; flex-shrink: 0; opacity: .5; }
+.form-input { flex: 1; height: 94rpx; padding: 0 20rpx; background: transparent; color: #172033; font-size: 29rpx; }
+.password-eye { display: flex; align-items: center; justify-content: center; width: 68rpx; height: 94rpx; flex-shrink: 0; }
+.eye-icon { width: 34rpx; height: 34rpx; opacity: .5; }
+.login-btn { width: 100%; height: 94rpx; margin-top: 8rpx; border: none; border-radius: 18rpx; background: linear-gradient(135deg, #2f73f2, #1d4ed8); box-shadow: 0 10rpx 24rpx rgba(37,99,235,.22); color: #fff; font-size: 30rpx; font-weight: 700; line-height: 94rpx; transition: all .18s ease; }
+.login-btn:active { transform: scale(.985); opacity: .9; }
+.login-btn--loading { opacity: .72; }
+.divider { display: flex; align-items: center; margin: 30rpx 0 24rpx; }
+.divider-line { flex: 1; height: 1rpx; background: #e5ebf3; }
+.divider-text { padding: 0 20rpx; color: #9aa6b7; font-size: 21rpx; }
+.wechat-btn { display: flex; width: 100%; height: 90rpx; align-items: center; justify-content: center; border: 1rpx solid #d9eee1; border-radius: 18rpx; background: #f3fbf6; color: #0eaa57; font-size: 28rpx; font-weight: 600; line-height: 90rpx; }
+.wechat-btn:active { background: #eaf7ee; }
+.wechat-icon { width: 36rpx; height: 36rpx; margin-right: 12rpx; }
+.security-tip { display: flex; align-items: center; margin-top: 28rpx; color: #7b8aa0; font-size: 21rpx; }
+.security-dot { width: 9rpx; height: 9rpx; margin-right: 9rpx; border-radius: 50%; background: #22c55e; }
+.login-footer { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; margin-top: 20rpx; padding: 0 36rpx; }
+.footer-text, .footer-link { font-size: 21rpx; }
+.footer-text { color: #9aa6b7; }
+.footer-link { color: #2563eb; }
+.version-info { margin: 14rpx 0 42rpx; }
+.version-text { color: #a7b1c2; font-size: 20rpx; letter-spacing: .5rpx; }
 </style>

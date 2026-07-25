@@ -252,7 +252,7 @@ class V34FullFlowTest {
             exec.submit(() -> {
                 try { latch.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
                 try {
-                    workProcessService.reportComplete(91001L, new BigDecimal("4"));
+                    workProcessService.unifiedReport(91001L, new BigDecimal("4"), null);
                     successCount.incrementAndGet();
                 } catch (Exception e) {
                     failCount.incrementAndGet();
@@ -337,7 +337,7 @@ class V34FullFlowTest {
                 "VALUES (?,?,?,?,?,?,?)", 92001, "WO-PAUSED-" + suffix, itemId, new BigDecimal("10"), "个", WorkOrderStatus.PAUSED.getCode(), 1);
         jdbc.update("INSERT INTO pro_work_process (process_record_id, work_order_id, process_id, status, step_seq, version) " +
                 "VALUES (?,?,?,?,?,?)", 92001, 92001L, process1Id, WorkProcessStatus.IN_PROGRESS.getCode(), 1, 1);
-        assertThrows(Exception.class, () -> workProcessService.reportComplete(92001L, BigDecimal.ONE),
+        assertThrows(Exception.class, () -> workProcessService.unifiedReport(92001L, BigDecimal.ONE, null),
                 "暂停工单不应能报工");
     }
 
@@ -349,7 +349,7 @@ class V34FullFlowTest {
                 "VALUES (?,?,?,?,?,?,?)", 92002, "WO-CANCEL-" + suffix, itemId, new BigDecimal("10"), "个", WorkOrderStatus.CANCELLED.getCode(), 1);
         jdbc.update("INSERT INTO pro_work_process (process_record_id, work_order_id, process_id, status, step_seq, version) " +
                 "VALUES (?,?,?,?,?,?)", 92002, 92002L, process1Id, WorkProcessStatus.IN_PROGRESS.getCode(), 1, 1);
-        assertThrows(Exception.class, () -> workProcessService.reportComplete(92002L, BigDecimal.ONE),
+        assertThrows(Exception.class, () -> workProcessService.unifiedReport(92002L, BigDecimal.ONE, null),
                 "已取消工单不应能报工");
     }
 
@@ -361,7 +361,7 @@ class V34FullFlowTest {
                 "VALUES (?,?,?,?,?,?,?)", 92003, "WO-OVERQTY-" + suffix, itemId, new BigDecimal("10"), "个", WorkOrderStatus.IN_PROGRESS.getCode(), 1);
         jdbc.update("INSERT INTO pro_work_process (process_record_id, work_order_id, process_id, status, step_seq, report_qty, version) " +
                 "VALUES (?,?,?,?,?,?,?)", 92003, 92003L, process1Id, WorkProcessStatus.IN_PROGRESS.getCode(), 1, new BigDecimal("9"), 1);
-        assertThrows(Exception.class, () -> workProcessService.reportComplete(92003L, new BigDecimal("5")),
+        assertThrows(Exception.class, () -> workProcessService.unifiedReport(92003L, new BigDecimal("5"), null),
                 "超计划量报工应被拒绝 (9+5=14>10)");
     }
 
@@ -373,7 +373,7 @@ class V34FullFlowTest {
                 "VALUES (?,?,?,?,?,?,?)", 92004, "WO-DONE-" + suffix, itemId, new BigDecimal("10"), "个", WorkOrderStatus.IN_PROGRESS.getCode(), 1);
         jdbc.update("INSERT INTO pro_work_process (process_record_id, work_order_id, process_id, status, step_seq, version) " +
                 "VALUES (?,?,?,?,?,?)", 92004, 92004L, process1Id, WorkProcessStatus.COMPLETED.getCode(), 1, 1);
-        assertThrows(Exception.class, () -> workProcessService.reportComplete(92004L, BigDecimal.ONE),
+        assertThrows(Exception.class, () -> workProcessService.unifiedReport(92004L, BigDecimal.ONE, null),
                 "已完成工序不应能再次报工");
     }
 }

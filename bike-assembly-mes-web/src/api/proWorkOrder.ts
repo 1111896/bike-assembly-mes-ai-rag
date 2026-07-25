@@ -7,6 +7,8 @@ const BASE = '/admin/pro-work-order'
 /**
  * [前端调用] 工单分页查询。
  * 完整路径：GET /admin/pro-work-order/list
+ * [请求参数] page, size, orderNo（可选）, productName（可选）
+ * [数据转换] 返回 PageResult<ProWorkOrder>，其中 records 渲染到 el-table
  */
 export function getProWorkOrderList(params?: Record<string, unknown>) {
   return request.get<PageResult<ProWorkOrder>>(`${BASE}/list`, { params })
@@ -29,9 +31,9 @@ export function deleteProWorkOrder(id: number) {
   return request.delete(`${BASE}/${id}`)
 }
 
-// ==================== V3.4 状态转换操作（支持幂等键） ====================
+// ==================== V3.4 状态转换操作 ====================
 
-/** [幂等保护] 工单下达 */
+/** [幂等保护] 工单下达：已创建(0) → 已下达(4) */
 export function releaseWorkOrder(id: number, idempotencyKey?: string) {
   return request.put(`${BASE}/${id}/release`, null, {
     headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined

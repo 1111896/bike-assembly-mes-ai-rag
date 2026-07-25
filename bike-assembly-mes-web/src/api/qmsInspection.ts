@@ -11,14 +11,20 @@ export function getQmsInspectionById(id: number) {
   return request.get(`${BASE}/${id}`)
 }
 
-// ==================== V3.4 状态转换操作 ====================
+// ==================== 质检状态机操作（幂等保护） ====================
+// 注意：通用 CRUD（新增/编辑/删除）已禁止。
+// 质检单由工序报工自动生成，管理端只保留"录入结果"和"确认"两个状态机命令。
 
-/** 录入检验结果：待检(0) → 已录入(1) */
-export function enterInspectionResult(id: number, data: QmsInspection) {
-  return request.put(`${BASE}/${id}/result`, data)
+/** [幂等保护] 录入检验结果：待检(0) → 已录入(1) */
+export function enterInspectionResult(id: number, data: QmsInspection, idempotencyKey?: string) {
+  return request.put(`${BASE}/${id}/result`, data, {
+    headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined
+  })
 }
 
-/** 确认质检：已录入(1) → 已确认(2)，联动更新工序质检状态 */
-export function confirmInspection(id: number) {
-  return request.put(`${BASE}/${id}/confirm`)
+/** [幂等保护] 确认质检：已录入(1) → 已确认(2)，联动更新工序质检状态 */
+export function confirmInspection(id: number, idempotencyKey?: string) {
+  return request.put(`${BASE}/${id}/confirm`, null, {
+    headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined
+  })
 }

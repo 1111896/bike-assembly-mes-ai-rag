@@ -171,11 +171,12 @@ class ScopeSecurityTest {
 
             var mockPage = mock(com.baomidou.mybatisplus.core.metadata.IPage.class);
             when(mockPage.getRecords()).thenReturn(java.util.Collections.emptyList());
-            when(processMapper.selectPage(any(), isNull())).thenReturn(mockPage);
+            // 现在统一使用 selectPageByCondition（始终 JOIN sys_user 获取操作员姓名）
+            when(processMapper.selectPageByCondition(any(), isNull(), isNull())).thenReturn(mockPage);
 
             processService.listProWorkProcesses(1L, 15L, "all");
-            verify(processMapper).selectPage(any(), isNull());
-            verify(processMapper, never()).selectPageByCondition(any(), any(), any());
+            verify(processMapper).selectPageByCondition(any(), isNull(), isNull());
+            verify(processMapper, never()).selectPage(any(), any());
         }
 
         @Test

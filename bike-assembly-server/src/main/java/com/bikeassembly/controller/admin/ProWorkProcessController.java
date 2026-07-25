@@ -54,10 +54,20 @@ public class ProWorkProcessController {
         throw new com.bikeassembly.exception.BaseException("生产工序由工单下达自动生成，不支持手工创建");
     }
 
+    /**
+     * PUT /admin/pro-work-process/{id}
+     * 管理端工序编辑：仅允许修改设备绑定（equipmentId），其他受保护字段（工单、工序、状态、
+     * 报工数量、操作员、质检结果、时间等）均不可修改。version 用于乐观锁校验。
+     */
     @PutMapping("/{id}")
     @RequirePermission(PermissionConstant.ADMIN_WORK_PROCESS_MANAGE)
-    public Result<ProWorkProcessVO> update(@PathVariable Long id, @Validated @RequestBody ProWorkProcessDTO dto) {
-        ProWorkProcessVO vo = proWorkProcessService.updateProWorkProcess(id, dto);
+    public Result<ProWorkProcessVO> update(@PathVariable Long id,
+                                            @Validated @RequestBody com.bikeassembly.dto.ProWorkProcessUpdateDTO dto) {
+        // 将专用 DTO 转为通用 DTO 传给 Service（Service 只处理允许的字段）
+        ProWorkProcessDTO legacyDto = new ProWorkProcessDTO();
+        legacyDto.setEquipmentId(dto.getEquipmentId());
+        legacyDto.setVersion(dto.getVersion());
+        ProWorkProcessVO vo = proWorkProcessService.updateProWorkProcess(id, legacyDto);
         return Result.success(vo);
     }
 
@@ -105,27 +115,33 @@ public class ProWorkProcessController {
 
     /**
      * PUT /admin/pro-work-process/{id}/rework-start
-     * 开始返工。
+     * 管理端强制返工：不校验工单执行人归属，需 admin:work-process:rework 权限。
+     * 必须填写返工原因。Service 层再次校验权限，是最终安全边界。
      */
     @PutMapping("/{id}/rework-start")
     @RequirePermission(PermissionConstant.ADMIN_WORK_PROCESS_REWORK)
     @IdempotencyRequired
-    public Result<ProWorkProcessVO> reworkStart(@PathVariable Long id) {
-        log.info("管理端发起返工：processRecordId={}", id);
-        ProWorkProcessVO vo = proWorkProcessService.reworkStart(id);
+    public Result<ProWorkProcessVO> reworkStart(@PathVariable Long id,
+                                                 @RequestParam String reason) {
+        log.info("管理端强制发起返工：processRecordId={}, reason={}, userId={}",
+                id, reason, com.bikeassembly.context.BaseContext.getCurrentId());
+        ProWorkProcessVO vo = proWorkProcessService.adminReworkStart(id, reason);
         return Result.success(vo);
     }
 
     /**
      * PUT /admin/pro-work-process/{id}/rework-complete
-     * 返工完成。
+     * 管理端强制返工完成：不校验执行人归属，需 admin:work-process:rework 权限。
+     * remark 为可选备注（非报工数量），Service 层再次校验权限。
      */
     @PutMapping("/{id}/rework-complete")
     @RequirePermission(PermissionConstant.ADMIN_WORK_PROCESS_REWORK)
     @IdempotencyRequired
-    public Result<ProWorkProcessVO> reworkComplete(@PathVariable Long id) {
-        log.info("管理端返工完成：processRecordId={}", id);
-        ProWorkProcessVO vo = proWorkProcessService.reworkComplete(id);
+    public Result<ProWorkProcessVO> reworkComplete(@PathVariable Long id,
+                                                    @RequestParam(required = false) String remark) {
+        log.info("管理端强制返工完成：processRecordId={}, remark={}, userId={}",
+                id, remark, com.bikeassembly.context.BaseContext.getCurrentId());
+        ProWorkProcessVO vo = proWorkProcessService.adminReworkComplete(id, remark);
         return Result.success(vo);
     }
 

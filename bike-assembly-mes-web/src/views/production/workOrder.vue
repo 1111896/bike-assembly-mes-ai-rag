@@ -20,7 +20,14 @@
       <el-table-column prop="workOrderId" label="ID" width="80" />
       <el-table-column prop="workOrderNo" label="工单号" width="180" />
       <el-table-column prop="orderNo" label="订单号" width="180" />
-      <el-table-column prop="itemId" label="物料ID" width="100" />
+       <el-table-column label="产品" min-width="160">
+        <template #default="{ row }">
+          <template v-if="itemMap.has(row.itemId)">
+            {{ itemMap.get(row.itemId)?.itemCode }} - {{ itemMap.get(row.itemId)?.itemName }}
+          </template>
+          <template v-else>ID: {{ row.itemId }}</template>
+        </template>
+      </el-table-column>
       <el-table-column prop="planQty" label="计划数量" width="100" />
       <el-table-column prop="unit" label="单位" width="80" />
       <el-table-column prop="status" label="状态" width="100">
@@ -90,8 +97,30 @@
         <el-form-item label="订单号" prop="orderNo">
           <el-input v-model="form.orderNo" placeholder="请输入订单号" />
         </el-form-item>
-        <el-form-item label="物料ID" prop="itemId">
-          <el-input-number v-model="form.itemId" :min="1" placeholder="请输入物料ID" style="width: 100%" />
+        <el-form-item label="产品类型">
+          <el-select v-model="filterItemType" placeholder="全部类型（可选筛选）" clearable style="width: 100%">
+            <el-option label="成品" value="P" />
+            <el-option label="半成品" value="S" />
+            <el-option label="零部件" value="M" />
+            <el-option label="原材料" value="R" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="产品" prop="itemId">
+          <el-select
+            v-model="form.itemId"
+            placeholder="请选择产品"
+            filterable
+            clearable
+            style="width: 100%"
+            @change="onItemChange"
+          >
+            <el-option
+              v-for="item in filteredItems"
+              :key="item.itemId"
+              :label="`${item.itemCode} - ${item.itemName}`"
+              :value="item.itemId"
+            />
+          </el-select>
         </el-form-item>
         <el-form-item label="计划数量" prop="planQty">
           <el-input-number v-model="form.planQty" :min="1" placeholder="请输入计划数量" style="width: 100%" />
@@ -100,10 +129,36 @@
           <el-input v-model="form.unit" placeholder="请输入单位" />
         </el-form-item>
         <el-form-item label="派工单元" prop="workUnitId">
-          <el-input-number v-model="form.workUnitId" :min="1" placeholder="请输入派工单元ID" style="width: 100%" />
+          <el-select
+            v-model="form.workUnitId"
+            placeholder="请选择派工单元"
+            filterable
+            clearable
+            style="width: 100%"
+          >
+            <el-option
+              v-for="u in workUnitOptions"
+              :key="u.unitId"
+              :label="`${u.unitCode} - ${u.unitName}`"
+              :value="u.unitId"
+            />
+          </el-select>
         </el-form-item>
         <el-form-item label="工艺路线" prop="routeId">
-          <el-input-number v-model="form.routeId" :min="1" placeholder="请输入工艺路线ID" style="width: 100%" />
+          <el-select
+            v-model="form.routeId"
+            placeholder="请选择工艺路线"
+            filterable
+            clearable
+            style="width: 100%"
+          >
+            <el-option
+              v-for="r in routeOptions"
+              :key="r.routeId"
+              :label="`${r.routeCode} (${r.version})`"
+              :value="r.routeId"
+            />
+          </el-select>
         </el-form-item>
         <el-form-item label="计划开始" prop="planStartTime">
           <el-date-picker
@@ -158,7 +213,7 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, onMounted } from 'vue'
+import { reactive, ref, computed, watch, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
@@ -167,8 +222,12 @@ import {
   releaseWorkOrder, pauseWorkOrder, resumeWorkOrder, closeWorkOrder, cancelWorkOrder,
   getActiveUsers, assignAssignee, reassignAssignee, unassignAssignee
 } from '@/api/proWorkOrder'
-import type { ProWorkOrder } from '@/types/api'
+import { idempotencyKey } from '@/utils/idempotencyKey'
+import type { ProWorkOrder, BaseItem, BaseWorkUnit, BaseRoute } from '@/types/api'
 import { WORK_ORDER_STATUS_MAP, getStatusLabel as getWoStatusLabel, getStatusTagType as getWoStatusTagType } from '@/constants/statusMap'
+import { getBaseItemList } from '@/api/baseItem'
+import { getBaseWorkUnitList } from '@/api/baseWorkUnit'
+import { getBaseRouteList } from '@/api/baseRoute'
 
 interface SimpleUser {
   userId: number
@@ -193,6 +252,39 @@ const assignWorkOrderId = ref<number>(0)
 const selectedAssigneeId = ref<number>()
 const assigning = ref(false)
 const activeUsers = ref<SimpleUser[]>([])
+
+/** 所有启用状态的产品列表（用于联动下拉） */
+const allItems = ref<BaseItem[]>([])
+
+/** 产品类型筛选（非必选，仅用于前端过滤下拉列表） */
+const filterItemType = ref('')
+
+/** 根据产品类型筛选后的产品列表 */
+const filteredItems = computed(() => {
+  if (!filterItemType.value) return allItems.value
+  return allItems.value.filter(item => item.itemType === filterItemType.value)
+})
+
+/** 产品 ID → 产品信息映射（表格显示用） */
+const itemMap = ref<Map<number, BaseItem>>(new Map())
+
+// 产品类型筛选变化时，若当前选中产品不在新筛选列表中则清空
+watch(filterItemType, () => {
+  if (form.itemId != null) {
+    const stillExists = filteredItems.value.some(item => item.itemId === form.itemId)
+    if (!stillExists) form.itemId = undefined
+  }
+})
+
+/** 可选派工单元列表（仅启用状态） */
+const workUnitOptions = ref<BaseWorkUnit[]>([])
+/** 派工单元 ID → 信息映射（表格显示用） */
+const workUnitMap = ref<Map<number, BaseWorkUnit>>(new Map())
+
+/** 可选工艺路线列表（仅启用状态） */
+const routeOptions = ref<BaseRoute[]>([])
+/** 工艺路线 ID → 信息映射（表格显示用） */
+const routeMap = ref<Map<number, BaseRoute>>(new Map())
 
 // [前端调用] 分页参数：page 和 size 通过 v-model 双向绑定到 el-pagination 组件
 const query = reactive({
@@ -222,7 +314,7 @@ const form = reactive<ProWorkOrder>({
 
 const rules: FormRules = {
   workOrderNo: [{ required: true, message: '请输入工单号', trigger: 'blur' }],
-  itemId: [{ required: true, message: '请选择物料', trigger: 'change' }],
+  itemId: [{ required: true, message: '请选择产品', trigger: 'change' }],
   planQty: [{ required: true, message: '请输入计划数量', trigger: 'change' }]
 }
 
@@ -233,6 +325,9 @@ const statusLabel = (status: string) => getWoStatusLabel(WORK_ORDER_STATUS_MAP, 
 onMounted(() => {
   fetchList()  // 页面挂载时自动加载第一页数据
   fetchActiveUsers()
+  fetchAllItems()
+  fetchWorkUnitOptions()
+  fetchRouteOptions()
 })
 
 async function fetchActiveUsers() {
@@ -240,6 +335,41 @@ async function fetchActiveUsers() {
     const res = await getActiveUsers()
     activeUsers.value = Array.isArray(res) ? res : (res as any)?.data ?? []
   } catch { /* ignore */ }
+}
+
+async function fetchAllItems() {
+  try {
+    const res = await getBaseItemList({ page: 1, size: 9999 })
+    const all: BaseItem[] = Array.isArray(res?.records) ? res.records : []
+    allItems.value = all.filter(item => item.status === '0')
+    itemMap.value = new Map(all.map(item => [item.itemId!, item]))
+  } catch { /* 已在拦截器处理 */ }
+}
+
+async function fetchWorkUnitOptions() {
+  try {
+    const res = await getBaseWorkUnitList({ page: 1, size: 9999 })
+    const all: BaseWorkUnit[] = Array.isArray(res?.records) ? res.records : []
+    workUnitOptions.value = all.filter(u => u.status === '0')
+    workUnitMap.value = new Map(all.map(u => [u.unitId!, u]))
+  } catch { /* ignore */ }
+}
+
+async function fetchRouteOptions() {
+  try {
+    const res = await getBaseRouteList({ page: 1, size: 9999 })
+    const all: BaseRoute[] = Array.isArray(res?.records) ? res.records : []
+    routeOptions.value = all.filter(r => r.status === '0')
+    routeMap.value = new Map(all.map(r => [r.routeId!, r]))
+  } catch { /* ignore */ }
+}
+
+/** 选择产品后，从全量映射反查类型并回填类型筛选 */
+function onItemChange(itemId: number | undefined) {
+  if (itemId != null) {
+    const matched = itemMap.value.get(itemId)
+    if (matched) filterItemType.value = matched.itemType
+  }
 }
 
 function getAssigneeName(userId: number): string {
@@ -288,6 +418,7 @@ function resetForm() {
   form.planEndTime = ''
   form.workUnitId = undefined
   form.routeId = undefined
+  filterItemType.value = ''
 }
 
 //点击【新增】按钮，打开空白新增弹窗
@@ -296,6 +427,9 @@ function handleAdd() {
   editId.value = undefined
   resetForm()
   dialogVisible.value = true
+  fetchAllItems()
+  fetchWorkUnitOptions()
+  fetchRouteOptions()
 }
 
 function handleEdit(row: ProWorkOrder) {
@@ -311,6 +445,13 @@ function handleEdit(row: ProWorkOrder) {
   form.workUnitId = row.workUnitId
   form.routeId = row.routeId
   dialogVisible.value = true
+  fetchAllItems().then(() => {
+    // 从全量映射中查找（含禁用产品），自动回填产品类型筛选
+    const matched = itemMap.value.get(row.itemId!)
+    if (matched) filterItemType.value = matched.itemType
+  })
+  fetchWorkUnitOptions()
+  fetchRouteOptions()
 }
 
 //新增函数:标记为清空模式，清空表单，打开弹窗
@@ -349,8 +490,11 @@ async function handleDelete(id: number) {
 
 // [状态变化] 已创建(0) → 已下达(4)
 async function handleRelease(id: number) {
+  const idmActionKey = `release-wo-${id}`
   try {
-    await releaseWorkOrder(id)
+    const key = idempotencyKey.getExisting(idmActionKey) ?? idempotencyKey.getOrCreate(idmActionKey)
+    await releaseWorkOrder(id, key)
+    idempotencyKey.clear(idmActionKey)
     ElMessage.success('工单已下达')
     fetchList()
   } catch { /* 已在 request 拦截器中处理 */ }

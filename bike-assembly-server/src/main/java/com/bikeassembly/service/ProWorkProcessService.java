@@ -21,14 +21,8 @@ public interface ProWorkProcessService extends IService<ProWorkProcess> {
     /** 开始工序：READY → IN_PROGRESS */
     ProWorkProcessVO startProWorkProcess(Long id);
 
-    /** 完成工序（旧接口保留兼容）：进行中 → 已完成 */
-    ProWorkProcessVO completeProWorkProcess(Long id);
-
     /** 报工并送检：IN_PROGRESS → WAIT_INSPECTION */
     ProWorkProcessVO reportWithInspection(Long id, java.math.BigDecimal reportQty, String qcResultNote);
-
-    /** 报工完成（无需质检）：IN_PROGRESS → COMPLETED */
-    ProWorkProcessVO reportComplete(Long id, java.math.BigDecimal reportQty);
 
     /**
      * [内部方法] 质检通过：WAIT_INSPECTION → QUALIFIED → COMPLETED。
@@ -46,10 +40,24 @@ public interface ProWorkProcessService extends IService<ProWorkProcess> {
     @Deprecated
     ProWorkProcessVO qcFail(Long id, String qcNote);
 
-    /** 开始返工：REJECTED → REWORK */
+    /** [操作员] 开始返工：REJECTED → REWORK。要求当前用户是工单执行人。 */
+    ProWorkProcessVO operatorReworkStart(Long id);
+
+    /** [操作员] 返工完成：REWORK → WAIT_INSPECTION。要求当前用户是工单执行人。 */
+    ProWorkProcessVO operatorReworkComplete(Long id);
+
+    /** [管理端] 强制发起返工：REJECTED → REWORK。需 admin:work-process:rework 权限，不校验执行人归属。 */
+    ProWorkProcessVO adminReworkStart(Long id, String reason);
+
+    /** [管理端] 强制返工完成：REWORK → WAIT_INSPECTION。需 admin:work-process:rework 权限。 */
+    ProWorkProcessVO adminReworkComplete(Long id, String remark);
+
+    /** @deprecated 请使用 operatorReworkStart */
+    @Deprecated
     ProWorkProcessVO reworkStart(Long id);
 
-    /** 返工完成：REWORK → WAIT_INSPECTION（必须复检），不累加报工数量 */
+    /** @deprecated 请使用 operatorReworkComplete */
+    @Deprecated
     ProWorkProcessVO reworkComplete(Long id);
 
     /** 统一报工：后端自动判断是否需要质检，决定进入 COMPLETED 或 WAIT_INSPECTION */

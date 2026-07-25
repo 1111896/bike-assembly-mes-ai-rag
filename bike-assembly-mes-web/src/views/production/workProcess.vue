@@ -1,9 +1,7 @@
 <template>
   <PageContainer title="生产工序">
     <template #header>
-      <el-button type="primary" @click="handleAdd">
-        <el-icon><Plus /></el-icon> 新增工序记录
-      </el-button>
+      <!-- 新增工序已禁用：工序由工单下达自动生成，不支持手工创建 -->
     </template>
 
     <!-- 搜索栏（在当前已加载数据中筛选） -->
@@ -58,20 +56,20 @@
       <el-table-column prop="createTime" label="创建时间" width="180" />
       <el-table-column label="操作" min-width="250" fixed="right">
         <template #default="{ row }">
-          <!-- V3.4 状态依赖操作按钮 -->
-          <!-- 质检通过/质检驳回已废弃：所有质检判定必须通过质检单确认流程 -->
+          <!-- qc-pass/qc-fail 已废弃：所有质检判定必须通过质检单确认流程 -->
+          <el-button v-if="row.status === '2'" type="warning" link size="small" @click="handleSkipProcess(row.processRecordId)">重新发起</el-button>
           <el-button v-if="row.status === '3'" type="info" link size="small" @click="handleViewInspection(row.processRecordId)">查看质检单</el-button>
           <el-button v-if="row.status === '5'" type="warning" link size="small" @click="handleReworkStart(row.processRecordId)">发起返工</el-button>
           <el-button v-if="row.status === '6'" type="primary" link size="small" @click="handleReworkComplete(row.processRecordId)">返工完成</el-button>
           <el-button v-if="row.status === '0' || row.status === '9'" type="warning" link size="small" @click="handleSkipProcess(row.processRecordId)">跳过</el-button>
           <el-button v-if="row.status === '0'" type="danger" link size="small" @click="handleCancelProcess(row.processRecordId)">取消</el-button>
-          <!-- 基础操作（非终态） -->
+          <!-- 编辑（仅允许修改设备绑定） -->
           <el-button v-if="row.status !== '2' && row.status !== '7' && row.status !== '8'" type="primary" link size="small" @click="handleEdit(row)">编辑</el-button>
         </template>
       </el-table-column>
     </el-table>
 
-    <!-- V2.3 分页 -->
+    <!-- 分页 -->
     <div class="pagination-bar">
       <el-pagination
         v-model:current-page="query.page"
@@ -84,43 +82,26 @@
       />
     </div>
 
-    <!-- 新增/编辑对话框 -->
+    <!-- 编辑对话框（仅允许修改设备绑定） -->
     <el-dialog
       v-model="dialogVisible"
-      :title="isEdit ? '编辑工序记录' : '新增工序记录'"
-      width="560px"
+      title="编辑设备绑定"
+      width="480px"
       :close-on-click-modal="false"
     >
       <el-alert
-        v-if="!isEdit"
-        title="调试功能：仅管理员可用。新增的工序记录初始状态为待开始，开始/报工/质检等操作请通过小程序状态机流程完成。"
-        type="warning"
+        title="仅允许修改设备绑定。工单/工序/状态/报工数量/操作员等字段不可通过此页面修改。"
+        type="info"
         :closable="false"
         show-icon
         style="margin-bottom: 16px"
       />
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">
-        <el-form-item label="工单 ID" prop="workOrderId">
-          <el-input-number
-            v-model="form.workOrderId"
-            :min="1"
-            placeholder="请输入工单 ID"
-            style="width: 100%"
-          />
-        </el-form-item>
-        <el-form-item label="工序 ID" prop="processId">
-          <el-input-number
-            v-model="form.processId"
-            :min="1"
-            placeholder="请输入工序 ID"
-            style="width: 100%"
-          />
-        </el-form-item>
-        <el-form-item label="设备 ID" prop="equipmentId">
+      <el-form ref="formRef" :model="form" label-width="100px">
+        <el-form-item label="设备 ID">
           <el-input-number
             v-model="form.equipmentId"
-            :min="1"
-            placeholder="请输入设备 ID（选填）"
+            :min="0"
+            placeholder="请输入设备 ID（留空解除绑定）"
             style="width: 100%"
           />
         </el-form-item>
@@ -135,15 +116,16 @@
 
 <script setup lang="ts">
 import { reactive, ref, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
-import type { FormInstance, FormRules } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import type { FormInstance } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
 import {
-  getProWorkProcessList, createProWorkProcess, updateProWorkProcess,
+  getProWorkProcessList, updateProWorkProcess,
   reworkStartWorkProcess, reworkCompleteWorkProcess,
   skipWorkProcess, cancelWorkProcess
 } from '@/api/proWorkProcess'
 import { getQmsInspectionList } from '@/api/qmsInspection'
+import { idempotencyKey } from '@/utils/idempotencyKey'
 import type { ProWorkProcess } from '@/types/api'
 import {
   WORK_PROCESS_STATUS_MAP, QC_RESULT_MAP,
@@ -154,7 +136,6 @@ const tableData = ref<ProWorkProcess[]>([])
 const loading = ref(false)
 const total = ref(0)
 const dialogVisible = ref(false)
-const isEdit = ref(false)
 const submitting = ref(false)
 const formRef = ref<FormInstance>()
 const editId = ref<number>()
@@ -169,27 +150,10 @@ const searchForm = reactive({
   qcResult: ''
 })
 
-const form = reactive<ProWorkProcess>({
-  workOrderId: undefined,
-  processId: undefined,
-  equipmentId: undefined,
-  operator: '',
-  startTime: '',
-  endTime: '',
-  reportQty: 0,
-  qcResult: '',
-  status: '0'  // 后端强制覆盖，前端表单不展示
+const form = reactive({
+  equipmentId: undefined as number | undefined,
+  version: undefined as number | undefined
 })
-
-function getFormRules(_isEdit: boolean): FormRules {
-  return {
-    workOrderId: [{ required: true, message: '请输入工单 ID', trigger: 'change' }],
-    processId: [{ required: true, message: '请输入工序 ID', trigger: 'change' }]
-    // equipmentId: 选填，状态/时间/数量/操作员等由状态机端点控制，不允许手动填写
-  }
-}
-
-const rules = ref<FormRules>(getFormRules(false))
 
 onMounted(() => {
   fetchList()
@@ -201,7 +165,6 @@ async function fetchList() {
     const res = await getProWorkProcessList({ page: query.page, size: query.size })
     const allData: ProWorkProcess[] = Array.isArray(res?.records) ? res.records : []
     total.value = res?.total ?? 0
-    // 前端本地筛选（仅作用于当前页；服务端筛选后续版本再做）
     const op = searchForm.operator.trim().toLowerCase()
     const qc = searchForm.qcResult.trim().toLowerCase()
     tableData.value = allData.filter(item => {
@@ -225,58 +188,36 @@ function handleSearch() {
   fetchList()
 }
 
-// V3.4: 使用集中状态映射
 const qcResultLabel = (code: string) => getStatusLabel(QC_RESULT_MAP, code)
 const processStatusLabel = (status: string) => getStatusLabel(WORK_PROCESS_STATUS_MAP, status)
 const processStatusTagType = (status: string) => getStatusTagType(WORK_PROCESS_STATUS_MAP, status)
 
-function resetForm() {
-  form.workOrderId = undefined
-  form.processId = undefined
-  form.equipmentId = undefined
-}
-
-function handleAdd() {
-  isEdit.value = false
-  editId.value = undefined
-  resetForm()
-  rules.value = getFormRules(false)
-  dialogVisible.value = true
-}
+// ==================== 编辑 ====================
 
 function handleEdit(row: ProWorkProcess) {
-  isEdit.value = true
   editId.value = row.processRecordId
-  form.workOrderId = row.workOrderId
-  form.processId = row.processId
-  form.equipmentId = row.equipmentId
-  rules.value = getFormRules(true)
+  form.equipmentId = row.equipmentId ?? undefined
+  form.version = row.version
   dialogVisible.value = true
 }
 
 async function handleSubmit() {
-  const valid = await formRef.value?.validate().catch(() => false)
-  if (!valid) return
-
+  if (!editId.value) return
   submitting.value = true
   try {
-    if (isEdit.value && editId.value) {
-      await updateProWorkProcess(editId.value, { ...form })
-      ElMessage.success('编辑成功')
-    } else {
-      await createProWorkProcess({ ...form })
-      ElMessage.success('新增成功')
-    }
+    await updateProWorkProcess(editId.value, {
+      equipmentId: form.equipmentId ?? undefined,
+      version: form.version
+    })
+    ElMessage.success('编辑成功')
     dialogVisible.value = false
     fetchList()
   } catch { /* 已在 request 拦截器中处理 */ }
   finally { submitting.value = false }
 }
 
-// ==================== V3.4 状态转换操作 ====================
+// ==================== 查看质检单 ====================
 
-// 质检通过/质检驳回已废弃：所有质检判定必须通过质检单确认流程。
-// 查看工序关联的质检单，跳转到质检管理页面。
 async function handleViewInspection(processRecordId: number) {
   try {
     const res = await getQmsInspectionList({ processRecordId } as any)
@@ -285,7 +226,6 @@ async function handleViewInspection(processRecordId: number) {
       ElMessage.warning('该工序暂无关联质检单')
       return
     }
-    // 跳转到质检管理页面
     const latest = records[0]
     window.open(`/qms-inspection?inspectionId=${latest.inspectionId}`, '_blank')
   } catch {
@@ -293,21 +233,39 @@ async function handleViewInspection(processRecordId: number) {
   }
 }
 
+// ==================== 返工 ====================
+
 async function handleReworkStart(id: number) {
+  const { value: reason } = await ElMessageBox.prompt('请输入强制返工原因', '管理端强制返工', {
+    confirmButtonText: '确认发起',
+    cancelButtonText: '取消',
+    inputPattern: /.+/,
+    inputErrorMessage: '返工原因不能为空',
+  }).catch(() => ({ value: null }))
+  if (!reason) return
+
+  const idmActionKey = `rework-start-${id}`
   try {
-    await reworkStartWorkProcess(id)
-    ElMessage.success('已发起返工')
+    const key = idempotencyKey.getExisting(idmActionKey) ?? idempotencyKey.getOrCreate(idmActionKey)
+    await reworkStartWorkProcess(id, reason, key)
+    idempotencyKey.clear(idmActionKey)
+    ElMessage.success('已发起强制返工')
     fetchList()
   } catch { /* 已在 request 拦截器中处理 */ }
 }
 
 async function handleReworkComplete(id: number) {
+  const idmActionKey = `rework-complete-${id}`
   try {
-    await reworkCompleteWorkProcess(id)
+    const key = idempotencyKey.getExisting(idmActionKey) ?? idempotencyKey.getOrCreate(idmActionKey)
+    await reworkCompleteWorkProcess(id, undefined, key)
+    idempotencyKey.clear(idmActionKey)
     ElMessage.success('返工已完成，待复检')
     fetchList()
   } catch { /* 已在 request 拦截器中处理 */ }
 }
+
+// ==================== 跳过 / 取消 ====================
 
 async function handleSkipProcess(id: number) {
   try {

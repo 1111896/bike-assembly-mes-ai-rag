@@ -25,5 +25,3 @@ export * from './eqmRepairOrder'
 export * from './safSafetyEvent'
 export * from './safTraining'
 export * from './report'
-
-export * from './aiChat'

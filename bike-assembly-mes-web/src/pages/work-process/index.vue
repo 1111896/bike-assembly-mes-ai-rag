@@ -203,6 +203,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
 import { useUserStore } from '@/stores/user'
 import { hasPermission, hasAllDataScope } from '@/utils/permission'
+import { idempotencyKey } from '@/utils/idempotencyKey'
 import {
   getWorkProcessListApi,
   startWorkProcessApi, reportWorkProcessApi,
@@ -372,12 +373,15 @@ async function handleStartWork(proc: WorkProcessVO): Promise<void> {
     success: async (res) => {
       if (!res.confirm) return
       submitting.value = true
+      const idmActionKey = `start-${proc.processRecordId}`
       try {
-        await startWorkProcessApi(proc.processRecordId)
+        const key = idempotencyKey.getExisting(idmActionKey) ?? idempotencyKey.getOrCreate(idmActionKey)
+        await startWorkProcessApi(proc.processRecordId, key)
+        idempotencyKey.clear(idmActionKey)
         uni.showToast({ title: '已开始', icon: 'success' })
         await fetchData()
       } catch {
-        // error handled by request layer
+        // 网络超时或未知结果保留 Key 供重试
       } finally {
         submitting.value = false
       }
@@ -402,12 +406,15 @@ async function handleReworkStart(proc: WorkProcessVO): Promise<void> {
     success: async (res) => {
       if (!res.confirm) return
       submitting.value = true
+      const idmActionKey = `rework-start-${proc.processRecordId}`
       try {
-        await reworkStartWorkProcessApi(proc.processRecordId)
+        const key = idempotencyKey.getExisting(idmActionKey) ?? idempotencyKey.getOrCreate(idmActionKey)
+        await reworkStartWorkProcessApi(proc.processRecordId, key)
+        idempotencyKey.clear(idmActionKey)
         uni.showToast({ title: '返工已发起', icon: 'success' })
         await fetchData()
       } catch {
-        // error handled by request layer
+        // 网络超时或未知结果保留 Key 供重试
       } finally {
         submitting.value = false
       }
@@ -430,22 +437,27 @@ async function submitComplete(): Promise<void> {
   if (!completingProc.value) return
 
   submitting.value = true
+  const procId = completingProc.value.processRecordId
+  const reportQty = Number(completeForm.reportQty)
   try {
-    const reportQty = Number(completeForm.reportQty)
     if (completeMode.value === 'rework') {
-      // 返工完成，回到待检状态（不传报工数量）
-      await reworkCompleteWorkProcessApi(completingProc.value.processRecordId)
+      const idmActionKey = `rework-complete-${procId}`
+      const key = idempotencyKey.getExisting(idmActionKey) ?? idempotencyKey.getOrCreate(idmActionKey)
+      await reworkCompleteWorkProcessApi(procId, key)
+      idempotencyKey.clear(idmActionKey)
       uni.showToast({ title: '返工完成，待复检', icon: 'success' })
     } else {
-      // 统一报工（后端自动判断是否需要质检）
-      await reportWorkProcessApi(completingProc.value.processRecordId, reportQty)
+      const idmActionKey = `report-${procId}-${reportQty}`
+      const key = idempotencyKey.getExisting(idmActionKey) ?? idempotencyKey.getOrCreate(idmActionKey)
+      await reportWorkProcessApi(procId, reportQty, undefined, key)
+      idempotencyKey.clear(idmActionKey)
       uni.showToast({ title: '已报工送检', icon: 'success' })
     }
     showCompleteForm.value = false
     completingProc.value = null
     await fetchData()
   } catch {
-    // error handled by request layer
+    // 网络超时或未知结果保留 Key 供重试
   } finally {
     submitting.value = false
   }

@@ -70,6 +70,8 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
     private QmsInspectionItemMapper qmsInspectionItemMapper;
     @Autowired
     private IdempotencyService idempotencyService;
+    @Autowired
+    private com.bikeassembly.service.PermissionService permissionService;
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -180,7 +182,8 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
 
     @Override
     public ProWorkProcessVO getProWorkProcessById(Long id) {
-        ProWorkProcess entity = proWorkProcessMapper.selectById(id);
+        // 使用带 JOIN sys_user 的查询，确保 operator 显示名正确
+        ProWorkProcess entity = proWorkProcessMapper.selectByIdWithOperator(id);
         if (entity == null) {
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
         }
@@ -202,11 +205,13 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
         IPage<ProWorkProcess> pageResult;
 
         // mine 永远表示"当前用户的工序"，即使 data_scope=ALL 也不自动变 all
+        // 统一使用 selectPageByCondition（始终 JOIN sys_user 获取操作员姓名）
         if ("mine".equals(scope)) {
             Long currentUserId = BaseContext.getCurrentId();
             pageResult = proWorkProcessMapper.selectPageByCondition(pageParam, null, currentUserId);
         } else if ("all".equals(scope)) {
-            pageResult = proWorkProcessMapper.selectPage(pageParam, null);
+            // scope=all 时不过滤指派执行人，但仍 JOIN sys_user 获取操作员显示名
+            pageResult = proWorkProcessMapper.selectPageByCondition(pageParam, null, null);
         } else {
             // requireValid 已保证不会走到这里；保留此分支作防御性编程
             throw new com.bikeassembly.exception.BaseException(MessageConstant.SCOPE_INVALID);
@@ -297,61 +302,6 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
         proWorkOrderServiceImpl.onFirstProcessStarted(existing.getWorkOrderId());
 
         log.info("开始工序成功：processRecordId={}, userId={}", id, BaseContext.getCurrentId());
-        return getByIdAsVO(id);
-    }
-
-    // ==================== 状态机：报工完成（无需质检） ====================
-
-    /**
-     * [答辩入口] 工序报工完成（无需质检）。
-     * [状态变化] IN_PROGRESS → COMPLETED
-     * [业务规则] 只有 IN_PROGRESS 状态的工序才能报工完成
-     * [状态变化联动] 报工完成后自动调用 advanceToNextProcess：
-     *   - 存在下一道工序 → PENDING → READY（标记可开工）
-     *   - 不存在下一道工序 → 检查所有工序是否都已终端 → 自动完工工单
-     * [并发控制] 乐观锁 + 报工数量原子累加（accumulateReportQty SQL）
-     */
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public ProWorkProcessVO completeProWorkProcess(Long id) {
-        // 兼容旧接口：简单完成 → 报工完成
-        return reportComplete(id, null);
-    }
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public ProWorkProcessVO reportComplete(Long id, BigDecimal reportQty) {
-        // 1. 查询当前工序记录，获取当前状态
-        ProWorkProcess existing = getByIdOrThrow(id);
-        WorkProcessStatus currentStatus = WorkProcessStatus.fromCode(existing.getStatus());
-
-        // 2. 校验当前用户是工单执行人
-        validateProcessOwnership(existing);
-
-        // 3. 校验工序状态：只有进行中（IN_PROGRESS）的工序才能报工完成
-        if (currentStatus != WorkProcessStatus.IN_PROGRESS) {
-            throw new StateMachineException(
-                    String.format("工序[%d]当前状态为[%s]，只有进行中的工序才能报工完成", id, currentStatus.getLabel()));
-        }
-
-        // 4. 校验工单必须处于可生产状态
-        validateWorkOrderActive(existing.getWorkOrderId());
-
-        // 5. 状态转换校验：IN_PROGRESS → COMPLETED
-        requireProcessTransition(currentStatus, WorkProcessStatus.COMPLETED, id);
-
-        // 6. 乐观锁更新：原子累加报工数量，同时更新状态为 COMPLETED
-        optimisticUpdateWithReport(id, existing.getVersion(),
-                WorkProcessStatus.COMPLETED.getCode(), reportQty, null, null);
-
-        // 7. 记录状态转换日志
-        statusTransitionLogService.logTransition("WORK_PROCESS", id,
-                currentStatus.getCode(), WorkProcessStatus.COMPLETED.getCode(), "report_complete", null);
-
-        // 8. 联动：自动推进下一道工序（PENDING → READY），或自动完工工单
-        advanceToNextProcess(existing.getWorkOrderId(), existing.getStepSeq());
-
-        log.info("报工完成成功：processRecordId={}, reportQty={}", id, reportQty);
         return getByIdAsVO(id);
     }
 
@@ -661,13 +611,49 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
     // ==================== 状态机：返工 ====================
 
     /**
-     * [答辩入口] 返工开始。
-     * [状态变化] REJECTED（质检不合格） → REWORK（返工中）
-     * [业务规则] 只有质检不合格的工序才能发起返工，返工次数 +1
+     * [答辩入口] 操作员返工开始。
+     * [状态变化] REJECTED → REWORK
+     * [权限] 要求当前用户是工单执行人。
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
+    public ProWorkProcessVO operatorReworkStart(Long id) {
+        return reworkStartWithOwnershipCheck(id, true);
+    }
+
+    @Override
+    @Deprecated
+    @Transactional(rollbackFor = Exception.class)
     public ProWorkProcessVO reworkStart(Long id) {
+        return operatorReworkStart(id);
+    }
+
+    /**
+     * [答辩入口] 管理端强制返工开始。
+     * [状态变化] REJECTED → REWORK
+     * [权限] 要求管理员拥有 admin:work-process:rework 权限，不校验执行人归属。
+     *        记录操作者、客户端和返工原因。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public ProWorkProcessVO adminReworkStart(Long id, String reason) {
+        if (reason == null || reason.isBlank()) {
+            throw new BaseException("管理端强制返工必须填写原因");
+        }
+        // 管理端权限二次确认（Service 是最终安全边界）
+        if (!permissionService.hasPermission(BaseContext.getCurrentId(),
+                com.bikeassembly.constant.PermissionConstant.ADMIN_WORK_PROCESS_REWORK)) {
+            throw new com.bikeassembly.exception.ForbiddenException(
+                    "管理端强制返工需要 admin:work-process:rework 权限");
+        }
+        return reworkStartWithOwnershipCheck(id, false);
+    }
+
+    /**
+     * 返工开始共享核心逻辑。
+     * @param checkOwnership true=操作员模式（校验工单执行人归属），false=管理员模式（跳过归属校验）
+     */
+    private ProWorkProcessVO reworkStartWithOwnershipCheck(Long id, boolean checkOwnership) {
         // [幂等保护]
         java.util.LinkedHashMap<String, Object> idmParams = new java.util.LinkedHashMap<>();
         idmParams.put("processRecordId", id);
@@ -678,7 +664,7 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
         }
 
         try {
-            ProWorkProcessVO result = doReworkStart(id);
+            ProWorkProcessVO result = doReworkStartCore(id, checkOwnership);
             markIdempotencySuccess(result);
             return result;
         } catch (Exception e) {
@@ -687,13 +673,15 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
         }
     }
 
-    private ProWorkProcessVO doReworkStart(Long id) {
-        // 1. 查询当前工序记录，获取当前状态
+    private ProWorkProcessVO doReworkStartCore(Long id, boolean checkOwnership) {
+        // 1. 查询当前工序记录
         ProWorkProcess existing = getByIdOrThrow(id);
         WorkProcessStatus currentStatus = WorkProcessStatus.fromCode(existing.getStatus());
 
-        // 2. 校验当前用户是工单执行人
-        validateProcessOwnership(existing);
+        // 2. 归属校验：仅操作员模式校验工单执行人
+        if (checkOwnership) {
+            validateProcessOwnership(existing);
+        }
 
         // 3. 校验工序状态：只有检验不合格（REJECTED）的工序才能发起返工
         if (currentStatus != WorkProcessStatus.REJECTED) {
@@ -701,17 +689,13 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
                     String.format("工序[%d]当前状态为[%s]，只有检验不合格的工序才能发起返工", id, currentStatus.getLabel()));
         }
 
-        // 3. 状态转换校验：REJECTED → REWORK（返工中）
+        // 4. 状态转换校验：REJECTED → REWORK
         requireProcessTransition(currentStatus, WorkProcessStatus.REWORK, id);
 
-        // 4. 返工次数 +1
+        // 5. 返工次数 +1
         int newReworkCount = (existing.getReworkCount() != null ? existing.getReworkCount() : 0) + 1;
 
-        // 5. 乐观锁更新：状态改为 REWORK，记录开始时间
-        LambdaQueryWrapper<ProWorkProcess> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(ProWorkProcess::getProcessRecordId, id)
-               .eq(ProWorkProcess::getVersion, existing.getVersion());
-
+        // 6. 乐观锁更新：状态改为 REWORK，记录开始时间
         ProWorkProcess update = new ProWorkProcess();
         update.setStatus(WorkProcessStatus.REWORK.getCode());
         update.setReworkCount(newReworkCount);
@@ -719,24 +703,62 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
 
         optimisticUpdateEntity(id, existing.getVersion(), update);
 
-        // 6. 记录返工开始日志
+        // 7. 记录返工开始日志（区分操作员返工和管理员强制返工）
+        String logAction = checkOwnership ? "operator_rework" : "admin_force_rework";
+        String logRemark = checkOwnership
+                ? "第" + newReworkCount + "次返工"
+                : "管理员[" + BaseContext.getCurrentId() + "]强制第" + newReworkCount + "次返工，" +
+                  "客户端=" + BaseContext.getCurrentClientType();
         statusTransitionLogService.logTransition("WORK_PROCESS", id,
-                currentStatus.getCode(), WorkProcessStatus.REWORK.getCode(), "rework_start",
-                "第" + newReworkCount + "次返工");
+                currentStatus.getCode(), WorkProcessStatus.REWORK.getCode(), logAction, logRemark);
 
-        log.info("开始返工：processRecordId={}, reworkCount={}", id, newReworkCount);
+        log.info("{}返工：processRecordId={}, reworkCount={}", checkOwnership ? "操作员" : "管理员强制", id, newReworkCount);
         return getByIdAsVO(id);
     }
 
+    // ==================== 返工完成 ====================
+
     /**
-     * [答辩入口] 返工完成。
-     * [状态变化] REWORK（返工中）→ WAIT_INSPECTION（待检）
-     * [业务规则] 只有返工中的工序才能完成返工，返工完成后必须重新进入待检状态（不可直接完成）
-     * qcResult 设置为 "3"（待复检）
+     * [答辩入口] 操作员返工完成。
+     * [状态变化] REWORK → WAIT_INSPECTION
+     * [权限] 要求当前用户是工单执行人。
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
+    public ProWorkProcessVO operatorReworkComplete(Long id) {
+        return reworkCompleteWithOwnershipCheck(id, true, null);
+    }
+
+    @Override
+    @Deprecated
+    @Transactional(rollbackFor = Exception.class)
     public ProWorkProcessVO reworkComplete(Long id) {
+        return operatorReworkComplete(id);
+    }
+
+    /**
+     * [答辩入口] 管理端强制返工完成。
+     * [状态变化] REWORK → WAIT_INSPECTION
+     * [权限] 要求管理员拥有 admin:work-process:rework 权限，不校验执行人归属。
+     *        remark 为可选备注（非报工数量）。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public ProWorkProcessVO adminReworkComplete(Long id, String remark) {
+        if (!permissionService.hasPermission(BaseContext.getCurrentId(),
+                com.bikeassembly.constant.PermissionConstant.ADMIN_WORK_PROCESS_REWORK)) {
+            throw new com.bikeassembly.exception.ForbiddenException(
+                    "管理端强制返工完成需要 admin:work-process:rework 权限");
+        }
+        return reworkCompleteWithOwnershipCheck(id, false, remark);
+    }
+
+    /**
+     * 返工完成共享核心逻辑。
+     * @param checkOwnership true=操作员模式，false=管理员模式
+     * @param adminRemark 管理员备注（仅管理员模式使用）
+     */
+    private ProWorkProcessVO reworkCompleteWithOwnershipCheck(Long id, boolean checkOwnership, String adminRemark) {
         // [幂等保护]
         java.util.LinkedHashMap<String, Object> idmParams = new java.util.LinkedHashMap<>();
         idmParams.put("processRecordId", id);
@@ -747,7 +769,7 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
         }
 
         try {
-            ProWorkProcessVO result = doReworkComplete(id);
+            ProWorkProcessVO result = doReworkCompleteCore(id, checkOwnership, adminRemark);
             markIdempotencySuccess(result);
             return result;
         } catch (Exception e) {
@@ -756,13 +778,15 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
         }
     }
 
-    private ProWorkProcessVO doReworkComplete(Long id) {
-        // 1. 查询当前工序记录，获取当前状态
+    private ProWorkProcessVO doReworkCompleteCore(Long id, boolean checkOwnership, String adminRemark) {
+        // 1. 查询当前工序记录
         ProWorkProcess existing = getByIdOrThrow(id);
         WorkProcessStatus currentStatus = WorkProcessStatus.fromCode(existing.getStatus());
 
-        // 2. 校验当前用户是工单执行人
-        validateProcessOwnership(existing);
+        // 2. 归属校验：仅操作员模式校验工单执行人
+        if (checkOwnership) {
+            validateProcessOwnership(existing);
+        }
 
         // 3. 校验工序状态：只有返工中（REWORK）的工序才能完成返工
         if (currentStatus != WorkProcessStatus.REWORK) {
@@ -773,7 +797,7 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
         // 4. 状态转换校验：REWORK → WAIT_INSPECTION
         requireProcessTransition(currentStatus, WorkProcessStatus.WAIT_INSPECTION, id);
 
-        // 5. 乐观锁更新：状态→WAIT_INSPECTION，qcResult→3(待复检)，不累加报告数量
+        // 5. 乐观锁更新：状态→WAIT_INSPECTION，qcResult→3(待复检)，不累加报工数量
         ProWorkProcess update = new ProWorkProcess();
         update.setStatus(WorkProcessStatus.WAIT_INSPECTION.getCode());
         update.setQcResult("3"); // 待复检
@@ -784,12 +808,17 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
         // 6. 自动生成新的复检任务
         autoCreateInspection(existing.getWorkOrderId(), existing.getProcessId(), id);
 
-        // 7. 记录返工完成日志
+        // 7. 记录返工完成日志（区分操作员返工和管理员强制返工）
+        String logAction = checkOwnership ? "operator_rework" : "admin_force_rework";
+        String logRemark = checkOwnership
+                ? "返工完成，待复检"
+                : "管理员[" + BaseContext.getCurrentId() + "]强制返工完成，待复检"
+                  + (adminRemark != null && !adminRemark.isBlank() ? "。备注：" + adminRemark : "");
         statusTransitionLogService.logTransition("WORK_PROCESS", id,
                 currentStatus.getCode(), WorkProcessStatus.WAIT_INSPECTION.getCode(),
-                "rework_complete", "返工完成，待复检");
+                logAction, logRemark);
 
-        log.info("返工完成，待复检：processRecordId={}", id);
+        log.info("{}返工完成，待复检：processRecordId={}", checkOwnership ? "操作员" : "管理员强制", id);
         return getByIdAsVO(id);
     }
 
@@ -851,7 +880,9 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
     }
 
     private ProWorkProcessVO getByIdAsVO(Long id) {
-        return toVO(proWorkProcessMapper.selectById(id));
+        // 使用 JOIN sys_user 的查询，确保 operator 显示名正确
+        ProWorkProcess entity = proWorkProcessMapper.selectByIdWithOperator(id);
+        return toVO(entity);
     }
 
     /**

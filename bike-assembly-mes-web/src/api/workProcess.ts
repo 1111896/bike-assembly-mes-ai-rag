@@ -20,23 +20,19 @@ export function getWorkProcessDetailApi(id: number): Promise<WorkProcessVO> {
   return http.get<WorkProcessVO>(`/app/pro-work-process/${id}`, { showLoading: false })
 }
 
-// ==================== 状态机操作 (V3.3) ====================
+// ==================== 状态机操作 (V3.5 — 幂等保护) ====================
 
-/**
- * 开始工序：READY → IN_PROGRESS。
- */
-export function startWorkProcessApi(id: number): Promise<WorkProcessVO> {
+/** [幂等保护] 传递 idempotencyKey 防止重复提交 */
+export function startWorkProcessApi(id: number, idempotencyKey?: string): Promise<WorkProcessVO> {
   return http.put<WorkProcessVO>(`/app/pro-work-process/${id}/start`, {}, {
     showLoading: true,
     loadingText: '开始中...',
+    header: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
   })
 }
 
-/**
- * 报工并送检：IN_PROGRESS → WAIT_INSPECTION。
- * reportQty 通过 URL query string 传递（后端 @RequestParam）
- */
-export function reportWorkProcessApi(id: number, reportQty: number, qcResultNote?: string): Promise<WorkProcessVO> {
+/** [幂等保护] 传递 idempotencyKey 防止重复提交 */
+export function reportWorkProcessApi(id: number, reportQty: number, qcResultNote?: string, idempotencyKey?: string): Promise<WorkProcessVO> {
   let url = `/app/pro-work-process/${id}/report?reportQty=${encodeURIComponent(reportQty)}`
   if (qcResultNote) {
     url += `&qcResultNote=${encodeURIComponent(qcResultNote)}`
@@ -44,13 +40,11 @@ export function reportWorkProcessApi(id: number, reportQty: number, qcResultNote
   return http.put<WorkProcessVO>(url, {}, {
     showLoading: true,
     loadingText: '报工中...',
+    header: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
   })
 }
 
-/**
- * 报工完成（无需质检）：IN_PROGRESS → COMPLETED。
- * reportQty 通过 URL query string 传递（后端 @RequestParam）
- */
+/** 报工完成（无需质检），已废弃，请使用统一报工接口 */
 export function reportCompleteWorkProcessApi(id: number, reportQty: number): Promise<WorkProcessVO> {
   return http.put<WorkProcessVO>(
     `/app/pro-work-process/${id}/report-complete?reportQty=${encodeURIComponent(reportQty)}`,
@@ -59,23 +53,24 @@ export function reportCompleteWorkProcessApi(id: number, reportQty: number): Pro
   )
 }
 
-/**
- * 开始返工：REJECTED → REWORK。
- */
-export function reworkStartWorkProcessApi(id: number): Promise<WorkProcessVO> {
+/** [幂等保护] 传递 idempotencyKey 防止重复提交 */
+export function reworkStartWorkProcessApi(id: number, idempotencyKey?: string): Promise<WorkProcessVO> {
   return http.put<WorkProcessVO>(`/app/pro-work-process/${id}/rework-start`, {}, {
     showLoading: true,
     loadingText: '发起返工...',
+    header: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
   })
 }
 
-/**
- * 返工完成：REWORK → WAIT_INSPECTION。不累加报工数量。
- */
-export function reworkCompleteWorkProcessApi(id: number): Promise<WorkProcessVO> {
+/** [幂等保护] 传递 idempotencyKey 防止重复提交 */
+export function reworkCompleteWorkProcessApi(id: number, idempotencyKey?: string): Promise<WorkProcessVO> {
   return http.put<WorkProcessVO>(
     `/app/pro-work-process/${id}/rework-complete`,
     {},
-    { showLoading: true, loadingText: '返工完成...' }
+    {
+      showLoading: true,
+      loadingText: '返工完成...',
+      header: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    }
   )
 }

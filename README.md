@@ -2,50 +2,109 @@
 
 ## 1. 项目简介
 
-**自行车组装 MES**（Manufacturing Execution System）是一个面向自行车装配车间的制造执行管理系统，覆盖从基础数据管理、生产工单下发、工序流转、质量检验、仓储库存、设备维护到安全安灯的全链路业务场景。
+**自行车组装 MES**（Manufacturing Execution System）是一套面向自行车装配车间的制造执行管理系统，覆盖从基础数据管理、生产工单下发、工序流转、质量检验、仓储库存、设备维修、安灯告警、安全培训到报表分析的**全链路业务场景**。
 
-系统采用前后端分离 + 微信小程序的多端架构：
+### 核心解决的问题
 
-| 端 | 技术栈 | 用户 |
-|---|--------|------|
-| 管理端 Web | Vue 3 + TypeScript + Element Plus + Vite | 管理员、计划员 |
-| 微信小程序 | uni-app (Vue 3) + TypeScript + Pinia | 车间一线操作工人 |
-| 后端 API | Spring Boot 3.3.5 + MyBatis-Plus 3.5.7 | — |
+| 痛点 | 解决方案 |
+|------|---------|
+| 生产进度不透明，工单状态靠口头传递 | 工单→工序多级**状态机**，实时追踪每道工序进度 |
+| 工序操作混乱，越序生产 | 前序完工**自动触发**下道工序可开工，防止越序 |
+| 返工后跳过质检，质量问题流入下道 | 状态机**强制约束**：返工完成→必须重新质检→合格才能完工 |
+| 网络抖动/多次点击导致重复提交 | 客户端幂等键 + 服务端**数据库原子幂等** |
+| 质检流程不规范，结果难追溯 | 检验单→检验项目→逐项录入→确认联动工序，**全链路可追溯** |
+| 多端接入安全隐患 | 管理端/移动端**双通道JWT独立密钥**，密码学隔离 |
+| 并发操作数据不一致 | MyBatis-Plus `@Version` **乐观锁** + 关键路径 **CAS 原子操作** |
+| 密码策略薄弱 | BCrypt加密 + 复杂度校验 + 历史密码防重用 + 5次失败锁定 + 定期过期 |
+
+### 多端架构
+
+| 端 | 技术栈 | 用户 | 接口前缀 |
+|---|--------|------|---------|
+| 管理端 Web | Vue 3 + TypeScript + Element Plus + Vite | 管理员、计划员、质检主管 | `/admin/**` |
+| 微信小程序 | uni-app (Vue 3) + TypeScript + Pinia | 车间工人、质检员 | `/app/**` |
+| 后端 API | Spring Boot 3.3.5 + MyBatis-Plus 3.5.7 + MySQL 8.x | — | — |
 
 ---
 
-## 2. 当前功能状态
+## 2. 功能完成度
 
-### ✅ 已实现且测试通过
+### ✅ 已完成
 
-| 模块 | 功能 | Web端 | 小程序 |
+#### 核心生产（Web + 小程序）
+
+| 模块 | 功能 | Web管理端 | 微信小程序 |
 |------|------|:--:|:--:|
-| 生产工单 | 工单CRUD、下达、暂停、恢复、取消、关闭、指派 | ✅ | ✅ |
-| 工序执行 | 开工、报工、自动流转、最后一步自动完工 | ✅ | ✅ |
-| 统一报工 | 报工数量原子累加 | ✅ | ✅ |
-| 质量检验 | 待检列表、录入检验、合格/不合格确认 | ✅ | ✅ |
-| 返工复检 | 不合格→发起返工→返工完成→重新质检→合格 | ✅ | ✅ |
-| 设备维修 | 报修→受理→完成→填写结果，设备状态联动 | ✅ | ✅ |
-| 设备运行状态 | running_status 与维修单联动 | ✅ | ✅ |
-| 基础权限 | RBAC角色/菜单/权限、动态路由、按钮级权限 | ✅ | — |
-| 资源归属 | 数据范围 ALL/SELF | ✅ | ✅ |
+| 生产工单 | CRUD、下达、暂停、恢复、取消、关闭、指派 | ✅ | ✅ |
+| 工序执行 | 开始、统一报工、前序自动触发、最后一步自动完工 | ✅ | ✅ |
+| 质量检验 | 自动创建检验单、逐项录入结果、确认联动工序 | ✅ | ✅ |
+| 返工闭环 | 不合格→发起返工→返工完成→强制重新质检→合格 | ✅ | ✅ |
+| 设备维修 | 报修→受理→维修中→完工，设备状态联动 | ✅ | ✅ |
+| 库存管理 | 库存查询/搜索/汇总、库位管理、库存单据 | ✅ | ✅ |
 
-### ⬜ 已实现但待MySQL集成验证
+#### 基础数据（Web端）
 
-- 并发条件下乐观锁行为（@Version）
-- SELECT ... FOR UPDATE 真实事务行为
-- 生成列（active_task_key）自动计算
-- 唯一约束并发正确性
-- 真实事务回滚
+| 模块 | 功能 |
+|------|------|
+| 物料管理 | 产品/原料主数据 CRUD |
+| BOM 管理 | 物料清单 CRUD（JSON组件明细） |
+| 工序定义 | 工序编码、名称、标准工时、是否需要质检 |
+| 工艺路线 | 产品→工序序列（JSON steps），编码+版本联合唯一 |
+| 工作单元 | 车间/产线/工位层级树 |
+| 设备台账 | 设备编码、名称、型号、所属工位、运行状态 |
+
+#### 安全与系统管理（Web端）
+
+| 模块 | 功能 |
+|------|------|
+| 用户管理 | 账号 CRUD、角色分配、密码重置、强制改密 |
+| 角色管理 | RBAC 角色、数据权限范围（ALL/DEPT/SELF）、菜单分配 |
+| 菜单管理 | 菜单树 CRUD、权限码维护、按钮级权限（D/C/F） |
+| 系统配置 | 键值对配置管理 |
+| 操作日志 | 自动记录所有 `@OperLog` 注解的操作 |
+| ERP 同步日志 | 同步方向、状态、请求/响应数据记录 |
+
+#### 报表（Web端）
+
+| 报表 | 说明 |
+|------|------|
+| 工单报表 | 支持 Excel 导出 |
+| 质检报表 | 合格率统计 |
+| 库存报表 | 库存快照 |
+| 安灯报表 | 告警统计 |
+| 设备维修报表 | 维修工单统计 |
+
+#### 基础设施
+
+| 能力 | 说明 |
+|------|------|
+| 双通道JWT认证 | 管理端和移动端独立签名密钥 |
+| 双Token刷新 | Access Token(30min) + Refresh Token(7天) + Token Rotation |
+| RBAC权限控制 | 后端 `@RequirePermission` AOP + 前端动态路由 + `v-permission` 指令 |
+| 状态机 | 工单7态 / 工序10态 / 检验3态，集中式 `StatusTransitionValidator` |
+| 数据库幂等 | `pro_idempotency_record` 唯一索引原子性防重 |
+| 乐观锁 | MyBatis-Plus `@Version` 通用乐观锁 |
+| CAS原子更新 | 关键路径 `WHERE status=? AND version=?` 防 TOCTOU |
+| 操作审计 | `@OperLog` AOP 自动记录 + 状态转换日志 |
+| 全局异常处理 | 12类异常分类处理，堆栈不暴露前端 |
+| Caffeine缓存 | 权限信息30分钟本地缓存，事件驱动主动驱逐 |
+| 微信登录 | `wx.login` 一键登录 + 账号绑定 |
+
+### ⚠️ 部分完成
+
+| 模块 | 状态 | 说明 |
+|------|:--:|------|
+| RabbitMQ 消息 | 🟡 | 5个队列+Exchange已配置，Producer/Listener已实现；开发环境默认关闭（`app.rabbitmq.enabled=false`） |
+| 小程序安灯页面 | 🟡 | 后端接口和API模块已就绪，页面为占位状态 |
+| 小程序维修页面 | 🟡 | 后端接口和API模块已就绪，页面为占位状态 |
 
 ### ❌ 待实现
 
 | 模块 | 说明 |
 |------|------|
-| 安灯完整闭环 | 表结构已就绪，前端页面展示"待实现"。当前有2条演示数据 |
-| RabbitMQ 真实业务消费 | 架构已预留（pro_message_consume_log表），MQ接口已定义 |
-| ERP 真实接口 | erp_sync_log 表已创建，接口待实现 |
-| 高级统计分析 | 生产看板、SPC、OEE等 |
+| ERP 真实接口对接 | `erp_sync_log` 表已创建，同步接口已定义，待对接实际 ERP 系统 |
+| Spring AI + DeepSeek | 依赖已引入，待实现智能排产/质量分析等场景 |
+| CI/CD 自动化流程 | 待搭建自动化构建、测试、部署流水线 |
 
 ---
 
@@ -57,71 +116,144 @@
 |------|------|------|
 | Java | 17 | 编译目标版本 |
 | Spring Boot | 3.3.5 | 应用框架 |
-| MyBatis-Plus | 3.5.7 | ORM 框架 |
+| MyBatis-Plus | 3.5.7 | ORM + 分页 + 乐观锁 |
 | MySQL | 8.0+ | 关系型数据库（utf8mb4） |
 | Maven | 3.8+ | 多模块项目构建 |
 | JWT (jjwt) | 0.11.5 | 管理端+App端双通道认证 |
-| Lombok | 1.18.32 | 代码简化 |
-| EasyExcel | 3.3.4 | 报表导出 |
-| Jakarta Validation | — | Bean参数校验 |
+| Spring AMQP (RabbitMQ) | — | 事件驱动消息队列 |
+| Caffeine | — | 本地缓存（权限信息） |
 | Spring Security Crypto | — | BCrypt 密码加密 |
-| Testcontainers | 1.20.4 | 集成测试 |
+| EasyExcel | 3.3.4 | 报表导出 |
+| Jakarta Validation | — | Bean 参数校验 |
+| Lombok | 1.18.32 | 代码简化 |
+| Spring AI (DeepSeek) | — | AI 集成（预留） |
+| Testcontainers | 1.20.4 | 集成测试（MySQL 8.0 容器） |
+| JUnit 5 | — | 测试框架 |
 
 ### 管理端前端
 
 | 技术 | 版本 | 说明 |
 |------|------|------|
-| Vue | ^3.4.0 | 组合式 API |
+| Vue | ^3.4.0 | 组合式 API（`<script setup>`） |
 | TypeScript | ^5.4.0 | 类型安全 |
 | Vite | ^5.4.0 | 构建工具 |
 | Element Plus | ^2.7.0 | UI 组件库 |
 | Pinia | ^2.1.0 | 状态管理 |
-| Vue Router | ^4.3.0 | 前端路由 |
-| Axios | ^1.7.0 | HTTP 客户端 |
+| Vue Router | ^4.3.0 | 前端路由（动态路由 + 权限过滤） |
+| Axios | ^1.7.0 | HTTP 客户端（Token 刷新队列） |
 | Sass | ^1.77.0 | CSS 预处理 |
 | Vitest | ^4.1.10 | 测试框架 |
-| vue-tsc | ^2.0.0 | 类型检查 |
 
 ### 微信小程序
 
 | 技术 | 版本 | 说明 |
 |------|------|------|
-| uni-app | 3.0.0-4080420251103001 | 跨端开发框架 |
+| uni-app | 3.0.0+ | 跨端开发框架 |
 | Vue | ^3.4.21 | 组合式 API |
 | TypeScript | ^4.9.4 | 类型安全 |
 | Vite | 5.2.8 | 构建工具 |
 | Pinia | 2.1.7 | 状态管理 |
 | Vitest | ^4.1.10 | 测试框架 |
-| vue-tsc | ^1.0.24 | 类型检查 |
 
 ---
 
-## 4. 目录结构
+## 4. 项目架构
+
+### 4.1 模块结构
 
 ```
 bike-assembly-mes/
-├── bike-assembly-common/          # 公共模块：统一返回、异常、常量、JWT工具
-├── bike-assembly-pojo/            # 数据对象：Entity(30个)、DTO、VO
-├── bike-assembly-server/          # 服务端：Controller、Service、Mapper、Config
+├── bike-assembly-common/          # 公共模块：注解(@RequirePermission/@OperLog/@IdempotencyRequired)
+│                                  #           常量、异常(6类)、统一响应(Result/PageResult)
+│                                  #           JWT工具、ThreadLocal上下文(BaseContext)
+│
+├── bike-assembly-pojo/            # 数据对象：Entity(31个)、DTO(39+)、VO(40+)
+│                                  #           枚举、状态机(WorkOrderStatus/WorkProcessStatus/InspectionStatus)
+│
+├── bike-assembly-server/          # 核心服务：Controller(29 admin + 11 app)、Service(40+)
+│   ├── src/main/java/             #           Mapper(30+)、Config、Interceptor(3个)
+│   │   └── com/bikeassembly/      #           Aspect(Permission/OperLog)、Listener(5个MQ)
 │   └── src/main/resources/
 │       ├── application.yml        # 主配置
 │       ├── application-dev.yml    # 开发环境配置
-│       └── mapper/                # MyBatis Mapper XML（28个）
-├── bike-assembly-mes-web/         # 管理端前端（Vue 3 + Element Plus）
+│       └── mapper/                # MyBatis Mapper XML
+│
+├── bike-assembly-mes-web/         # Web管理端（Vue 3 + Element Plus）
+│   └── src/
+│       ├── api/                   # 28个API模块
+│       ├── views/                 # 35个业务页面
+│       ├── stores/                # Pinia 状态管理（user/permission/tabBar）
+│       ├── router/                # 动态路由 + 权限守卫
+│       ├── layout/                # 侧边栏布局 + 递归菜单组件
+│       ├── components/            # PageContainer 通用页面容器
+│       ├── directives/            # v-permission 权限指令
+│       └── types/                 # TypeScript 类型定义
+│
 ├── bike-assembly-mes-miniapp/     # 微信小程序（uni-app）
+│   └── src/
+│       ├── api/                   # 8个API模块
+│       ├── pages/                 # 12个页面
+│       ├── stores/                # Pinia 状态管理
+│       ├── components/            # 自定义浮动 TabBar
+│       ├── utils/                 # 请求封装、缓存管理、幂等键、网络检测
+│       └── types/                 # TypeScript 类型定义
+│
 ├── sql/                           # 数据库脚本
-│   ├── init_database.sql          # 全量初始化DDL+种子数据 ★
-│   ├── dev_seed_full.sql          # 全表演示数据 ★
-│   ├── verify_database.sql        # 数据库验证脚本 ★
+│   ├── init_database.sql          # ★ 全量初始化DDL + 系统种子数据
+│   ├── dev_seed_full.sql          # ★ 全表演示数据
+│   ├── verify_database.sql        # ★ 数据库验证脚本
 │   ├── MIGRATION_ORDER.md         # 迁移顺序说明
 │   └── migration_v3.*.sql         # 旧库升级迁移脚本
-├── docs/                          # 文档
-│   ├── 数据库全表清单.md
-│   ├── 演示数据说明.md
-│   ├── 数据库重置与验证指南.md
-│   ├── 最终功能完成度.md
-│   └── openapi.yaml
+│
+├── docs/                          # 项目文档 ★
+│   ├── 01-项目架构总览.md          # 技术栈、模块结构、分层架构、功能全景
+│   ├── 02-后端调用链详解.md        # 认证、工单、工序、质检、幂等等完整调用链
+│   ├── 03-前端Web管理端架构.md     # Vue 3 架构、路由、布局、HTTP层、权限指令
+│   ├── 04-微信小程序架构.md        # uni-app、微信登录、页面功能、离线缓存
+│   ├── 05-数据模型与状态机设计.md   # Entity ER图、状态机流转图、DTO/VO规范
+│   ├── 06-安全与基础设施.md        # JWT、RBAC、密码策略、幂等、并发安全
+│   └── 07-项目总结文档.md          # 综合总结：问题、技术、架构、决策、统计
+│
+├── scripts/                       # 运维脚本
+├── .claude/                       # Claude Code 配置（CLAUDE.md 开发规范）
 └── pom.xml                        # Maven 父 POM（多模块）
+```
+
+### 4.2 分层架构（苍穹外卖风格）
+
+```
+HTTP Request
+  → IdempotencyInterceptor   (提取 Idempotency-Key)
+  → JwtTokenInterceptor      (JWT校验 + 用户状态 + 权限加载)
+  → PermissionAspect         (@RequirePermission AOP)
+  → Controller               (参数校验 + 调用Service + 返回Result)
+  → Service / ServiceImpl    (状态机校验 + 幂等处理 + 业务逻辑 + @Transactional)
+  → Mapper                   (MyBatis-Plus BaseMapper + 自定义SQL)
+  → MySQL / RabbitMQ
+  → OperLogAspect            (操作日志自动记录)
+  → Result<T>                (统一JSON响应)
+```
+
+### 4.3 核心数据流
+
+```
+计划员(Web)        工人(小程序)        质检员(小程序)        系统
+    │                  │                    │                │
+    ├─创建工单          │                    │                │
+    ├─下达工单─────────▶│                    │                │
+    │                  ├─开始工序            │                │
+    │                  ├─报工(送检)─────────▶│                │
+    │                  │                    ├─录入检验结果     │
+    │                  │                    ├─确认检验         │
+    │                  │                    │               ├─合格→完工→触发下道
+    │                  │◀──返工通知──────────┤               ├─不合格→待返工
+    │                  ├─返工开始            │                │
+    │                  ├─返工完成───────────▶│                │
+    │                  │                    ├─重新检验         │
+    │                  │                    ├─确认合格         │
+    │                  │                    │               ├─完工→触发下道
+    │◀──工单完工通知───────────────────────┼───────────────┤
+    ├─关闭工单          │                    │                │
 ```
 
 ---
@@ -132,9 +264,10 @@ bike-assembly-mes/
 |------|------|------|
 | JDK | 17 | 编译和运行必需 |
 | Maven | 3.8+ | 或使用 `./mvnw`（Maven Wrapper） |
-| Node.js | ≥18 且 <23 | 管理端 + 小程序构建（见各 package.json engines） |
+| Node.js | ≥18 且 <23 | 管理端 + 小程序构建 |
 | npm | 9+ | 随 Node.js 安装 |
-| MySQL | 8.0+ | 数据库，utf8mb4 |
+| MySQL | 8.0+ | 数据库（utf8mb4） |
+| RabbitMQ | 3.x | 消息队列（可选，开发环境默认关闭） |
 | 微信开发者工具 | 最新版 | 小程序预览调试 |
 
 ---
@@ -165,8 +298,8 @@ mysql -u root -p bike_assembly_mes < sql/verify_database.sql
 
 | 脚本 | 用途 |
 |------|------|
-| `sql/init_database.sql` | **全量初始化DDL**：删除全部表→创建31张表→外键→索引→生成列→系统种子数据 |
-| `sql/dev_seed_full.sql` | **全表演示数据**：20张表，覆盖6大演示场景 |
+| `sql/init_database.sql` | **全量初始化DDL**：删除全部表→创建30张表→外键→索引→系统种子数据 |
+| `sql/dev_seed_full.sql` | **全表演示数据**：覆盖6大演示场景 |
 | `sql/verify_database.sql` | **数据库验证**：结构检查+数据完整性+演示数据验证 |
 | `sql/MIGRATION_ORDER.md` | **迁移说明**：各migration用途和执行顺序 |
 | `sql/migration_v3.*.sql` | **旧库升级**：仅用于从旧数据库版本升级，新环境无需执行 |
@@ -199,12 +332,12 @@ export MYSQL_PASSWORD=your_password
 
 | 环境变量 | 说明 |
 |---------|------|
-| `JWT_ADMIN_SECRET` | 管理端 JWT 签名密钥 |
-| `JWT_APP_SECRET` | 小程序端 JWT 签名密钥 |
+| `JWT_ADMIN_SECRET` | 管理端 JWT 签名密钥（≥32字符） |
+| `JWT_APP_SECRET` | 小程序端 JWT 签名密钥（≥32字符） |
 | `WECHAT_APP_ID` | 微信小程序 AppID |
 | `WECHAT_SECRET` | 微信小程序 Secret |
 
-开发环境可使用任意字符串作为 JWT 密钥。
+开发环境可使用任意字符串作为 JWT 密钥。生产环境启动时 `JwtSecretValidator` 会校验密钥安全性。
 
 ### 启动
 
@@ -224,6 +357,23 @@ export MYSQL_PASSWORD=your_password
 curl http://localhost:8080/admin/health
 ```
 
+### RabbitMQ（可选）
+
+```yaml
+# application-dev.yml 中默认关闭
+app:
+  rabbitmq:
+    enabled: false
+
+# 需要时改为 true，并配置连接信息
+spring:
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: guest
+    password: guest
+```
+
 ---
 
 ## 8. Web 管理端运行
@@ -237,11 +387,11 @@ npm install
 # 开发模式启动（http://localhost:5173）
 npm run dev
 
-# 类型检查
-npm run build    # vue-tsc && vite build（含类型检查）
+# 生产构建（含类型检查）
+npm run build
 
 # 运行测试
-npm run test     # vitest run
+npm run test
 ```
 
 ---
@@ -261,10 +411,10 @@ npm run dev:mp-weixin
 npm run build:mp-weixin
 
 # 类型检查
-npm run type-check   # vue-tsc --noEmit
+npm run type-check
 
 # 运行测试
-npm run test         # vitest run
+npm run test
 ```
 
 编译输出在 `dist/dev/mp-weixin/`（开发）或 `dist/build/mp-weixin/`（生产），用微信开发者工具导入该目录预览。
@@ -279,95 +429,145 @@ npm run test         # vitest run
 
 | 账号 | 角色 | 主要权限 | 适用端 | 小程序openid |
 |------|------|---------|:--:|------|
-| `admin` | 系统管理员 | 全部权限 | Web + 小程序 | — |
+| `admin` | 系统管理员 | 全部权限（通配符 `*:*:*`） | Web | — |
 | `planner` | 生产计划员 | 工单管理、查看全部数据 | Web + 小程序 | — |
-| `operator01` | 生产操作员 | 工序执行、报工、返工、报修 | 小程序 | `demo_openid_operator01` |
-| `inspector01` | 质量检验员 | 质检全权限 | 小程序 | `demo_openid_inspector01` |
+| `operator01` | 生产操作员 | 工序开始/报工/返工、设备报修 | 小程序 | `demo_openid_operator01` |
+| `inspector01` | 质量检验员 | 检验结果录入/确认 | 小程序 | `demo_openid_inspector01` |
 | `maintainer01` | 设备维修员 | 维修受理、完成维修 | 小程序 | `demo_openid_maintainer01` |
 | `viewer01` | 普通查看用户 | 所有模块只读 | 小程序 | `demo_openid_viewer01` |
 
-> ⚠️ **安全警告**：这些账号仅用于开发演示。生产部署时必须删除或修改所有演示账号和密码！不要在README中存放JWT密钥、微信Secret或数据库真实密码。
+> ⚠️ **安全警告**：这些账号仅用于开发演示。生产部署时必须删除或修改所有演示账号和密码！
 
 ---
 
 ## 11. 推荐演示流程
 
-### 管理员（Web端）
-1. 登录 `admin` → 检查基础资料（物料/设备/工序/BOM/路线）
-2. 进入工单管理 → 查看已有演示工单
-3. 对"已创建"状态工单执行"下达"
-4. 观察工序记录自动生成
+### 第一步：管理员初始化（Web端）
+1. 登录 `admin`
+2. 检查基础资料：物料、设备、工序、BOM、工艺路线
+3. 进入工单管理 → 查看已有演示工单
+4. 对"已创建"状态工单执行"下达" → 观察工序记录自动生成
 
-### 操作员（小程序）
-1. 登录 `operator01` → 查看我的工单
-2. 开始第一道工序 → 完成 → 报工
-3. 依次完成各工序（观察工序自动流转）
-4. 需要质检的工序报工后自动触发质检任务
+### 第二步：操作员执行工序（小程序）
+1. 登录 `operator01`
+2. 查看我的工单 → 进入工单详情
+3. 开始第一道工序 → 完成 → 报工
+4. 依次完成各工序（前序完工自动触发下道可开工）
+5. 需要质检的工序报工后自动触发质检任务
 
-### 质检员（小程序）
-1. 登录 `inspector01` → 查看待检验列表
-2. 对待检任务录入检验结果
-3. 场景B（返工复检）：查看 WO-DEMO-202607-003 的两轮质检记录
-4. 理解：不合格→发起返工→返工完成→重新质检→合格→解锁下一工序
+### 第三步：质检员检验（小程序）
+1. 登录 `inspector01`
+2. 查看待检验列表 → 逐项录入检验结果
+3. 合格场景：确认 → 工序自动完工 → 触发下道工序
+4. 返工场景（WO-DEMO-202607-003）：不合格→发起返工→返工完成→重新检验→合格→解锁
 
-### 维修员（小程序）
-1. 登录 `maintainer01` → 查看维修任务
-2. 受理待维修单 → 状态变更为"维修中"
+### 第四步：维修员处理设备故障（小程序）
+1. 登录 `maintainer01`
+2. 查看待维修单 → 受理 → 状态变为"维修中"
 3. 完成维修 → 填写维修结果
 4. 观察设备 `running_status` 恢复为"可运行"
 
-### 最终验证（Web端）
+### 第五步：最终验证（Web端）
 1. 最后一道工序完成 → 工单自动完工
-2. 设备台账中运行状态与维修单联动
-3. 质检记录完整可追溯
-
-### 安灯说明
-安灯模块为**待实现**，当前仅展示表结构和2条历史演示数据，不演示完整闭环流程。
+2. 质检记录完整可追溯（含返工复检链）
+3. 设备运行状态与维修单联动
+4. 操作日志完整记录所有操作
 
 ---
 
-## 12. 测试说明
+## 12. 测试
 
-### 当前测试结果
+### 后端测试
 
-| 测试类型 | 结果 | 命令 |
-|---------|:--:|------|
-| 后端单元测试 | ✅ 59项通过 | `./mvnw test` |
-| Web端构建 | ✅ 通过 | `cd bike-assembly-mes-web && npm run build` |
-| 小程序type-check | ✅ 通过 | `cd bike-assembly-mes-miniapp && npm run type-check` |
-| 小程序构建 | ✅ 通过 | `cd bike-assembly-mes-miniapp && npm run build:mp-weixin` |
-| MySQL数据库集成测试 | ⬜ 待真实环境执行 | — |
+| 测试类型 | 测试类 | 说明 |
+|---------|--------|------|
+| 认证安全 | `AuthenticationIntegrationTest`、`AuthenticationSecurityTest` | JWT 校验、Token 刷新、密码安全 |
+| 权限控制 | `ScopeSecurityTest` | RBAC 权限校验 |
+| 生产流程 | `ProductionFlowIntegrationTest`、`QcPassMainFlowIntegrationTest` | 工单→工序→质检完整流程 |
+| 状态机 | `WorkflowStateMachineIntegrationTest`、`StatusTransitionValidatorTest` | 状态转换合法性 |
+| 幂等性 | `IdempotencyIntegrationTest` | 重复提交防护 |
+| 并发 | `Stage5ConcurrencyTest` | 乐观锁 + CAS |
+| V3.4 全流程 | `V34FullFlowTest`、`V34MigrationTest`、`V34RabbitMQTest` | 端到端集成测试 |
+
+```bash
+./mvnw test    # 运行全部测试
+```
+
+### 前端测试
+
+```bash
+cd bike-assembly-mes-web && npm run test    # Web端
+cd bike-assembly-mes-miniapp && npm run test # 小程序
+```
 
 ---
 
-## 13. 已知限制
+## 13. 项目统计
 
-| 限制 | 说明 |
+| 维度 | 数据 |
 |------|------|
-| 安灯完整闭环 | 待实现。表结构已就绪，前端页面展示"待实现" |
-| RabbitMQ | 目前为架构预留，未形成真实业务消费 |
-| ERP 真实接口 | 未实现。erp_sync_log 表已创建 |
-| 部分数据库并发场景 | 代码已实现（乐观锁/FOR UPDATE），待MySQL环境实际验证 |
-| 所有演示数据均为虚构 | 不包含任何真实公司、人员、产品信息 |
+| 后端 Controller | 29 管理端 + 11 移动端 = 40 |
+| 后端 Service | 40+ |
+| 后端 Mapper | 30+ |
+| 数据库表 | 30 |
+| Entity 实体 | 31 |
+| DTO/VO | 80+ |
+| 权限码 | 38 |
+| Web 管理端页面 | 35 |
+| 微信小程序页面 | 12 |
+| RabbitMQ 队列 | 5 |
+| 总代码文件 | 420+ |
+| 总代码行数 | ~72,000+ |
+| 后端测试类 | 15 |
 
 ---
 
 ## 14. 开发规范
 
-本项目严格遵循 **苍穹外卖** 风格分层架构：
+本项目严格遵循 **苍穹外卖** 风格分层架构（详见 `.claude/CLAUDE.md`）：
 
-1. Controller → 参数接收、校验、调用 Service、返回结果
-2. Service → 业务逻辑和事务
-3. Mapper → 数据库操作，SQL 写在 XML 或注解
-4. 所有组件 Spring IoC 管理，禁止手动 new
-5. 使用 `@RequirePermission` + AOP 实现方法级权限控制
-6. 使用 `@OperLog` + AOP 自动记录操作日志
-7. 统一异常处理（分类返回业务异常、参数校验、权限、未知异常）
+1. **分层架构**：Controller → Service(接口) → ServiceImpl → Mapper → MySQL
+2. **Spring IoC**：所有组件由 Spring 容器管理，禁止手动 new
+3. **Controller 职责**：仅做参数接收、参数校验、调用 Service、返回 `Result<T>`
+4. **Service 职责**：业务逻辑、事务管理（`@Transactional`）、状态机校验
+5. **Mapper 职责**：MyBatis-Plus BaseMapper + 自定义 SQL（注解或 XML）
+6. **DTO/VO/Entity 分离**：入参 DTO + Jakarta Validation，出参 VO，持久化 Entity
+7. **权限控制**：`@RequirePermission` + AOP 方法级权限校验（后端为安全边界）
+8. **操作审计**：`@OperLog` + AOP 自动记录操作日志
+9. **幂等保护**：`@IdempotencyRequired` + 数据库唯一索引防重复提交
+10. **异常处理**：12类异常分类 → `GlobalExceptionHandler` 统一转换，堆栈不暴露前端
 
-详细规范见 `.claude/CLAUDE.md`。
+> 📖 详细的架构设计、调用链、数据模型等请参阅 [`docs/`](./docs/) 目录下的项目文档。
 
 ---
 
-**V3.7 · 2026-07-18**
+## 15. 已知限制
+
+| 限制 | 说明 |
+|------|------|
+| RabbitMQ | 5队列+Exchange已配置，Producer/Listener已实现，开发环境默认关闭 |
+| 小程序安灯/维修页面 | 后端接口和API模块已就绪，页面为占位状态 |
+| ERP 真实接口 | `erp_sync_log` 表已创建，同步接口已定义，待对接 |
+| Spring AI | DeepSeek 依赖已引入，业务场景待实现 |
+| 演示数据 | 所有演示数据均为虚构，不包含任何真实信息 |
+
+---
+
+## 16. 相关文档
+
+| 文档 | 说明 |
+|------|------|
+| [01-项目架构总览](./docs/01-项目架构总览.md) | 技术栈、模块结构、分层架构、功能全景图 |
+| [02-后端调用链详解](./docs/02-后端调用链详解.md) | 认证、工单、工序、质检、幂等等完整调用链 |
+| [03-前端Web管理端架构](./docs/03-前端Web管理端架构.md) | Vue 3 架构、路由、布局、HTTP层、权限指令 |
+| [04-微信小程序架构](./docs/04-微信小程序架构.md) | uni-app、微信登录、页面功能、离线缓存 |
+| [05-数据模型与状态机设计](./docs/05-数据模型与状态机设计.md) | Entity ER图、状态机流转图、DTO/VO规范 |
+| [06-安全与基础设施](./docs/06-安全与基础设施.md) | JWT、RBAC、密码策略、幂等、并发安全 |
+| [07-项目总结文档](./docs/07-项目总结文档.md) | 综合总结：问题、技术、架构、决策、统计 |
+| [数据库脚本说明](./sql/MIGRATION_ORDER.md) | 各 SQL 迁移脚本的用途和执行顺序 |
+
+---
+
+**V4.0 · 2026-07-25**
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

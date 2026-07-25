@@ -30,24 +30,34 @@ export function getInspectionDetailApi(id: number): Promise<QmsInspectionVO> {
 /**
  * 录入检验结果：更新已有待检质检单，status: 0 → 1。
  * PUT /app/qms-inspection/{id}/result
+ * [幂等保护] 传递 idempotencyKey 防止重复提交
  */
-export function enterInspectionResultApi(id: number, data: EnterInspectionResultDTO): Promise<QmsInspectionVO> {
+export function enterInspectionResultApi(id: number, data: EnterInspectionResultDTO, idempotencyKey?: string): Promise<QmsInspectionVO> {
   return http.put<QmsInspectionVO>(
     `/app/qms-inspection/${id}/result`,
     data as unknown as Record<string, unknown>,
-    { showLoading: true, loadingText: '提交中...' },
+    {
+      showLoading: true,
+      loadingText: '提交中...',
+      header: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    },
   )
 }
 
 /**
  * 确认质检结果：status: 1 → 2，联动工序状态机。
  * PUT /app/qms-inspection/{id}/confirm
+ * [幂等保护] 传递 idempotencyKey 防止重复提交
  */
-export function confirmInspectionApi(id: number): Promise<QmsInspectionVO> {
+export function confirmInspectionApi(id: number, idempotencyKey?: string): Promise<QmsInspectionVO> {
   return http.put<QmsInspectionVO>(
     `/app/qms-inspection/${id}/confirm`,
     {},
-    { showLoading: true, loadingText: '确认中...' },
+    {
+      showLoading: true,
+      loadingText: '确认中...',
+      header: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    },
   )
 }
 

@@ -8,7 +8,7 @@
           class="search-input"
           v-model="searchKeyword"
           placeholder="输入物料名称或编码搜索"
-          placeholder-style="color: #c9cdd4"
+          placeholder-style="color: #a7b1c2"
           @confirm="onSearch"
         />
         <text v-if="searchKeyword" class="search-clear" @click="clearSearch">✕</text>
@@ -197,7 +197,7 @@ function formatTime(s: string | null): string {
 <style scoped>
 .inv-page {
   min-height: 100vh;
-  background: #f5f7fa;
+  background: #f3f6fb;
   padding-bottom: env(safe-area-inset-bottom);
 }
 
@@ -210,8 +210,8 @@ function formatTime(s: string | null): string {
 .search-input-wrap {
   display: flex;
   align-items: center;
-  background: #f7f8fa;
-  border-radius: 16rpx;
+  background: #f7f9fc;
+  border-radius: 18rpx;
   padding: 0 24rpx;
   height: 72rpx;
 }
@@ -226,12 +226,12 @@ function formatTime(s: string | null): string {
 .search-input {
   flex: 1;
   font-size: 28rpx;
-  color: #1d2129;
+  color: #172033;
 }
 
 .search-clear {
   font-size: 28rpx;
-  color: #c9cdd4;
+  color: #a7b1c2;
   padding: 8rpx;
 }
 
@@ -252,16 +252,16 @@ function formatTime(s: string | null): string {
 .summary-num {
   font-size: 40rpx;
   font-weight: 700;
-  color: #1d2129;
+  color: #172033;
 }
 
-.summary-num--ok { color: #00b42a; }
-.summary-num--low { color: #ff7d00; }
-.summary-num--out { color: #f53f3f; }
+.summary-num--ok { color: #16a34a; }
+.summary-num--low { color: #f59e0b; }
+.summary-num--out { color: #ef4444; }
 
 .summary-label {
   font-size: 24rpx;
-  color: #86909c;
+  color: #7b8aa0;
   margin-top: 4rpx;
 }
 
@@ -284,12 +284,12 @@ function formatTime(s: string | null): string {
 .empty-title {
   font-size: 28rpx;
   font-weight: 500;
-  color: #4e5969;
+  color: #475569;
 }
 
-.state-text { font-size: 28rpx; color: #86909c; }
+.state-text { font-size: 28rpx; color: #7b8aa0; }
 
-.state-text--error { color: #f53f3f; margin-bottom: 24rpx; }
+.state-text--error { color: #ef4444; margin-bottom: 24rpx; }
 
 .state-retry-btn {
   width: 220rpx;
@@ -298,15 +298,15 @@ function formatTime(s: string | null): string {
   align-items: center;
   justify-content: center;
   background: #ffffff;
-  border: 1rpx solid #2d63ff;
-  border-radius: 16rpx;
+  border: 1rpx solid #2563eb;
+  border-radius: 18rpx;
 }
 
 .state-retry-btn--hover { background: #e8f3ff; }
 
 .retry-text {
   font-size: 26rpx;
-  color: #2d63ff;
+  color: #2563eb;
   font-weight: 500;
 }
 
@@ -317,10 +317,10 @@ function formatTime(s: string | null): string {
 
 .inventory-card {
   background: #ffffff;
-  border-radius: 20rpx;
+  border-radius: 24rpx;
   padding: 28rpx;
   margin-bottom: 16rpx;
-  border: 1rpx solid #eef0f5;
+  border: 1rpx solid #e5ebf3;
 }
 
 .card-header {
@@ -339,12 +339,12 @@ function formatTime(s: string | null): string {
 .item-name {
   font-size: 30rpx;
   font-weight: 600;
-  color: #1d2129;
+  color: #172033;
 }
 
 .item-code {
   font-size: 24rpx;
-  color: #86909c;
+  color: #7b8aa0;
   margin-top: 6rpx;
 }
 
@@ -356,14 +356,14 @@ function formatTime(s: string | null): string {
   flex-shrink: 0;
 }
 
-.stock--ok { color: #00b42a; background: #e8f8ec; }
-.stock--low { color: #ff7d00; background: #fff7ed; }
-.stock--out { color: #f53f3f; background: #fef0f0; }
+.stock--ok { color: #16a34a; background: #e8f8ec; }
+.stock--low { color: #f59e0b; background: #fff7ed; }
+.stock--out { color: #ef4444; background: #fef0f0; }
 
 /* ========== 数量行 ========== */
 .qty-row {
   display: flex;
-  background: #f7f8fa;
+  background: #f7f9fc;
   border-radius: 12rpx;
   padding: 20rpx;
   margin-bottom: 16rpx;
@@ -377,21 +377,21 @@ function formatTime(s: string | null): string {
 .qty-label {
   display: block;
   font-size: 22rpx;
-  color: #86909c;
+  color: #7b8aa0;
   margin-bottom: 8rpx;
 }
 
 .qty-value {
   font-size: 28rpx;
   font-weight: 600;
-  color: #1d2129;
+  color: #172033;
 }
 
-.qty-value--locked { color: #ff7d00; }
+.qty-value--locked { color: #f59e0b; }
 .qty-value--available { font-size: 30rpx; }
 
-.text--success { color: #00b42a; }
-.text--danger { color: #f53f3f; }
+.text--success { color: #16a34a; }
+.text--danger { color: #ef4444; }
 
 /* ========== 信息行 ========== */
 .info-row {
@@ -407,12 +407,12 @@ function formatTime(s: string | null): string {
 .info-label {
   display: block;
   font-size: 22rpx;
-  color: #86909c;
+  color: #7b8aa0;
   margin-bottom: 4rpx;
 }
 
 .info-value {
   font-size: 24rpx;
-  color: #4e5969;
+  color: #475569;
 }
 </style>

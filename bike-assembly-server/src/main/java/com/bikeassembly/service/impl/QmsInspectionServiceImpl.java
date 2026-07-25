@@ -180,10 +180,18 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
     }
 
     /**
-     * 校验质检单读取归属。
-     * 质检员（有 inspection:view 权限）可查看活动质检单；
-     * 生产操作员只能查看自己工单的质检单。
-     * 此方法在 Controller 确认用户无 view-all 权限后调用。
+     * 统一的质检单读取权限校验。
+     *
+     * 权限语义（按优先级）：
+     *   1. view-all → 跳过此方法，直接放行（Controller 层已校验）
+     *   2. 工单执行人 → 可查看自己工单关联的所有质检单
+     *   3. 当前领取人（inspectorUserId = 当前用户）→ 可查看自己领取/录入的质检单
+     *   4. PENDING 且未领取 → 需 view-pending 权限才能查看（待检池）
+     *   5. ENTERED 且非当前领取人 → 拒绝（不可查看他人的已录入质检单）
+     *   6. CONFIRMED → 只有工单执行人和 view-all 可查看
+     *
+     * 列表和详情共用此方法，确保一致的权限语义。
+     * 不存在的数据返回 "数据不存在"，存在但无权限返回 "无权访问"。
      */
     @Override
     public void validateInspectionOwnershipForRead(Long inspectionId) {
@@ -191,26 +199,52 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
         if (inspection == null) {
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
         }
-        if (inspection.getWorkOrderId() == null) {
-            throw new BaseException("质检单未关联工单");
-        }
-        ProWorkOrder order = proWorkOrderMapper.selectById(inspection.getWorkOrderId());
-        if (order == null) {
-            throw new BaseException("工单不存在");
-        }
+        validateInspectionReadPermission(inspection);
+    }
+
+    /**
+     * 对已加载的质检单实体执行读取权限校验。
+     * 可供列表查询和详情查询共用。
+     */
+    private void validateInspectionReadPermission(QmsInspection inspection) {
         Long currentUserId = BaseContext.getCurrentId();
-        // 工单执行人可以查看自己工单的质检单
-        if (currentUserId.equals(order.getAssigneeUserId())) {
-            return;
-        }
-        // PENDING 或 ENTERED 的任务：质检员可查看（inspection:view 权限已在 Controller 验证）
         String status = inspection.getStatus();
-        if (InspectionStatus.PENDING.getCode().equals(status)
-                || InspectionStatus.ENTERED.getCode().equals(status)) {
+
+        // 1. 工单执行人可以查看自己工单关联的所有质检单
+        if (inspection.getWorkOrderId() != null) {
+            ProWorkOrder order = proWorkOrderMapper.selectById(inspection.getWorkOrderId());
+            if (order != null && currentUserId.equals(order.getAssigneeUserId())) {
+                return;
+            }
+        }
+
+        // 2. 当前领取人可以查看自己领取/录入的质检单
+        if (inspection.getInspectorUserId() != null
+                && inspection.getInspectorUserId().equals(currentUserId)) {
             return;
         }
-        // CONFIRMED 任务非工单执行人不可查看
-        throw new BaseException("您无权查看此质检单");
+
+        // 3. PENDING 未领取 → 需 view-pending 权限
+        if (InspectionStatus.PENDING.getCode().equals(status)) {
+            if (!permissionService.hasPermission(currentUserId,
+                    PermissionConstant.APP_INSPECTION_VIEW_PENDING)) {
+                throw new com.bikeassembly.exception.ForbiddenException("您没有查看待检任务的权限");
+            }
+            return;
+        }
+
+        // 4. ENTERED 且非当前领取人 → 只有 view-all 可查看（Controller 已校验，这里兜底）
+        if (InspectionStatus.ENTERED.getCode().equals(status)) {
+            throw new com.bikeassembly.exception.ForbiddenException("您无权查看其他质检员的已录入质检单");
+        }
+
+        // 5. CONFIRMED → 只有工单执行人和 view-all 可查看
+        if (InspectionStatus.CONFIRMED.getCode().equals(status)) {
+            throw new com.bikeassembly.exception.ForbiddenException("您无权查看已确认的质检单");
+        }
+
+        // 6. 未知状态，保守拒绝
+        throw new com.bikeassembly.exception.ForbiddenException("您无权查看此质检单");
     }
 
     @Override
@@ -262,13 +296,21 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
             throw new BaseException("质检结果无效：" + result + "，必须为 P/1(合格) 或 F/2(不合格)");
         }
 
-        // 归属校验：只有当前 inspector 可以确认（管理员例外通过 view-all 权限）
+        // 归属校验：只有当前 inspector 可以确认
+        // 管理端通过 ADMIN_INSPECTION_MANAGE 或通配权限可以跨用户确认
+        // 不再使用 APP_INSPECTION_VIEW_ALL 作为管理员例外（避免普通 app 用户借管理端权限语义绕过归属）
         Long currentUserId = BaseContext.getCurrentId();
         if (existing.getInspectorUserId() != null
                 && !existing.getInspectorUserId().equals(currentUserId)) {
-            boolean isAdmin = permissionService.hasPermission(currentUserId,
-                    PermissionConstant.APP_INSPECTION_VIEW_ALL);
-            if (!isAdmin) {
+            boolean isAdminOverride = false;
+            String clientType = BaseContext.getCurrentClientType();
+            if ("admin".equalsIgnoreCase(clientType)) {
+                isAdminOverride = permissionService.hasPermission(currentUserId,
+                        PermissionConstant.ADMIN_INSPECTION_MANAGE)
+                        || permissionService.hasPermission(currentUserId,
+                        PermissionConstant.WILDCARD);
+            }
+            if (!isAdminOverride) {
                 throw new BaseException("只有当前检验人可以确认质检结果");
             }
         }

@@ -11,34 +11,26 @@ export function getProWorkProcessById(id: number) {
   return request.get(`${BASE}/${id}`)
 }
 
-export function createProWorkProcess(data: ProWorkProcess) {
-  return request.post(BASE, data)
-}
-
-export function updateProWorkProcess(id: number, data: ProWorkProcess) {
+export function updateProWorkProcess(id: number, data: { equipmentId?: number; version?: number }) {
   return request.put(`${BASE}/${id}`, data)
 }
 
-export function deleteProWorkProcess(id: number) {
-  return request.delete(`${BASE}/${id}`)
-}
-
-// ==================== V3.4 状态转换操作（支持幂等键） ====================
-
+// ==================== 状态转换操作 ====================
 // qcPassWorkProcess / qcFailWorkProcess 已废弃：
 // 所有质检判定必须通过质检单确认流程（/admin/qms-inspection/{id}/confirm）
 
-/** [幂等保护] 传递 idempotencyKey 防止重复提交 */
-export function reworkStartWorkProcess(id: number, idempotencyKey?: string) {
+/** [幂等保护] 管理端强制返工——需填写原因，不校验工单执行人归属 */
+export function reworkStartWorkProcess(id: number, reason: string, idempotencyKey?: string) {
   return request.put(`${BASE}/${id}/rework-start`, null, {
+    params: { reason },
     headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined
   })
 }
 
-/** [幂等保护] 传递 idempotencyKey 防止重复提交 */
-export function reworkCompleteWorkProcess(id: number, reportQty?: number, idempotencyKey?: string) {
+/** [幂等保护] 管理端强制返工完成——remark 为可选备注 */
+export function reworkCompleteWorkProcess(id: number, remark?: string, idempotencyKey?: string) {
   return request.put(`${BASE}/${id}/rework-complete`, null, {
-    params: { reportQty },
+    params: { remark },
     headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined
   })
 }

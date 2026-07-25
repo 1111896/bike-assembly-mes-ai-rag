@@ -137,28 +137,28 @@ public class AppProWorkProcessController {
 
     /**
      * PUT /app/pro-work-process/{id}/rework-start
-     * 发起返工：REJECTED → REWORK。
+     * 操作员发起返工：REJECTED → REWORK。要求当前用户必须是工单执行人。
      */
     @PutMapping("/{id}/rework-start")
     @RequirePermission(PermissionConstant.APP_WORK_PROCESS_REWORK_START)
     @IdempotencyRequired
     public Result<ProWorkProcessVO> reworkStart(@PathVariable Long id) {
-        log.info("小程序发起返工：processRecordId={}", id);
-        ProWorkProcessVO vo = proWorkProcessService.reworkStart(id);
+        log.info("小程序操作员发起返工：processRecordId={}, userId={}", id, BaseContext.getCurrentId());
+        ProWorkProcessVO vo = proWorkProcessService.operatorReworkStart(id);
         return Result.success(vo);
     }
 
     /**
      * PUT /app/pro-work-process/{id}/rework-complete
-     * 返工完成：REWORK → WAIT_INSPECTION（必须复检）。
-     * 不累加报工数量，只更新状态和生成复检任务。
+     * 操作员返工完成：REWORK → WAIT_INSPECTION（必须复检）。
+     * 要求当前用户必须是工单执行人。不累加报工数量。
      */
     @PutMapping("/{id}/rework-complete")
     @RequirePermission(PermissionConstant.APP_WORK_PROCESS_REWORK_COMPLETE)
     @IdempotencyRequired
     public Result<ProWorkProcessVO> reworkComplete(@PathVariable Long id) {
-        log.info("小程序返工完成：processRecordId={}", id);
-        ProWorkProcessVO vo = proWorkProcessService.reworkComplete(id);
+        log.info("小程序操作员返工完成：processRecordId={}, userId={}", id, BaseContext.getCurrentId());
+        ProWorkProcessVO vo = proWorkProcessService.operatorReworkComplete(id);
         return Result.success(vo);
     }
 }

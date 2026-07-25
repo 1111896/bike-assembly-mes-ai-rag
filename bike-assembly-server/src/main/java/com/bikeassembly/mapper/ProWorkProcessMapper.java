@@ -13,13 +13,18 @@ import java.math.BigDecimal;
 public interface ProWorkProcessMapper extends BaseMapper<ProWorkProcess> {
 
     /**
-     * 分页查询工序记录。
-     * scope=mine 时传入 assigneeUserId（JOIN 工单表匹配指派人和操作人），
-     * 旧版兼容仍支持只传 operatorUserId。
+     * 分页查询工序记录（含操作员姓名，LEFT JOIN sys_user）。
+     * assigneeUserId 不为 null 时过滤工单指派执行人。
+     * 始终 JOIN sys_user 获取 operator 显示名。
      */
     IPage<ProWorkProcess> selectPageByCondition(Page<ProWorkProcess> page,
                                                  @Param("operatorUserId") Long operatorUserId,
                                                  @Param("assigneeUserId") Long assigneeUserId);
+
+    /**
+     * 按 ID 查询工序记录（含操作员姓名，LEFT JOIN sys_user）。
+     */
+    ProWorkProcess selectByIdWithOperator(@Param("processRecordId") Long processRecordId);
 
     /**
      * 原子累加报工数量，带计划数量上限校验。

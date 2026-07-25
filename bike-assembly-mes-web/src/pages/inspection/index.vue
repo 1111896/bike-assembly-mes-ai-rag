@@ -211,6 +211,7 @@ import { computed, reactive, ref } from 'vue'
 import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
 import { useUserStore } from '@/stores/user'
 import { hasPermission, hasAllDataScope } from '@/utils/permission'
+import { idempotencyKey } from '@/utils/idempotencyKey'
 import {
   getInspectionListApi, getInspectionItemListApi,
   enterInspectionResultApi, confirmInspectionApi,
@@ -421,12 +422,16 @@ async function submitResult(): Promise<void> {
   }))
 
   submitting.value = true
+  const inspId = editingInspection.value.inspectionId
+  const idmActionKey = `enter-result-${inspId}`
   try {
+    const key = idempotencyKey.getExisting(idmActionKey) ?? idempotencyKey.getOrCreate(idmActionKey)
     // 更新已有质检单：status 0→1
-    await enterInspectionResultApi(editingInspection.value.inspectionId, {
+    await enterInspectionResultApi(inspId, {
       result: overallResult.value,
       detailsJson: JSON.stringify(details),
-    })
+    }, key)
+    idempotencyKey.clear(idmActionKey)
     uni.showToast({ title: '检验结果已录入', icon: 'success' })
     showResultForm.value = false
     editingInspection.value = null
@@ -447,8 +452,11 @@ async function handleConfirm(insp: QmsInspectionVO): Promise<void> {
     success: async (res) => {
       if (!res.confirm) return
       submitting.value = true
+      const idmActionKey = `confirm-${insp.inspectionId}`
       try {
-        await confirmInspectionApi(insp.inspectionId)
+        const key = idempotencyKey.getExisting(idmActionKey) ?? idempotencyKey.getOrCreate(idmActionKey)
+        await confirmInspectionApi(insp.inspectionId, key)
+        idempotencyKey.clear(idmActionKey)
         uni.showToast({ title: '已确认', icon: 'success' })
         await fetchData()
       } catch {
