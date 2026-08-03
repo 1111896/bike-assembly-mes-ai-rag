@@ -1,6 +1,6 @@
 -- ============================================================
 -- 测试数据库重置脚本
--- 用途：清空所有业务数据，重新执行 init.sql 和全部 migration
+-- 用途：清空所有业务数据，重新执行 init_database.sql（DDL + 系统种子数据）
 -- 可重复执行（幂等）
 -- 执行命令：
 --   mysql -u root -p123456 bike_assembly_mes < sql/test/reset_test_database.sql
@@ -39,24 +39,8 @@ DROP TABLE IF EXISTS `base_item`;
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- ============================================================
--- 执行 init.sql 建表
+-- 执行 init_database.sql 建表（DDL + 系统种子数据，已合并全部旧 migration）
 -- ============================================================
-SOURCE sql/init.sql;
-
--- ============================================================
--- 执行全部 migration（按顺序）
--- ============================================================
-SOURCE sql/migration_add_menu_fields.sql;
-SOURCE sql/migration_add_wechat_fields.sql;
-SOURCE sql/migration_jimureport.sql;
-SOURCE sql/migration_password_policy.sql;
-SOURCE sql/migration_refresh_token.sql;
-SOURCE sql/migration_rbac.sql;
-SOURCE sql/migration_rbac_backfill.sql;
-SOURCE sql/migration_rbac_test_accounts.sql;
-SOURCE sql/migration_state_machine.sql;
-SOURCE sql/migration_v3.4_workflow_state_machine.sql;
-SOURCE sql/migration_v3.5_state_machine_fix.sql;
-SOURCE sql/migration_v3.5_permission_backfill.sql;
+SOURCE sql/init_database.sql;
 
 SELECT '=== Database reset completed ===' AS status;

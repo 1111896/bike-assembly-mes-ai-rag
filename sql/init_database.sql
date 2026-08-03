@@ -435,7 +435,13 @@ CREATE TABLE `qms_inspection` (
   `inspector_user_id` BIGINT NULL COMMENT '检验人ID',
   `inspection_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '检验时间',
   `status` CHAR(1) NOT NULL DEFAULT '0' COMMENT '质检状态: 0=待检验 1=检验中 2=已确认',
+  `inspection_round` INT NOT NULL DEFAULT 1 COMMENT '质检轮次（从1开始，初检=1，复检递增）',
+  `parent_inspection_id` BIGINT NULL COMMENT '上一张质检单ID（复检时关联初检/上一次质检单）',
+  `confirmed_by` VARCHAR(64) NULL COMMENT '确认人',
+  `confirmed_user_id` BIGINT NULL COMMENT '确认人ID',
+  `confirm_time` DATETIME NULL COMMENT '确认时间',
   `version` INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本号',
+  `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `active_task_key` BIGINT GENERATED ALWAYS AS (
     CASE WHEN `status` IN ('0', '1') THEN `process_record_id` ELSE NULL END
   ) STORED COMMENT '活动任务唯一键（生成列）：status=0/1时=process_record_id，status=2时为NULL',

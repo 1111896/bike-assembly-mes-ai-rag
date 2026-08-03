@@ -58,7 +58,6 @@ public abstract class AbstractMySqlContainerIntegrationTest {
                 if (!schemaInitialized) {
                     System.out.println("[IT Base] Initializing shared MySQL schema...");
                     executeSql("sql/init_database.sql");
-                    executeSql("sql/migration_v3.4_workflow_state_machine.sql");
                     schemaInitialized = true;
                     System.out.println("[IT Base] Schema ready (database=" + MYSQL.getDatabaseName() + ")");
                 }

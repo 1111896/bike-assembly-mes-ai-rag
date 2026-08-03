@@ -202,8 +202,7 @@ bike-assembly-mes/
 │   ├── init_database.sql          # ★ 全量初始化DDL + 系统种子数据
 │   ├── dev_seed_full.sql          # ★ 全表演示数据
 │   ├── verify_database.sql        # ★ 数据库验证脚本
-│   ├── MIGRATION_ORDER.md         # 迁移顺序说明
-│   └── migration_v3.*.sql         # 旧库升级迁移脚本
+│   └── README.md                  # 脚本说明与初始化步骤
 │
 ├── docs/                          # 项目文档 ★
 │   ├── 01-项目架构总览.md          # 技术栈、模块结构、分层架构、功能全景
@@ -301,8 +300,7 @@ mysql -u root -p bike_assembly_mes < sql/verify_database.sql
 | `sql/init_database.sql` | **全量初始化DDL**：删除全部表→创建30张表→外键→索引→系统种子数据 |
 | `sql/dev_seed_full.sql` | **全表演示数据**：覆盖6大演示场景 |
 | `sql/verify_database.sql` | **数据库验证**：结构检查+数据完整性+演示数据验证 |
-| `sql/MIGRATION_ORDER.md` | **迁移说明**：各migration用途和执行顺序 |
-| `sql/migration_v3.*.sql` | **旧库升级**：仅用于从旧数据库版本升级，新环境无需执行 |
+| `sql/README.md` | **脚本说明**：初始化步骤、演示账号、维护约定 |
 
 ---
 
@@ -564,7 +562,7 @@ cd bike-assembly-mes-miniapp && npm run test # 小程序
 | [05-数据模型与状态机设计](./docs/05-数据模型与状态机设计.md) | Entity ER图、状态机流转图、DTO/VO规范 |
 | [06-安全与基础设施](./docs/06-安全与基础设施.md) | JWT、RBAC、密码策略、幂等、并发安全 |
 | [07-项目总结文档](./docs/07-项目总结文档.md) | 综合总结：问题、技术、架构、决策、统计 |
-| [数据库脚本说明](./sql/MIGRATION_ORDER.md) | 各 SQL 迁移脚本的用途和执行顺序 |
+| [数据库脚本说明](./sql/README.md) | 初始化步骤、演示账号与脚本维护约定 |
 
 ---
 

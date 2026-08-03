@@ -68,6 +68,36 @@ SELECT 'qms_inspection.version' AS field_check,
 FROM information_schema.COLUMNS
 WHERE table_schema = DATABASE() AND table_name = 'qms_inspection' AND column_name = 'version';
 
+SELECT 'qms_inspection.inspection_round' AS field_check,
+  COUNT(*) AS exists_flag
+FROM information_schema.COLUMNS
+WHERE table_schema = DATABASE() AND table_name = 'qms_inspection' AND column_name = 'inspection_round';
+
+SELECT 'qms_inspection.parent_inspection_id' AS field_check,
+  COUNT(*) AS exists_flag
+FROM information_schema.COLUMNS
+WHERE table_schema = DATABASE() AND table_name = 'qms_inspection' AND column_name = 'parent_inspection_id';
+
+SELECT 'qms_inspection.confirmed_by' AS field_check,
+  COUNT(*) AS exists_flag
+FROM information_schema.COLUMNS
+WHERE table_schema = DATABASE() AND table_name = 'qms_inspection' AND column_name = 'confirmed_by';
+
+SELECT 'qms_inspection.confirmed_user_id' AS field_check,
+  COUNT(*) AS exists_flag
+FROM information_schema.COLUMNS
+WHERE table_schema = DATABASE() AND table_name = 'qms_inspection' AND column_name = 'confirmed_user_id';
+
+SELECT 'qms_inspection.confirm_time' AS field_check,
+  COUNT(*) AS exists_flag
+FROM information_schema.COLUMNS
+WHERE table_schema = DATABASE() AND table_name = 'qms_inspection' AND column_name = 'confirm_time';
+
+SELECT 'qms_inspection.create_time' AS field_check,
+  COUNT(*) AS exists_flag
+FROM information_schema.COLUMNS
+WHERE table_schema = DATABASE() AND table_name = 'qms_inspection' AND column_name = 'create_time';
+
 -- 1.3 关键索引存在性
 SELECT '1.3 关键索引检查' AS '';
 

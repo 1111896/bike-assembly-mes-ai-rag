@@ -13,37 +13,15 @@ SQL_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
 echo "=== Resetting database: $DB_NAME ==="
 
-# Step 1: Drop all tables and recreate from init.sql
-echo "Step 1: Running init.sql..."
-"$MYSQL" -u "$DB_USER" -p"$DB_PASS" "$DB_NAME" < "$SQL_DIR/init.sql" 2>&1
+# Step 1: Drop all tables and recreate from init_database.sql (DDL + 系统种子数据)
+echo "Step 1: Running init_database.sql..."
+"$MYSQL" -u "$DB_USER" -p"$DB_PASS" "$DB_NAME" < "$SQL_DIR/init_database.sql" 2>&1
 if [ $? -ne 0 ]; then
-    echo "ERROR: init.sql failed"
+    echo "ERROR: init_database.sql failed"
     exit 1
 fi
 
-# Step 2: Run all migrations in order
-MIGRATIONS=(
-    "migration_add_menu_fields.sql"
-    "migration_add_wechat_fields.sql"
-    "migration_jimureport.sql"
-    "migration_password_policy.sql"
-    "migration_refresh_token.sql"
-    "migration_rbac.sql"
-    "migration_rbac_backfill.sql"
-    "migration_rbac_test_accounts.sql"
-    "migration_state_machine.sql"
-    "migration_v3.4_workflow_state_machine.sql"
-    "migration_v3.5_state_machine_fix.sql"
-    "migration_v3.5_permission_backfill.sql"
-)
-
-for migration in "${MIGRATIONS[@]}"; do
-    echo "Step: Running $migration..."
-    "$MYSQL" -u "$DB_USER" -p"$DB_PASS" "$DB_NAME" < "$SQL_DIR/$migration" 2>&1
-    if [ $? -ne 0 ]; then
-        echo "WARNING: $migration had errors (may be expected if already applied)"
-    fi
-done
+# 已删除旧 migration 脚本：init_database.sql 已包含全部 DDL 与系统种子数据
 
 echo ""
 echo "=== Database reset completed ==="
