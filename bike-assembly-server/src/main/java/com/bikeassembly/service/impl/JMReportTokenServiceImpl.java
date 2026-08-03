@@ -1,12 +1,9 @@
-package com.bicycle.service;
+package com.bikeassembly.service.impl;
 
 import org.jeecg.modules.jmreport.api.JmReportTokenServiceI;
 import org.springframework.stereotype.Service;
 
-/**
- * @author bicycle
- * @date 2025/1/9 20:44
- */
+
 @Service
 public class JMReportTokenServiceImpl implements JmReportTokenServiceI {
     @Override
