@@ -2,6 +2,7 @@ import { API_BASE_URL, STORAGE_KEYS, SUCCESS_CODE } from '@/constants'
 import type { ApiResult } from '@/types/api'
 import { useUserStore } from '@/stores/user'
 import { cache, type CacheOptions } from './cache'
+import { idempotencyKey } from './idempotencyKey'
 
 /** 缓存策略 */
 export type CachePolicy = 'network-first' | 'cache-first' | 'stale-while-revalidate' | 'no-cache'
@@ -300,6 +301,16 @@ function request<T = unknown>(options: RequestOptions): Promise<T> {
     finalHeader['token'] = token
   }
 
+  // 写请求（POST/PUT/DELETE）自动附加 Idempotency-Key：
+  // 后端幂等键字段上限 128 字符，因此只能用"方法 + URL"生成短键（不能拼接请求体）；
+  // 同一操作重试复用同一把键，成功后清除；业务失败也清除以便修改参数后重试（失败事务已回滚）。
+  const isWriteMethod = method === 'POST' || method === 'PUT' || method === 'DELETE'
+  let idempotencyActionKey = ''
+  if (isWriteMethod) {
+    idempotencyActionKey = `miniapp:${method}:${url}`
+    finalHeader['Idempotency-Key'] = idempotencyKey.getOrCreate(idempotencyActionKey)
+  }
+
   if (showLoading) {
     uni.showLoading({ title: loadingText, mask: true })
   }
@@ -344,12 +355,19 @@ function request<T = unknown>(options: RequestOptions): Promise<T> {
 
           // 请求成功，解析 Result<T>
           if (body && body.code === SUCCESS_CODE) {
+            if (idempotencyActionKey) {
+              idempotencyKey.clear(idempotencyActionKey)
+            }
             resolve(body.data as T)
             return
           }
 
           // 业务错误（code !== 1）
           const errMsg = body?.msg || '请求失败'
+          // 业务失败时清除幂等键（"处理中"除外，需保留同一把键防止并发重试重复执行）
+          if (idempotencyActionKey && !errMsg.includes('处理中')) {
+            idempotencyKey.clear(idempotencyActionKey)
+          }
           uni.showToast({ title: errMsg, icon: 'none', duration: 2000 })
           reject(new Error(errMsg))
         },

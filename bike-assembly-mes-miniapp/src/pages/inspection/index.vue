@@ -194,8 +194,8 @@
           <view v-if="inspectionItemsLoaded && inspectionItems.length === 0" class="empty-items">
             <text class="empty-items-text">该工序暂无质检项标准</text>
           </view>
-          <view v-if="inspectionItems.length > 0 && !allItemsSelected" class="submit-hint">
-            <text class="submit-hint-text">请为所有检验项选择合格/不合格后提交</text>
+          <view v-if="inspectionItems.length > 0 && overallResult === '0'" class="submit-hint">
+            <text class="submit-hint-text">请至少为一个检验项选择合格/不合格后提交</text>
           </view>
           <view v-if="inspectionItemsLoaded && inspectionItems.length === 0" class="form-item overall-manual">
             <text class="form-label">综合判定（该工序暂无质检项标准，可直接判定）</text>
@@ -311,22 +311,16 @@ const selectedWorkOrderLabel = computed(() => {
 })
 
 const overallResult = computed(() => {
-  if (itemResults.value.length === 0) return '0'
-  if (itemResults.value.some((r) => r === 'F')) return 'F'
-  if (itemResults.value.every((r) => r === 'P')) return 'P'
-  return '0'
-})
-
-const allItemsSelected = computed(() => {
-  if (inspectionItems.value.length === 0) return false
-  if (itemResults.value.length !== inspectionItems.value.length) return false
-  return itemResults.value.every((r) => !!r)
+  const selected = itemResults.value.filter((r) => !!r)
+  if (selected.length === 0) return '0'
+  if (selected.includes('F')) return 'F'
+  return 'P'
 })
 
 const canSubmitResult = computed(() => {
   if (!inspectionItemsLoaded.value) return false
   if (inspectionItems.value.length > 0) {
-    return allItemsSelected.value
+    return overallResult.value === 'P' || overallResult.value === 'F'
   }
   return overallManual.value === 'P' || overallManual.value === 'F'
 })
