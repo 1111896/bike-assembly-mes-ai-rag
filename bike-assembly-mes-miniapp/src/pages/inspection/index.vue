@@ -161,14 +161,14 @@
                   <view
                     class="result-opt result-opt--pass"
                     :class="{ 'result-opt--active': itemResults[idx] === 'P' }"
-                    @click="itemResults[idx] = 'P'"
+                    @click="setItemResult(idx, 'P')"
                   >
                     合格
                   </view>
                   <view
                     class="result-opt result-opt--fail"
                     :class="{ 'result-opt--active': itemResults[idx] === 'F' }"
-                    @click="itemResults[idx] = 'F'"
+                    @click="setItemResult(idx, 'F')"
                   >
                     不合格
                   </view>
@@ -193,6 +193,28 @@
 
           <view v-if="inspectionItemsLoaded && inspectionItems.length === 0" class="empty-items">
             <text class="empty-items-text">该工序暂无质检项标准</text>
+          </view>
+          <view v-if="inspectionItems.length > 0 && !allItemsSelected" class="submit-hint">
+            <text class="submit-hint-text">请为所有检验项选择合格/不合格后提交</text>
+          </view>
+          <view v-if="inspectionItemsLoaded && inspectionItems.length === 0" class="form-item overall-manual">
+            <text class="form-label">综合判定（该工序暂无质检项标准，可直接判定）</text>
+            <view class="qc-item-result-toggle">
+              <view
+                class="result-opt result-opt--pass"
+                :class="{ 'result-opt--active': overallManual === 'P' }"
+                @click="overallManual = 'P'"
+              >
+                合格
+              </view>
+              <view
+                class="result-opt result-opt--fail"
+                :class="{ 'result-opt--active': overallManual === 'F' }"
+                @click="overallManual = 'F'"
+              >
+                不合格
+              </view>
+            </view>
           </view>
         </scroll-view>
         <view class="modal-footer">
@@ -251,6 +273,7 @@ const showResultForm = ref(false)
 
 const itemResults = ref<string[]>([])
 const itemActuals = ref<string[]>([])
+const overallManual = ref('')
 
 const summary = computed(() => {
   const total = inspectionList.value.length
@@ -294,11 +317,18 @@ const overallResult = computed(() => {
   return '0'
 })
 
-const canSubmitResult = computed(() => {
+const allItemsSelected = computed(() => {
   if (inspectionItems.value.length === 0) return false
   if (itemResults.value.length !== inspectionItems.value.length) return false
-  if (itemResults.value.some((r) => !r)) return false
-  return true
+  return itemResults.value.every((r) => !!r)
+})
+
+const canSubmitResult = computed(() => {
+  if (!inspectionItemsLoaded.value) return false
+  if (inspectionItems.value.length > 0) {
+    return allItemsSelected.value
+  }
+  return overallManual.value === 'P' || overallManual.value === 'F'
 })
 
 onShow(() => {
@@ -388,6 +418,7 @@ async function openResultForm(insp: QmsInspectionVO): Promise<void> {
   editingInspection.value = insp
   itemResults.value = []
   itemActuals.value = []
+  overallManual.value = ''
   inspectionItems.value = []
   inspectionItemsLoaded.value = false
   showResultForm.value = true
@@ -410,21 +441,33 @@ async function openResultForm(insp: QmsInspectionVO): Promise<void> {
   }
 }
 
+function setItemResult(idx: number, value: 'P' | 'F'): void {
+  const next = [...itemResults.value]
+  next[idx] = value
+  itemResults.value = next
+}
+
 async function submitResult(): Promise<void> {
   if (!canSubmitResult.value || !editingInspection.value) return
 
-  const details: InspectionDetailItem[] = inspectionItems.value.map((item, idx) => ({
-    itemName: item.itemName,
-    standard: item.standard || '',
-    result: itemResults.value[idx] as 'P' | 'F',
-    actual: itemActuals.value[idx] || '',
-  }))
+  const hasItems = inspectionItems.value.length > 0
+  const result = hasItems ? overallResult.value : overallManual.value
+  if (result !== 'P' && result !== 'F') return
+
+  const details: InspectionDetailItem[] = hasItems
+    ? inspectionItems.value.map((item, idx) => ({
+        itemName: item.itemName,
+        standard: item.standard || '',
+        result: itemResults.value[idx] as 'P' | 'F',
+        actual: itemActuals.value[idx] || '',
+      }))
+    : []
 
   submitting.value = true
   try {
     // 更新已有质检单：status 0→1
     await enterInspectionResultApi(editingInspection.value.inspectionId, {
-      result: overallResult.value,
+      result,
       detailsJson: JSON.stringify(details),
     })
     uni.showToast({ title: '检验结果已录入', icon: 'success' })
@@ -1023,5 +1066,21 @@ async function handleConfirm(insp: QmsInspectionVO): Promise<void> {
 .empty-items-text {
   font-size: 26rpx;
   color: #a7b1c2;
+}
+
+.overall-manual {
+  margin-top: 8rpx;
+}
+
+.submit-hint {
+  padding: 16rpx 20rpx;
+  margin-top: 8rpx;
+  border-radius: 12rpx;
+  background: #fff7ed;
+}
+
+.submit-hint-text {
+  font-size: 24rpx;
+  color: #d97706;
 }
 </style>
