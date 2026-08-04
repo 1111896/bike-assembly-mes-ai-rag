@@ -333,9 +333,13 @@ export MYSQL_PASSWORD=your_password
 | `JWT_ADMIN_SECRET` | 管理端 JWT 签名密钥（≥32字符） |
 | `JWT_APP_SECRET` | 小程序端 JWT 签名密钥（≥32字符） |
 | `WECHAT_APP_ID` | 微信小程序 AppID |
-| `WECHAT_SECRET` | 微信小程序 Secret |
+| `WECHAT_APP_SECRET` | 微信小程序 Secret |
+| `DEEPSEEK_API_KEY` | DeepSeek API Key（可选，当前未启用 AI 功能） |
 
-开发环境可使用任意字符串作为 JWT 密钥。生产环境启动时 `JwtSecretValidator` 会校验密钥安全性。
+开发环境 JWT 已内置 dev 占位密钥（见 `application-dev.yml`），无需额外配置；
+微信真实凭据与生产 JWT 密钥必须通过环境变量或 `application-local.yml`（已被 gitignore）提供。
+生产环境启动时 `JwtSecretValidator` 会校验密钥安全性。
+完整变量清单见仓库根目录 `.env.example`。
 
 ### 启动
 

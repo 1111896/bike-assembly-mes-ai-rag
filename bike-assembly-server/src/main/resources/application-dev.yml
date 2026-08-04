@@ -6,6 +6,14 @@ app:
     # false → 完全禁用 MQ 基础设施，启动不依赖 RabbitMQ
     enabled: false
 
+# 开发环境 JWT 占位密钥（仅 dev profile 使用，生产必须通过 JWT_ADMIN_SECRET/JWT_APP_SECRET 注入）
+bike:
+  jwt:
+    admin:
+      secret-key: dev-admin-secret-key-0123456789abcdefghijklmnopqrstuv
+    app:
+      secret-key: dev-app-secret-key-0123456789abcdefghijklmnopqrstuv
+
 spring:
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
