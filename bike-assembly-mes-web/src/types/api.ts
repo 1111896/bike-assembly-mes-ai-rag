@@ -92,11 +92,16 @@ export interface ProWorkProcess {
   processId?: number
   equipmentId?: number
   operator: string
+  operatorUserId?: number
   startTime: string
   endTime: string
   reportQty: number
   qcResult: string
+  qcResultNote?: string
   status: string
+  stepSeq?: number
+  reworkCount?: number
+  version?: number
   createTime?: string
 }
 
@@ -127,11 +132,19 @@ export interface QmsInspection {
   inspectionNo: string
   workOrderId?: number
   processId?: number
+  processRecordId?: number
   result: string
   detailsJson: string
   inspector: string
   inspectionTime: string
   status: string
+  inspectionRound?: number
+  parentInspectionId?: number
+  confirmedBy?: string
+  confirmedUserId?: number
+  confirmTime?: string
+  version?: number
+  createTime?: string
 }
 
 // ==================== 工序 ====================

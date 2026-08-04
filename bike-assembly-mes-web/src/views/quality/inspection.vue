@@ -1,187 +1,145 @@
 <template>
-  <PageContainer title="质检单">
-    <template #header>
-      <el-button type="primary" @click="handleAdd">
-        <el-icon><Plus /></el-icon> 新增质检单
-      </el-button>
-    </template>
-
-    <!-- 搜索栏 -->
+  <PageContainer title="质检单管理">
     <div class="search-bar">
-      <el-input v-model="searchForm.inspectionNo" placeholder="质检单号" clearable />
-      <el-input v-model="searchForm.itemName" placeholder="物料名称" clearable />
-      <el-input v-model="searchForm.inspector" placeholder="检验员" clearable />
+      <el-input v-model="searchForm.inspectionNo" placeholder="质检单号" clearable style="width:180px" @keyup.enter="handleSearch" />
+      <el-input v-model="searchForm.itemName" placeholder="物料名称" clearable style="width:160px" @keyup.enter="handleSearch" />
+      <el-input v-model="searchForm.inspector" placeholder="检验人" clearable style="width:140px" @keyup.enter="handleSearch" />
       <el-button type="primary" @click="handleSearch">查询</el-button>
       <el-button @click="resetSearch">重置</el-button>
     </div>
 
-    <!-- 表格 -->
-    <el-table :data="tableData" border stripe v-loading="loading" style="width: 100%">
-      <el-table-column prop="inspectionId" label="ID" width="80" />
-      <el-table-column prop="inspectionNo" label="质检单号" width="180" />
-      <el-table-column prop="workOrderId" label="关联工单ID" width="120" />
-      <el-table-column prop="processId" label="工序ID" width="100" />
-      <el-table-column prop="result" label="检验结果" width="100">
+    <el-table :data="tableData" v-loading="loading" border stripe empty-text="暂无数据">
+      <el-table-column prop="inspectionNo" label="质检单号" min-width="180" />
+      <el-table-column prop="workOrderId" label="工单ID" width="90" />
+      <el-table-column prop="processId" label="工序ID" width="90" />
+      <el-table-column prop="inspectionRound" label="轮次" width="70" />
+      <el-table-column prop="inspector" label="检验人" width="110" />
+      <el-table-column prop="inspectionTime" label="检验时间" min-width="160" />
+      <el-table-column label="结果" width="90">
         <template #default="{ row }">
-          <el-tag :type="resultTagType(row.result)" size="small">
-            {{ resultLabel(row.result) }}
-          </el-tag>
+          <el-tag :type="resultTagType(row.result)" size="small">{{ resultLabel(row.result) }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="inspector" label="检验员" width="120" />
-      <el-table-column prop="inspectionTime" label="检验时间" width="180" />
-      <el-table-column prop="status" label="状态" width="100">
+      <el-table-column label="状态" width="90">
         <template #default="{ row }">
-          <el-tag>
-            {{ inspectionStatusLabel(row.status) }}
-          </el-tag>
+          <el-tag :type="statusTagType(row.status)" size="small">{{ statusLabel(row.status) }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" min-width="150" fixed="right">
+      <el-table-column label="操作" min-width="200" fixed="right">
         <template #default="{ row }">
-          <el-button type="primary" link size="small" @click="handleEdit(row)">编辑</el-button>
-          <el-popconfirm title="确定删除该质检单吗？" @confirm="handleDelete(row.inspectionId!)">
-            <template #reference>
-              <el-button type="danger" link size="small">删除</el-button>
-            </template>
-          </el-popconfirm>
+          <el-button v-if="row.status === '0'" type="primary" link size="small" @click="openResultDialog(row)">录入结果</el-button>
+          <el-button v-if="row.status === '1'" type="success" link size="small" @click="handleConfirm(row)">确认</el-button>
+          <el-button type="info" link size="small" @click="openDetail(row)">详情</el-button>
         </template>
       </el-table-column>
     </el-table>
 
-    <!-- V2.3 分页 -->
     <div class="pagination-bar">
       <el-pagination
         v-model:current-page="query.page"
         v-model:page-size="query.size"
         :total="total"
-        :page-sizes="[15, 30, 50, 100]"
-        layout="total, sizes, prev, pager, next, jumper"
+        layout="total, prev, pager, next, sizes"
+        :page-sizes="[10, 15, 20, 50]"
         @current-change="fetchList"
-        @size-change="fetchList"
+        @size-change="handleSizeChange"
       />
     </div>
 
-    <!-- 新增/编辑对话框 -->
-    <el-dialog
-      v-model="dialogVisible"
-      :title="isEdit ? '编辑质检单' : '新增质检单'"
-      width="560px"
-      :close-on-click-modal="false"
-    >
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="80px">
-        <el-form-item label="质检单号" prop="inspectionNo">
-          <el-input v-model="form.inspectionNo" placeholder="请输入质检单号" />
+    <!-- 录入质检结果 -->
+    <el-dialog v-model="resultDialogVisible" title="录入质检结果" width="660px" :close-on-click-modal="false">
+      <el-form label-width="90px">
+        <el-form-item label="质检单号">
+          <span>{{ currentRow?.inspectionNo }}</span>
         </el-form-item>
-        <el-form-item label="关联工单ID" prop="workOrderId">
-          <el-input-number v-model="form.workOrderId" :min="1" placeholder="请输入关联工单ID" style="width: 100%" />
-        </el-form-item>
-        <el-form-item label="工序ID" prop="processId">
-          <el-input-number v-model="form.processId" :min="1" placeholder="请输入工序ID" style="width: 100%" />
-        </el-form-item>
-        <el-form-item label="检验结果" prop="result">
-          <el-select v-model="form.result" placeholder="请选择检验结果" style="width: 100%">
-            <el-option label="合格(P)" value="P" />
-            <el-option label="不合格(F)" value="F" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="检验员" prop="inspector">
-          <el-input v-model="form.inspector" placeholder="请输入检验员" />
-        </el-form-item>
-        <el-form-item label="检验时间" prop="inspectionTime">
-          <el-date-picker
-            v-model="form.inspectionTime"
-            type="datetime"
-            placeholder="请选择检验时间"
-            value-format="YYYY-MM-DD HH:mm:ss"
-            style="width: 100%"
-          />
-        </el-form-item>
-        <el-form-item label="明细JSON" prop="detailsJson">
-          <el-input v-model="form.detailsJson" type="textarea" :rows="3" placeholder="请输入质检明细JSON" />
-        </el-form-item>
-        <el-form-item label="状态" prop="status">
-          <el-radio-group v-model="form.status">
-            <el-radio value="0">启用</el-radio>
-            <el-radio value="1">禁用</el-radio>
+        <el-form-item label="检验结论" required>
+          <el-radio-group v-model="form.result">
+            <el-radio value="P">合格</el-radio>
+            <el-radio value="F">不合格</el-radio>
           </el-radio-group>
+        </el-form-item>
+
+        <el-form-item v-if="items.length > 0" label="质检项">
+          <el-table :data="items" border size="small" max-height="320">
+            <el-table-column prop="itemName" label="质检项" min-width="130" />
+            <el-table-column prop="standard" label="标准" min-width="150" show-overflow-tooltip />
+            <el-table-column label="结果" width="150">
+              <template #default="{ row }">
+                <el-radio-group v-model="itemResults[row.inspectionItemId!]">
+                  <el-radio value="P">合格</el-radio>
+                  <el-radio value="F">不合格</el-radio>
+                </el-radio-group>
+              </template>
+            </el-table-column>
+            <el-table-column label="备注" width="150">
+              <template #default="{ row }">
+                <el-input v-model="itemNotes[row.inspectionItemId!]" placeholder="实测情况" size="small" />
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-form-item>
+
+        <el-form-item v-else label="明细JSON">
+          <el-input v-model="form.detailsJson" type="textarea" :rows="5" placeholder='[] 或 [{"itemName":"...","result":"P"}]' />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSubmit" :loading="submitting">确定</el-button>
+        <el-button @click="resultDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="submitting" @click="submitResult">提交</el-button>
       </template>
+    </el-dialog>
+
+    <!-- 质检单详情 -->
+    <el-dialog v-model="detailDialogVisible" title="质检单详情" width="760px">
+      <el-descriptions :column="2" border>
+        <el-descriptions-item label="质检单号">{{ currentRow?.inspectionNo }}</el-descriptions-item>
+        <el-descriptions-item label="轮次">{{ currentRow?.inspectionRound ?? '-' }}</el-descriptions-item>
+        <el-descriptions-item label="工单ID">{{ currentRow?.workOrderId }}</el-descriptions-item>
+        <el-descriptions-item label="工序ID">{{ currentRow?.processId ?? '-' }}</el-descriptions-item>
+        <el-descriptions-item label="检验人">{{ currentRow?.inspector || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="检验时间">{{ currentRow?.inspectionTime || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="结果">{{ resultLabel(currentRow?.result ?? '') }}</el-descriptions-item>
+        <el-descriptions-item label="状态">{{ statusLabel(currentRow?.status ?? '') }}</el-descriptions-item>
+        <el-descriptions-item label="确认人">{{ currentRow?.confirmedBy || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="确认时间">{{ currentRow?.confirmTime || '-' }}</el-descriptions-item>
+      </el-descriptions>
+      <div class="detail-json">
+        <pre>{{ detailJsonText }}</pre>
+      </div>
     </el-dialog>
   </PageContainer>
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
-import type { FormInstance, FormRules } from 'element-plus'
+import { onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
-import { getQmsInspectionList, createQmsInspection, updateQmsInspection, deleteQmsInspection } from '@/api/qmsInspection'
-import type { QmsInspection } from '@/types/api'
+import {
+  getQmsInspectionList,
+  enterInspectionResult,
+  confirmInspection,
+  type EnterInspectionResultPayload
+} from '@/api/qmsInspection'
+import { getQmsInspectionItemList } from '@/api/qmsInspectionItem'
+import { idempotencyKey } from '@/utils/idempotencyKey'
+import type { QmsInspection, QmsInspectionItem } from '@/types/api'
 
 const tableData = ref<QmsInspection[]>([])
-const loading = ref(false)
 const total = ref(0)
-const dialogVisible = ref(false)
-const isEdit = ref(false)
+const loading = ref(false)
 const submitting = ref(false)
-const formRef = ref<FormInstance>()
-const editId = ref<number>()
 
-const query = reactive({
-  page: 1,
-  size: 15
-})
+const query = reactive({ page: 1, size: 15 })
+const searchForm = reactive({ inspectionNo: '', itemName: '', inspector: '' })
 
-const searchForm = reactive({
-  inspectionNo: '',
-  itemName: '',
-  inspector: ''
-})
-
-const form = reactive<QmsInspection>({
-  inspectionNo: '',
-  workOrderId: undefined,
-  processId: undefined,
-  result: '',
-  detailsJson: '',
-  inspector: '',
-  inspectionTime: '',
-  status: '0'
-})
-
-const rules: FormRules = {
-  inspectionNo: [{ required: true, message: '请输入质检单号', trigger: 'blur' }],
-  workOrderId: [{ required: true, message: '请选择关联工单', trigger: 'change' }],
-  status: [{ required: true, message: '请选择状态', trigger: 'change' }]
-}
-
-const inspectionStatusMap: Record<string, string> = {
-  '0': '待检',
-  '1': '已录入',
-  '2': '已确认',
-}
-
-function inspectionStatusLabel(status: string) {
-  return inspectionStatusMap[status] || '未知'
-}
-
-
-function resultTagType(result: string): 'success' | 'danger' | 'warning' | 'info' {
-  if (result === 'P') return 'success'
-  if (result === 'F') return 'danger'
-  return 'info'
-}
-
-function resultLabel(result: string): string {
-  if (result === 'P') return '合格'
-  if (result === 'F') return '不合格'
-  return result || '未检验'
-}
+const resultDialogVisible = ref(false)
+const detailDialogVisible = ref(false)
+const currentRow = ref<QmsInspection>()
+const items = ref<QmsInspectionItem[]>([])
+const itemResults = reactive<Record<number, string>>({})
+const itemNotes = reactive<Record<number, string>>({})
+const form = reactive({ result: '', detailsJson: '[]' })
+const detailJsonText = ref('')
 
 onMounted(() => {
   fetchList()
@@ -190,11 +148,24 @@ onMounted(() => {
 async function fetchList() {
   loading.value = true
   try {
-    const res = await getQmsInspectionList({ page: query.page, size: query.size, ...searchForm })
+    const params: Record<string, unknown> = { page: query.page, size: query.size }
+    Object.keys(searchForm).forEach((k) => {
+      const value = (searchForm as Record<string, string>)[k]
+      if (value) params[k] = value
+    })
+    const res = await getQmsInspectionList(params)
     tableData.value = Array.isArray(res?.records) ? res.records : []
     total.value = res?.total ?? 0
-  } catch { /* 已在 request 拦截器中处理 */ }
-  finally { loading.value = false }
+  } catch {
+    // 错误已由 request 拦截器统一提示
+  } finally {
+    loading.value = false
+  }
+}
+
+function handleSearch() {
+  query.page = 1
+  fetchList()
 }
 
 function resetSearch() {
@@ -205,67 +176,172 @@ function resetSearch() {
   fetchList()
 }
 
-function handleSearch() {
+function handleSizeChange() {
   query.page = 1
   fetchList()
 }
 
-function resetForm() {
-  form.inspectionNo = ''
-  form.workOrderId = undefined
-  form.processId = undefined
+async function openResultDialog(row: QmsInspection) {
+  currentRow.value = row
   form.result = ''
-  form.detailsJson = ''
-  form.inspector = ''
-  form.inspectionTime = ''
-  form.status = '0'
+  form.detailsJson = '[]'
+  Object.keys(itemResults).forEach((k) => delete itemResults[Number(k)])
+  Object.keys(itemNotes).forEach((k) => delete itemNotes[Number(k)])
+  items.value = []
+
+  // 按工序加载质检项，逐项录入；无质检项时退回 JSON 录入
+  if (row.processId != null) {
+    try {
+      const res = await getQmsInspectionItemList({ page: 1, size: 500 })
+      const list = Array.isArray(res?.records) ? res.records : []
+      items.value = list.filter((it) => it.processId === row.processId && it.status === '0')
+    } catch {
+      items.value = []
+    }
+  }
+  resultDialogVisible.value = true
 }
 
-function handleAdd() {
-  isEdit.value = false
-  editId.value = undefined
-  resetForm()
-  dialogVisible.value = true
+function buildDetailsJson(): string | null {
+  if (items.value.length > 0) {
+    const missing = items.value.some((it) => !itemResults[it.inspectionItemId!])
+    if (missing) {
+      ElMessage.warning('请为每个质检项选择合格/不合格')
+      return null
+    }
+    const arr = items.value.map((it) => ({
+      itemName: it.itemName,
+      standard: it.standard || '',
+      result: itemResults[it.inspectionItemId!] || '',
+      note: itemNotes[it.inspectionItemId!] || ''
+    }))
+    return JSON.stringify(arr)
+  }
+  try {
+    const parsed = JSON.parse(form.detailsJson || '[]')
+    if (!Array.isArray(parsed)) throw new Error('not array')
+    return JSON.stringify(parsed)
+  } catch {
+    ElMessage.warning('明细JSON格式不正确，应为数组')
+    return null
+  }
 }
 
-function handleEdit(row: QmsInspection) {
-  isEdit.value = true
-  editId.value = row.inspectionId
-  form.inspectionNo = row.inspectionNo
-  form.workOrderId = row.workOrderId
-  form.processId = row.processId
-  form.result = row.result
-  form.detailsJson = row.detailsJson
-  form.inspector = row.inspector
-  form.inspectionTime = row.inspectionTime || ''
-  form.status = row.status
-  dialogVisible.value = true
-}
+async function submitResult() {
+  if (!currentRow.value) return
+  if (!form.result) {
+    ElMessage.warning('请选择检验结论：合格或不合格')
+    return
+  }
+  const detailsJson = buildDetailsJson()
+  if (detailsJson == null) return
 
-async function handleSubmit() {
-  const valid = await formRef.value?.validate().catch(() => false)
-  if (!valid) return
-
+  const id = currentRow.value.inspectionId!
+  const idmActionKey = `inspection-result-${id}`
   submitting.value = true
   try {
-    if (isEdit.value && editId.value) {
-      await updateQmsInspection(editId.value, { ...form })
-      ElMessage.success('编辑成功')
-    } else {
-      await createQmsInspection({ ...form })
-      ElMessage.success('新增成功')
-    }
-    dialogVisible.value = false
+    const key = idempotencyKey.getExisting(idmActionKey) ?? idempotencyKey.getOrCreate(idmActionKey)
+    const payload: EnterInspectionResultPayload = { result: form.result, detailsJson }
+    await enterInspectionResult(id, payload, key)
+    idempotencyKey.clear(idmActionKey)
+    ElMessage.success('质检结果已录入')
+    resultDialogVisible.value = false
     fetchList()
-  } catch { /* 已在 request 拦截器中处理 */ }
-  finally { submitting.value = false }
+  } catch {
+    // 错误已由 request 拦截器统一提示
+  } finally {
+    submitting.value = false
+  }
 }
 
-async function handleDelete(id: number) {
+async function handleConfirm(row: QmsInspection) {
   try {
-    await deleteQmsInspection(id)
-    ElMessage.success('删除成功')
+    await ElMessageBox.confirm(
+      `确认质检单 ${row.inspectionNo} 的结果吗？确认后将联动更新工序状态并解锁下一道工序。`,
+      '确认质检',
+      { type: 'warning', confirmButtonText: '确认', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+
+  const idmActionKey = `inspection-confirm-${row.inspectionId!}`
+  try {
+    const key = idempotencyKey.getExisting(idmActionKey) ?? idempotencyKey.getOrCreate(idmActionKey)
+    await confirmInspection(row.inspectionId!, key)
+    idempotencyKey.clear(idmActionKey)
+    ElMessage.success('质检已确认')
     fetchList()
-  } catch { /* 已在 request 拦截器中处理 */ }
+  } catch {
+    // 错误已由 request 拦截器统一提示
+  }
+}
+
+function openDetail(row: QmsInspection) {
+  currentRow.value = row
+  try {
+    const parsed = JSON.parse(row.detailsJson || '[]')
+    detailJsonText.value = JSON.stringify(parsed, null, 2)
+  } catch {
+    detailJsonText.value = row.detailsJson || '[]'
+  }
+  detailDialogVisible.value = true
+}
+
+function statusLabel(status: string): string {
+  const map: Record<string, string> = { '0': '待检验', '1': '已录入', '2': '已确认' }
+  return map[status] || '未知'
+}
+
+function statusTagType(status: string): 'warning' | 'primary' | 'success' | 'info' {
+  if (status === '0') return 'warning'
+  if (status === '1') return 'primary'
+  if (status === '2') return 'success'
+  return 'info'
+}
+
+function resultLabel(result: string): string {
+  if (result === 'P' || result === '1') return '合格'
+  if (result === 'F' || result === '2') return '不合格'
+  if (result === '0') return '待检'
+  return '未检验'
+}
+
+function resultTagType(result: string): 'success' | 'danger' | 'info' {
+  if (result === 'P' || result === '1') return 'success'
+  if (result === 'F' || result === '2') return 'danger'
+  return 'info'
 }
 </script>
+
+<style scoped>
+.search-bar {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.pagination-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+
+.detail-json {
+  margin-top: 14px;
+  max-height: 300px;
+  overflow: auto;
+  background: #f6f8fb;
+  border-radius: 6px;
+  padding: 12px;
+}
+
+.detail-json pre {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+</style>
