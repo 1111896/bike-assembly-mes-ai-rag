@@ -2036,8 +2036,6 @@ tags:
     description: 安全培训
   - name: report
     description: 报表查询与导出
-  - name: jimu-report
-    description: JimuReport 集成
   - name: message-test
     description: RabbitMQ 消息测试
 paths:
@@ -6175,25 +6173,6 @@ paths:
               schema:
                 type: string
                 format: binary
-  /admin/report/jimu/url:
-    get:
-      tags:
-        - jimu-report
-      summary: 获取 JimuReport 集成 URL
-      description: 获取积木报表集成页面地址
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/Result'
-                  - type: object
-                    properties:
-                      data:
-                        type: string
-                        description: JimuReport URL
   /admin/message-test/work-order:
     post:
       tags:
