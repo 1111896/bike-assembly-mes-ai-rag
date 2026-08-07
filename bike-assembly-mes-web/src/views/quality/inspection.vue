@@ -1,11 +1,12 @@
 <template>
-  <PageContainer title="质检单管理">
+  <PageContainer title="质检单总览（只读）">
     <div class="search-bar">
       <el-input v-model="searchForm.inspectionNo" placeholder="质检单号" clearable style="width:180px" @keyup.enter="handleSearch" />
       <el-input v-model="searchForm.itemName" placeholder="物料名称" clearable style="width:160px" @keyup.enter="handleSearch" />
       <el-input v-model="searchForm.inspector" placeholder="检验人" clearable style="width:140px" @keyup.enter="handleSearch" />
       <el-button type="primary" @click="handleSearch">查询</el-button>
       <el-button @click="resetSearch">重置</el-button>
+      <el-tag type="info" size="small" style="align-self:center">质检录入/确认在小程序端操作</el-tag>
     </div>
 
     <el-table :data="tableData" v-loading="loading" border stripe empty-text="暂无数据">
@@ -25,10 +26,8 @@
           <el-tag :type="statusTagType(row.status)" size="small">{{ statusLabel(row.status) }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" min-width="200" fixed="right">
+      <el-table-column label="操作" width="100" fixed="right">
         <template #default="{ row }">
-          <el-button v-if="row.status === '0'" type="primary" link size="small" @click="openResultDialog(row)">录入结果</el-button>
-          <el-button v-if="row.status === '1'" type="success" link size="small" @click="handleConfirm(row)">确认</el-button>
           <el-button type="info" link size="small" @click="openDetail(row)">详情</el-button>
         </template>
       </el-table-column>
@@ -46,50 +45,7 @@
       />
     </div>
 
-    <!-- 录入质检结果 -->
-    <el-dialog v-model="resultDialogVisible" title="录入质检结果" width="660px" :close-on-click-modal="false">
-      <el-form label-width="90px">
-        <el-form-item label="质检单号">
-          <span>{{ currentRow?.inspectionNo }}</span>
-        </el-form-item>
-        <el-form-item label="检验结论" required>
-          <el-radio-group v-model="form.result">
-            <el-radio value="P">合格</el-radio>
-            <el-radio value="F">不合格</el-radio>
-          </el-radio-group>
-        </el-form-item>
-
-        <el-form-item v-if="items.length > 0" label="质检项">
-          <el-table :data="items" border size="small" max-height="320">
-            <el-table-column prop="itemName" label="质检项" min-width="130" />
-            <el-table-column prop="standard" label="标准" min-width="150" show-overflow-tooltip />
-            <el-table-column label="结果" width="150">
-              <template #default="{ row }">
-                <el-radio-group v-model="itemResults[row.inspectionItemId!]">
-                  <el-radio value="P">合格</el-radio>
-                  <el-radio value="F">不合格</el-radio>
-                </el-radio-group>
-              </template>
-            </el-table-column>
-            <el-table-column label="备注" width="150">
-              <template #default="{ row }">
-                <el-input v-model="itemNotes[row.inspectionItemId!]" placeholder="实测情况" size="small" />
-              </template>
-            </el-table-column>
-          </el-table>
-        </el-form-item>
-
-        <el-form-item v-else label="明细JSON">
-          <el-input v-model="form.detailsJson" type="textarea" :rows="5" placeholder='[] 或 [{"itemName":"...","result":"P"}]' />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="resultDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="submitting" @click="submitResult">提交</el-button>
-      </template>
-    </el-dialog>
-
-    <!-- 质检单详情 -->
+    <!-- 质检单详情（只读） -->
     <el-dialog v-model="detailDialogVisible" title="质检单详情" width="760px">
       <el-descriptions :column="2" border>
         <el-descriptions-item label="质检单号">{{ currentRow?.inspectionNo }}</el-descriptions-item>
@@ -112,33 +68,19 @@
 
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
-import {
-  getQmsInspectionList,
-  enterInspectionResult,
-  confirmInspection,
-  type EnterInspectionResultPayload
-} from '@/api/qmsInspection'
-import { getQmsInspectionItemList } from '@/api/qmsInspectionItem'
-import { idempotencyKey } from '@/utils/idempotencyKey'
-import type { QmsInspection, QmsInspectionItem } from '@/types/api'
+import { getQmsInspectionList } from '@/api/qmsInspection'
+import type { QmsInspection } from '@/types/api'
 
 const tableData = ref<QmsInspection[]>([])
 const total = ref(0)
 const loading = ref(false)
-const submitting = ref(false)
 
 const query = reactive({ page: 1, size: 15 })
 const searchForm = reactive({ inspectionNo: '', itemName: '', inspector: '' })
 
-const resultDialogVisible = ref(false)
 const detailDialogVisible = ref(false)
 const currentRow = ref<QmsInspection>()
-const items = ref<QmsInspectionItem[]>([])
-const itemResults = reactive<Record<number, string>>({})
-const itemNotes = reactive<Record<number, string>>({})
-const form = reactive({ result: '', detailsJson: '[]' })
 const detailJsonText = ref('')
 
 onMounted(() => {
@@ -179,102 +121,6 @@ function resetSearch() {
 function handleSizeChange() {
   query.page = 1
   fetchList()
-}
-
-async function openResultDialog(row: QmsInspection) {
-  currentRow.value = row
-  form.result = ''
-  form.detailsJson = '[]'
-  Object.keys(itemResults).forEach((k) => delete itemResults[Number(k)])
-  Object.keys(itemNotes).forEach((k) => delete itemNotes[Number(k)])
-  items.value = []
-
-  // 按工序加载质检项，逐项录入；无质检项时退回 JSON 录入
-  if (row.processId != null) {
-    try {
-      const res = await getQmsInspectionItemList({ page: 1, size: 500 })
-      const list = Array.isArray(res?.records) ? res.records : []
-      items.value = list.filter((it) => it.processId === row.processId && it.status === '0')
-    } catch {
-      items.value = []
-    }
-  }
-  resultDialogVisible.value = true
-}
-
-function buildDetailsJson(): string | null {
-  if (items.value.length > 0) {
-    const missing = items.value.some((it) => !itemResults[it.inspectionItemId!])
-    if (missing) {
-      ElMessage.warning('请为每个质检项选择合格/不合格')
-      return null
-    }
-    const arr = items.value.map((it) => ({
-      itemName: it.itemName,
-      standard: it.standard || '',
-      result: itemResults[it.inspectionItemId!] || '',
-      note: itemNotes[it.inspectionItemId!] || ''
-    }))
-    return JSON.stringify(arr)
-  }
-  try {
-    const parsed = JSON.parse(form.detailsJson || '[]')
-    if (!Array.isArray(parsed)) throw new Error('not array')
-    return JSON.stringify(parsed)
-  } catch {
-    ElMessage.warning('明细JSON格式不正确，应为数组')
-    return null
-  }
-}
-
-async function submitResult() {
-  if (!currentRow.value) return
-  if (!form.result) {
-    ElMessage.warning('请选择检验结论：合格或不合格')
-    return
-  }
-  const detailsJson = buildDetailsJson()
-  if (detailsJson == null) return
-
-  const id = currentRow.value.inspectionId!
-  const idmActionKey = `inspection-result-${id}`
-  submitting.value = true
-  try {
-    const key = idempotencyKey.getExisting(idmActionKey) ?? idempotencyKey.getOrCreate(idmActionKey)
-    const payload: EnterInspectionResultPayload = { result: form.result, detailsJson }
-    await enterInspectionResult(id, payload, key)
-    idempotencyKey.clear(idmActionKey)
-    ElMessage.success('质检结果已录入')
-    resultDialogVisible.value = false
-    fetchList()
-  } catch {
-    // 错误已由 request 拦截器统一提示
-  } finally {
-    submitting.value = false
-  }
-}
-
-async function handleConfirm(row: QmsInspection) {
-  try {
-    await ElMessageBox.confirm(
-      `确认质检单 ${row.inspectionNo} 的结果吗？确认后将联动更新工序状态并解锁下一道工序。`,
-      '确认质检',
-      { type: 'warning', confirmButtonText: '确认', cancelButtonText: '取消' }
-    )
-  } catch {
-    return
-  }
-
-  const idmActionKey = `inspection-confirm-${row.inspectionId!}`
-  try {
-    const key = idempotencyKey.getExisting(idmActionKey) ?? idempotencyKey.getOrCreate(idmActionKey)
-    await confirmInspection(row.inspectionId!, key)
-    idempotencyKey.clear(idmActionKey)
-    ElMessage.success('质检已确认')
-    fetchList()
-  } catch {
-    // 错误已由 request 拦截器统一提示
-  }
 }
 
 function openDetail(row: QmsInspection) {

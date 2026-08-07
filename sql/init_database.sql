@@ -851,11 +851,6 @@ INSERT INTO `sys_menu` (`menu_id`, `parent_id`, `menu_name`, `path`, `component`
 (12052, 1205, '受理维修', NULL, NULL, NULL, '0', '0', NULL, 'admin:repair:accept', 'F', 2, '0'),
 (12053, 1205, '完成维修', NULL, NULL, NULL, '0', '0', NULL, 'admin:repair:complete', 'F', 3, '0'),
 
--- 质检单按钮
-(14011, 1401, '新增质检单', NULL, NULL, NULL, '0', '0', NULL, 'admin:inspection:add', 'F', 1, '0'),
-(14012, 1401, '修改质检单', NULL, NULL, NULL, '0', '0', NULL, 'admin:inspection:edit', 'F', 2, '0'),
-(14013, 1401, '删除质检单', NULL, NULL, NULL, '0', '0', NULL, 'admin:inspection:delete', 'F', 3, '0'),
-
 -- 缺陷管理按钮
 (14021, 1402, '新增缺陷', NULL, NULL, NULL, '0', '0', NULL, 'admin:defect:add', 'F', 1, '0'),
 (14022, 1402, '修改缺陷', NULL, NULL, NULL, '0', '0', NULL, 'admin:defect:edit', 'F', 2, '0'),

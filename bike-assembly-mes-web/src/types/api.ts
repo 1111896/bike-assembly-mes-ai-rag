@@ -126,7 +126,7 @@ export interface WmsInventory {
   unit?: string
 }
 
-// ==================== 质检单 ====================
+// ==================== 质检单（只读总览） ====================
 export interface QmsInspection {
   inspectionId?: number
   inspectionNo: string

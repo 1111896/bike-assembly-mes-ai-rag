@@ -17,7 +17,7 @@ export function updateProWorkProcess(id: number, data: { equipmentId?: number; v
 
 // ==================== 状态转换操作 ====================
 // qcPassWorkProcess / qcFailWorkProcess 已废弃：
-// 所有质检判定必须通过质检单确认流程（/admin/qms-inspection/{id}/confirm）
+// 所有质检判定必须通过质检单确认流程（小程序端 /app/qms-inspection/{id}/confirm）
 
 /** [幂等保护] 管理端强制返工——需填写原因，不校验工单执行人归属 */
 export function reworkStartWorkProcess(id: number, reason: string, idempotencyKey?: string) {

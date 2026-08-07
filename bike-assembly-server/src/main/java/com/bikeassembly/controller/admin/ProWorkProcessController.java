@@ -84,7 +84,7 @@ public class ProWorkProcessController {
      * PUT /admin/pro-work-process/{id}/qc-pass
      * [已废弃] 质检通过——禁止直接通过工序接口修改质检结果。
      * 所有质检判定必须通过质检单确认流程：
-     * QmsInspectionController.enterResult → QmsInspectionController.confirm → 联动工序状态。
+     * 小程序端 AppQmsInspectionController.enterResult → confirm → 联动工序状态。
      */
     @PutMapping("/{id}/qc-pass")
     @RequirePermission(PermissionConstant.ADMIN_WORK_PROCESS_QC_PASS)
@@ -93,8 +93,8 @@ public class ProWorkProcessController {
                                            @RequestParam(required = false) String qcNote) {
         log.warn("管理端尝试直接调用已废弃的质检通过接口：processRecordId={}", id);
         throw new com.bikeassembly.exception.BaseException(
-                "该接口已废弃。质检结果必须通过质检单确认，请前往质检管理页面操作。"
-                + "路径：/admin/qms-inspection → 找到工序关联的质检单 → 录入结果 → 确认质检。");
+                "该接口已废弃。质检结果必须通过质检单确认，请在小程序端质量检验页面操作。"
+                + "路径：/app/qms-inspection → 找到工序关联的质检单 → 录入结果 → 确认质检。");
     }
 
     /**
@@ -109,8 +109,8 @@ public class ProWorkProcessController {
                                            @RequestParam(required = false) String qcNote) {
         log.warn("管理端尝试直接调用已废弃的质检驳回接口：processRecordId={}", id);
         throw new com.bikeassembly.exception.BaseException(
-                "该接口已废弃。质检结果必须通过质检单确认，请前往质检管理页面操作。"
-                + "路径：/admin/qms-inspection → 找到工序关联的质检单 → 录入结果 → 确认质检。");
+                "该接口已废弃。质检结果必须通过质检单确认，请在小程序端质量检验页面操作。"
+                + "路径：/app/qms-inspection → 找到工序关联的质检单 → 录入结果 → 确认质检。");
     }
 
     /**
