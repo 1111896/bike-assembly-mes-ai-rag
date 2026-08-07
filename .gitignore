@@ -64,3 +64,5 @@ bike-assembly-mes-miniapp/.env.*.local
 bike-assembly-server/src/main/resources/application.yml
 
 .agents/
+
+AGENTS.md
