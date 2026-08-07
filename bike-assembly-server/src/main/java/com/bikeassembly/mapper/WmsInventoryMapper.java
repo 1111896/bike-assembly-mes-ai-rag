@@ -7,6 +7,7 @@ import com.bikeassembly.entity.WmsInventory;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @Mapper
@@ -34,4 +35,10 @@ public interface WmsInventoryMapper extends BaseMapper<WmsInventory> {
      * 保留此方法便于未来扩展。
      */
     int countReferences(@Param("inventoryId") Long inventoryId);
+
+    /** 原子加库存（入库/移库入），返回影响行数 */
+    int addStock(@Param("inventoryId") Long inventoryId, @Param("qty") BigDecimal qty);
+
+    /** 原子扣减库存（出库/移库出），仅当库存充足时成功，返回影响行数 */
+    int deductStock(@Param("inventoryId") Long inventoryId, @Param("qty") BigDecimal qty);
 }

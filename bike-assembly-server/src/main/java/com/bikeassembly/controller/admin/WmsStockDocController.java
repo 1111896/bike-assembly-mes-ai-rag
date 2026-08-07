@@ -63,4 +63,14 @@ public class WmsStockDocController {
         wmsStockDocService.deleteWmsStockDoc(id);
         return Result.success();
     }
+
+    /**
+     * PUT /admin/wms-stock-doc/{id}/execute
+     * 执行库存单据：校验明细 → 库存增减（出库条件更新防负库存）→ 写流水 → 单据置为已执行。
+     */
+    @PutMapping("/{id}/execute")
+    public Result<WmsStockDocVO> execute(@PathVariable Long id) {
+        WmsStockDocVO vo = wmsStockDocService.executeStockDoc(id);
+        return Result.success(vo);
+    }
 }

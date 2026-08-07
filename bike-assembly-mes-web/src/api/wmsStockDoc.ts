@@ -22,3 +22,8 @@ export function updateWmsStockDoc(id: number, data: WmsStockDoc) {
 export function deleteWmsStockDoc(id: number) {
   return request.delete(`${BASE}/${id}`)
 }
+
+/** 执行库存单据：库存增减 + 流水，单据状态变为已执行 */
+export function executeStockDoc(id: number) {
+  return request.put(`${BASE}/${id}/execute`)
+}

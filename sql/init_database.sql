@@ -571,6 +571,28 @@ CREATE TABLE `wms_stock_doc` (
   UNIQUE KEY `uk_wms_stock_doc_doc_no` (`doc_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='库存单据主表';
 
+-- 仓储管理 / 库存流水表
+CREATE TABLE `wms_stock_flow` (
+  `flow_id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '流水ID',
+  `doc_id` BIGINT NOT NULL COMMENT '库存单据ID',
+  `doc_no` VARCHAR(64) NULL COMMENT '单据编号',
+  `inventory_id` BIGINT NOT NULL COMMENT '库存ID',
+  `item_id` BIGINT NOT NULL COMMENT '物料ID',
+  `location_id` BIGINT NOT NULL COMMENT '库位ID',
+  `batch_no` VARCHAR(64) NULL COMMENT '批次号',
+  `change_qty` DECIMAL(18,4) NOT NULL COMMENT '变动数量（正=入库/移库入，负=出库/移库出）',
+  `before_qty` DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT '变动前数量',
+  `after_qty` DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT '变动后数量',
+  `flow_type` VARCHAR(8) NOT NULL COMMENT 'I=入库 O=出库 T=移库',
+  `related_order_no` VARCHAR(64) NULL COMMENT '关联单号',
+  `create_by` BIGINT NULL COMMENT '操作人ID',
+  `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '流水时间',
+  PRIMARY KEY (`flow_id`),
+  INDEX `idx_wsf_doc` (`doc_id`),
+  INDEX `idx_wsf_inventory` (`inventory_id`),
+  INDEX `idx_wsf_item` (`item_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='库存流水表';
+
 -- ==================================================================
 -- 2.8 安全管理模块 (saf_*)
 -- ==================================================================

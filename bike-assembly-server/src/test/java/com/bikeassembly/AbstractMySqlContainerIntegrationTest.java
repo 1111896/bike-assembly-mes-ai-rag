@@ -90,6 +90,11 @@ public abstract class AbstractMySqlContainerIntegrationTest {
             stmt.execute("DELETE FROM eqm_repair_order");
             stmt.execute("DELETE FROM wms_stock_doc");
             stmt.execute("DELETE FROM wms_inventory");
+            stmt.execute("DELETE FROM wms_stock_flow");
+            stmt.execute("DELETE FROM wms_location");
+            stmt.execute("DELETE FROM base_item");
+            stmt.execute("DELETE FROM base_process");
+            stmt.execute("DELETE FROM base_work_unit");
             stmt.execute("DELETE FROM erp_sync_log");
             stmt.execute("DELETE FROM saf_training");
             stmt.execute("DELETE FROM saf_safety_event");

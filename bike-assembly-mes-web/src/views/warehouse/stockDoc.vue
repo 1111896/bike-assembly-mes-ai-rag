@@ -56,6 +56,15 @@
       <el-table-column prop="createTime" label="创建时间" width="180" />
       <el-table-column label="操作" min-width="210" fixed="right">
         <template #default="{ row }">
+          <el-popconfirm
+            v-if="row.status === '0' || row.status === '1'"
+            title="执行后将增减库存并写入流水，确认执行？"
+            @confirm="handleExecute(row.docId!)"
+          >
+            <template #reference>
+              <el-button type="success" link size="small">执行</el-button>
+            </template>
+          </el-popconfirm>
           <el-button type="primary" link size="small" @click="handleView(row)">详情</el-button>
           <el-button type="primary" link size="small" @click="handleEdit(row)">编辑</el-button>
           <el-popconfirm title="确定删除该单据吗？" @confirm="handleDelete(row.docId!)">
@@ -106,8 +115,6 @@
               <el-select v-model="form.status" placeholder="请选择" style="width:100%">
                 <el-option label="草稿" value="0" />
                 <el-option label="已提交" value="1" />
-                <el-option label="已审核" value="2" />
-                <el-option label="已作废" value="3" />
               </el-select>
             </el-form-item>
           </el-col>
@@ -167,6 +174,21 @@
                 maxlength="64"
                 style="width:110px"
               />
+              <el-select
+                v-if="form.docType === 'T'"
+                v-model="line.targetLocationId"
+                placeholder="目标库位"
+                filterable
+                clearable
+                style="width:160px"
+              >
+                <el-option
+                  v-for="l in locationOptions"
+                  :key="l.locationId"
+                  :label="`${l.locationCode} - ${l.locationName}`"
+                  :value="l.locationId!"
+                />
+              </el-select>
               <el-button
                 type="danger"
                 :icon="Delete"
@@ -245,7 +267,8 @@ import {
   getWmsStockDocList,
   createWmsStockDoc,
   updateWmsStockDoc,
-  deleteWmsStockDoc
+  deleteWmsStockDoc,
+  executeStockDoc
 } from '@/api/wmsStockDoc'
 import { getBaseItemList } from '@/api/baseItem'
 import { getWmsLocationList } from '@/api/wmsLocation'
@@ -260,6 +283,7 @@ interface DetailLine {
   locationId?: number
   locationCode?: string
   locationName?: string
+  targetLocationId?: number
   qty: number
   batchNo: string
 }
@@ -272,6 +296,7 @@ function emptyDetailLine(): DetailLine {
     locationId: undefined,
     locationCode: '',
     locationName: '',
+    targetLocationId: undefined,
     qty: 1,
     batchNo: ''
   }
@@ -347,7 +372,7 @@ function docTypeTag(code: string): 'success' | 'warning' | 'info' | '' {
 }
 
 function statusLabel(code: string): string {
-  const map: Record<string, string> = { '0': '草稿', '1': '已提交', '2': '已审核', '3': '已作废' }
+  const map: Record<string, string> = { '0': '草稿', '1': '已提交', '2': '已执行', '3': '已作废' }
   return map[code] || code || '-'
 }
 
@@ -369,6 +394,7 @@ function serializeDetails(lines: DetailLine[]): string {
       locationId: l.locationId || undefined,
       locationCode: l.locationCode || '',
       locationName: l.locationName || '',
+      ...(l.targetLocationId ? { targetLocationId: l.targetLocationId } : {}),
       qty: l.qty,
       batchNo: l.batchNo || undefined
     }))
@@ -387,6 +413,7 @@ function deserializeDetails(json: string): DetailLine[] {
       locationId: d.locationId as number | undefined,
       locationCode: (d.locationCode as string) || '',
       locationName: (d.locationName as string) || '',
+      targetLocationId: d.targetLocationId as number | undefined,
       qty: (d.qty as number) || 0,
       batchNo: (d.batchNo as string) || ''
     }))
@@ -573,6 +600,18 @@ async function handleDelete(id: number) {
   try {
     await deleteWmsStockDoc(id)
     ElMessage.success('删除成功')
+    fetchList()
+  } catch {
+    // 错误已在 request 拦截器中统一处理
+  }
+}
+
+// ==================== 执行单据 ====================
+
+async function handleExecute(id: number) {
+  try {
+    await executeStockDoc(id)
+    ElMessage.success('单据已执行，库存已更新')
     fetchList()
   } catch {
     // 错误已在 request 拦截器中统一处理
