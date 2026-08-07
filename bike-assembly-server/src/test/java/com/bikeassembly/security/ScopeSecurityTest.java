@@ -249,12 +249,12 @@ class ScopeSecurityTest {
 
             var mockPage = mock(com.baomidou.mybatisplus.core.metadata.IPage.class);
             when(mockPage.getRecords()).thenReturn(java.util.Collections.emptyList());
-            when(inspectionMapper.selectPageByCondition(any(), isNull(), isNull(), isNull(), isNull(), isNull(), eq(true)))
+            when(inspectionMapper.selectPageByCondition(any(), isNull(), isNull(), isNull(), isNull(), isNull(), eq(true), isNull()))
                     .thenReturn(mockPage);
 
-            inspectionService.listQmsInspections(1L, 15L, null, null, null, "mine");
+            inspectionService.listQmsInspections(1L, 15L, null, null, null, "mine", null);
             // isMine=true → selectPageByCondition 被调用
-            verify(inspectionMapper).selectPageByCondition(any(), isNull(), isNull(), isNull(), isNull(), isNull(), eq(true));
+            verify(inspectionMapper).selectPageByCondition(any(), isNull(), isNull(), isNull(), isNull(), isNull(), eq(true), isNull());
             verify(inspectionMapper, never()).selectPage(any(), isNull());
         }
 
@@ -267,11 +267,11 @@ class ScopeSecurityTest {
 
             var mockPage = mock(com.baomidou.mybatisplus.core.metadata.IPage.class);
             when(mockPage.getRecords()).thenReturn(java.util.Collections.emptyList());
-            when(inspectionMapper.selectPageByCondition(any(), isNull(), isNull(), isNull(), isNull(), eq(true), eq(false)))
+            when(inspectionMapper.selectPageByCondition(any(), isNull(), isNull(), isNull(), isNull(), eq(true), eq(false), isNull()))
                     .thenReturn(mockPage);
 
-            inspectionService.listQmsInspections(1L, 15L, null, null, null, "pending");
-            verify(inspectionMapper).selectPageByCondition(any(), isNull(), isNull(), isNull(), isNull(), eq(true), eq(false));
+            inspectionService.listQmsInspections(1L, 15L, null, null, null, "pending", null);
+            verify(inspectionMapper).selectPageByCondition(any(), isNull(), isNull(), isNull(), isNull(), eq(true), eq(false), isNull());
         }
 
         @Test
@@ -285,9 +285,9 @@ class ScopeSecurityTest {
             when(mockPage.getRecords()).thenReturn(java.util.Collections.emptyList());
             when(inspectionMapper.selectPage(any(), isNull())).thenReturn(mockPage);
 
-            inspectionService.listQmsInspections(1L, 15L, null, null, null, "all");
+            inspectionService.listQmsInspections(1L, 15L, null, null, null, "all", null);
             verify(inspectionMapper).selectPage(any(), isNull());
-            verify(inspectionMapper, never()).selectPageByCondition(any(), any(), any(), any(), any(), any(), anyBoolean());
+            verify(inspectionMapper, never()).selectPageByCondition(any(), any(), any(), any(), any(), any(), anyBoolean(), any());
         }
 
         @Test
@@ -298,7 +298,7 @@ class ScopeSecurityTest {
             setField(inspectionService, "qmsInspectionMapper", inspectionMapper);
 
             BaseException ex = assertThrows(BaseException.class,
-                    () -> inspectionService.listQmsInspections(1L, 15L, null, null, null, "abc"));
+                    () -> inspectionService.listQmsInspections(1L, 15L, null, null, null, "abc", null));
             assertEquals(MessageConstant.SCOPE_INVALID, ex.getMessage());
             verify(inspectionMapper, never()).selectPage(any(), any());
         }
@@ -311,7 +311,7 @@ class ScopeSecurityTest {
             setField(inspectionService, "qmsInspectionMapper", inspectionMapper);
 
             assertThrows(BaseException.class,
-                    () -> inspectionService.listQmsInspections(1L, 15L, null, null, null, "ALL"));
+                    () -> inspectionService.listQmsInspections(1L, 15L, null, null, null, "ALL", null));
             verify(inspectionMapper, never()).selectPage(any(), any());
         }
 
@@ -323,7 +323,7 @@ class ScopeSecurityTest {
             setField(inspectionService, "qmsInspectionMapper", inspectionMapper);
 
             assertThrows(BaseException.class,
-                    () -> inspectionService.listQmsInspections(1L, 15L, null, null, null, ""));
+                    () -> inspectionService.listQmsInspections(1L, 15L, null, null, null, "", null));
             verify(inspectionMapper, never()).selectPage(any(), any());
         }
     }

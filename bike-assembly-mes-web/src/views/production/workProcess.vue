@@ -58,6 +58,7 @@
         <template #default="{ row }">
           <!-- qc-pass/qc-fail 已废弃：所有质检判定必须通过质检单确认流程 -->
           <el-button v-if="row.status === '2'" type="warning" link size="small" @click="handleSkipProcess(row.processRecordId)">重新发起</el-button>
+          <el-button v-if="row.status === '3'" type="info" link size="small" @click="handleViewInspection(row)">查看质检单</el-button>
           <el-button v-if="row.status === '5'" type="warning" link size="small" @click="handleReworkStart(row.processRecordId)">发起返工</el-button>
           <el-button v-if="row.status === '6'" type="primary" link size="small" @click="handleReworkComplete(row.processRecordId)">返工完成</el-button>
           <el-button v-if="row.status === '0' || row.status === '9'" type="warning" link size="small" @click="handleSkipProcess(row.processRecordId)">跳过</el-button>
@@ -118,11 +119,13 @@ import { reactive, ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
+import { useRouter } from 'vue-router'
 import {
   getProWorkProcessList, updateProWorkProcess,
   reworkStartWorkProcess, reworkCompleteWorkProcess,
   skipWorkProcess, cancelWorkProcess
 } from '@/api/proWorkProcess'
+import { getQmsInspectionList } from '@/api/qmsInspection'
 import { idempotencyKey } from '@/utils/idempotencyKey'
 import type { ProWorkProcess } from '@/types/api'
 import {
@@ -137,6 +140,7 @@ const dialogVisible = ref(false)
 const submitting = ref(false)
 const formRef = ref<FormInstance>()
 const editId = ref<number>()
+const router = useRouter()
 
 const query = reactive({
   page: 1,
@@ -215,6 +219,22 @@ async function handleSubmit() {
 }
 
 // ==================== 返工 ====================
+
+async function handleViewInspection(row: ProWorkProcess) {
+  if (!row.processRecordId) return
+  try {
+    const res = await getQmsInspectionList({ page: 1, size: 10, processRecordId: row.processRecordId })
+    const records = res?.records ?? []
+    if (records.length === 0) {
+      ElMessage.warning('该工序暂无关联质检单')
+      return
+    }
+    const latest = records[0]
+    await router.push({ path: '/quality/inspection', query: { inspectionNo: latest.inspectionNo } })
+  } catch {
+    ElMessage.warning('查询质检单失败，请前往质检单总览查看')
+  }
+}
 
 async function handleReworkStart(id: number) {
   const { value: reason } = await ElMessageBox.prompt('请输入强制返工原因', '管理端强制返工', {

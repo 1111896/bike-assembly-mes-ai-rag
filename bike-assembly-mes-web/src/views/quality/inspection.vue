@@ -68,6 +68,7 @@
 
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import PageContainer from '@/components/PageContainer.vue'
 import { getQmsInspectionList } from '@/api/qmsInspection'
 import type { QmsInspection } from '@/types/api'
@@ -82,8 +83,13 @@ const searchForm = reactive({ inspectionNo: '', itemName: '', inspector: '' })
 const detailDialogVisible = ref(false)
 const currentRow = ref<QmsInspection>()
 const detailJsonText = ref('')
+const route = useRoute()
 
 onMounted(() => {
+  const q = route.query.inspectionNo
+  if (typeof q === 'string' && q) {
+    searchForm.inspectionNo = q
+  }
   fetchList()
 })
 

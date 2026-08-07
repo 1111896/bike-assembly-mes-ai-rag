@@ -506,7 +506,7 @@ public class QcPassMainFlowIntegrationTest {
         // 切换到质检员身份，用 scope=mine 查询 — 应能查到（因为includePending=true）
         setUser(INSPECTOR_USER_ID);
         var pageResult = qmsInspectionService.listQmsInspections(
-                1L, 9999L, null, null, null, "mine");
+                1L, 9999L, null, null, null, "mine", null);
         List<QmsInspectionVO> mineList = pageResult.getRecords();
 
         // 应包含未分配的待检质检单

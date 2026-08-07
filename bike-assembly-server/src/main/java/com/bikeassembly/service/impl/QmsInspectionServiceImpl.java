@@ -421,7 +421,7 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
     }
 
     @Override
-    public PageResult<QmsInspectionVO> listQmsInspections(Long page, Long size, String inspectionNo, String itemName, String inspector, String scope) {
+    public PageResult<QmsInspectionVO> listQmsInspections(Long page, Long size, String inspectionNo, String itemName, String inspector, String scope, Long processRecordId) {
         // Service 层最终安全边界：重新校验 scope 合法性，防止 Controller 被绕过
         scope = ScopeValidator.requireValid(scope, ScopeValidator.MINE_PENDING_ALL);
         boolean isMine = "mine".equals(scope);
@@ -429,6 +429,7 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
         boolean hasFilter = (inspectionNo != null && !inspectionNo.isBlank())
                 || (itemName != null && !itemName.isBlank())
                 || (inspector != null && !inspector.isBlank())
+                || processRecordId != null
                 || isMine || isPending;
         Page<QmsInspection> pageParam = new Page<>(page, size);
         IPage<QmsInspection> pageResult;
@@ -436,7 +437,7 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
             Long inspectorUserId = isMine ? BaseContext.getCurrentId() : null;
             Boolean isPendingFilter = isPending ? Boolean.TRUE : null;
             pageResult = qmsInspectionMapper.selectPageByCondition(
-                    pageParam, inspectionNo, itemName, inspector, inspectorUserId, isPendingFilter, isMine);
+                    pageParam, inspectionNo, itemName, inspector, inspectorUserId, isPendingFilter, isMine, processRecordId);
         } else {
             // scope=all 且无其他筛选条件：查询全部（Controller 已校验 all 权限）
             pageResult = qmsInspectionMapper.selectPage(pageParam, null);

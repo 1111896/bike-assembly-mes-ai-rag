@@ -72,7 +72,7 @@ public class AppQmsInspectionController {
             }
         }
         PageResult<QmsInspectionVO> pageResult = qmsInspectionService.listQmsInspections(
-                1L, 9999L, null, null, null, scope);
+                1L, 9999L, null, null, null, scope, null);
         List<QmsInspectionVO> list = pageResult.getRecords();
         if (workOrderId != null) {
             list = list.stream().filter(v -> workOrderId.equals(v.getWorkOrderId())).collect(Collectors.toList());

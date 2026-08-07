@@ -32,9 +32,11 @@ public class QmsInspectionController {
                                                      @RequestParam(defaultValue = "15") Long size,
                                                      @RequestParam(required = false) String inspectionNo,
                                                      @RequestParam(required = false) String itemName,
-                                                     @RequestParam(required = false) String inspector) {
+                                                     @RequestParam(required = false) String inspector,
+                                                     @RequestParam(required = false) Long processRecordId) {
         PageResult<QmsInspectionVO> pageResult =
-                qmsInspectionService.listQmsInspections(page, size, inspectionNo, itemName, inspector, "all");
+                qmsInspectionService.listQmsInspections(
+                        page, size, inspectionNo, itemName, inspector, "all", processRecordId);
         return Result.success(pageResult);
     }
 

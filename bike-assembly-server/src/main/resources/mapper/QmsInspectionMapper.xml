@@ -63,6 +63,9 @@
                 AND qi.status = '0'
                 AND qi.inspector_user_id IS NULL
             </if>
+            <if test="processRecordId != null">
+                AND qi.process_record_id = #{processRecordId}
+            </if>
         </where>
         ORDER BY qi.inspection_time DESC
     </select>
