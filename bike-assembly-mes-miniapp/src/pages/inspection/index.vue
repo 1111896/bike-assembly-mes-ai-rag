@@ -216,11 +216,6 @@
               </view>
             </view>
           </view>
-          <view class="modal-inline-submit">
-            <button class="modal-btn modal-btn--confirm" :disabled="submitting || !canSubmitResult" @click="submitResult">
-              {{ submitting ? '提交中...' : '确认录入' }}
-            </button>
-          </view>
         </scroll-view>
         <view class="modal-footer">
           <button class="modal-btn modal-btn--cancel" @click="showResultForm = false">取消</button>
@@ -904,10 +899,6 @@ async function handleConfirm(insp: QmsInspectionVO): Promise<void> {
   padding: 24rpx 32rpx;
   border-top: 1rpx solid #eff3f8;
   flex-shrink: 0;
-}
-
-.modal-inline-submit {
-  padding: 8rpx 0 24rpx;
 }
 
 .modal-btn {
