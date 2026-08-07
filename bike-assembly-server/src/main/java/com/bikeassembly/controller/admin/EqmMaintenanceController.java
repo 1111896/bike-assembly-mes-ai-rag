@@ -1,6 +1,8 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.annotation.RequirePermission;
+
+import com.bikeassembly.annotation.RequirePermission;
 import com.bikeassembly.constant.PermissionConstant;
 import com.bikeassembly.dto.EqmMaintenanceDTO;
 import com.bikeassembly.result.PageResult;
@@ -30,6 +32,7 @@ public class EqmMaintenanceController {
     @Autowired
     private EqmMaintenanceService eqmMaintenanceService;
 
+    @RequirePermission(PermissionConstant.ADMIN_MAINTENANCE_VIEW)
     @GetMapping("/list")
     public Result<PageResult<EqmMaintenanceVO>> list(@RequestParam(defaultValue = "1") Long page,
                                                       @RequestParam(defaultValue = "15") Long size) {
@@ -37,24 +40,28 @@ public class EqmMaintenanceController {
         return Result.success(pageResult);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_MAINTENANCE_VIEW)
     @GetMapping("/{id}")
     public Result<EqmMaintenanceVO> getById(@PathVariable Long id) {
         EqmMaintenanceVO vo = eqmMaintenanceService.getEqmMaintenanceById(id);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_MAINTENANCE_MANAGE)
     @PostMapping
     public Result<EqmMaintenanceVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody EqmMaintenanceDTO dto) {
         EqmMaintenanceVO vo = eqmMaintenanceService.saveEqmMaintenance(dto);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_MAINTENANCE_MANAGE)
     @PutMapping("/{id}")
     public Result<EqmMaintenanceVO> update(@PathVariable Long id, @Validated @RequestBody EqmMaintenanceDTO dto) {
         EqmMaintenanceVO vo = eqmMaintenanceService.updateEqmMaintenance(id, dto);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_MAINTENANCE_MANAGE)
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable Long id) {
         eqmMaintenanceService.deleteEqmMaintenance(id);

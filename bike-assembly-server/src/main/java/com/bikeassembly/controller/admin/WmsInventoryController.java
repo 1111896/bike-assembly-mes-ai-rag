@@ -1,5 +1,8 @@
 package com.bikeassembly.controller.admin;
 
+import com.bikeassembly.annotation.RequirePermission;
+import com.bikeassembly.constant.PermissionConstant;
+
 import com.bikeassembly.dto.WmsInventoryDTO;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
@@ -28,6 +31,7 @@ public class WmsInventoryController {
     @Autowired
     private WmsInventoryService wmsInventoryService;
 
+    @RequirePermission(PermissionConstant.ADMIN_INVENTORY_VIEW)
     @GetMapping("/list")
     public Result<PageResult<WmsInventoryVO>> list(@RequestParam(required = false) String itemCode,
                                                     @RequestParam(required = false) String itemName,
@@ -38,24 +42,28 @@ public class WmsInventoryController {
         return Result.success(result);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_INVENTORY_VIEW)
     @GetMapping("/{id}")
     public Result<WmsInventoryVO> getById(@PathVariable Long id) {
         WmsInventoryVO vo = wmsInventoryService.getWmsInventoryById(id);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_INVENTORY_MANAGE)
     @PostMapping
     public Result<WmsInventoryVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody WmsInventoryDTO dto) {
         WmsInventoryVO vo = wmsInventoryService.saveWmsInventory(dto);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_INVENTORY_MANAGE)
     @PutMapping("/{id}")
     public Result<WmsInventoryVO> update(@PathVariable Long id, @Validated @RequestBody WmsInventoryDTO dto) {
         WmsInventoryVO vo = wmsInventoryService.updateWmsInventory(id, dto);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_INVENTORY_MANAGE)
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable Long id) {
         wmsInventoryService.deleteWmsInventory(id);

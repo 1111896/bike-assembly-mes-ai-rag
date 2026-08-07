@@ -1,5 +1,8 @@
 package com.bikeassembly.controller.admin;
 
+import com.bikeassembly.annotation.RequirePermission;
+import com.bikeassembly.constant.PermissionConstant;
+
 import com.bikeassembly.dto.QmsInspectionItemDTO;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
@@ -29,6 +32,7 @@ public class QmsInspectionItemController {
     @Autowired
     private QmsInspectionItemService qmsInspectionItemService;
 
+    @RequirePermission(PermissionConstant.ADMIN_INSPECTION_ITEM_VIEW)
     @GetMapping("/list")
     public Result<PageResult<QmsInspectionItemVO>> list(@RequestParam(defaultValue = "1") Long page,
                                                           @RequestParam(defaultValue = "15") Long size) {
@@ -36,24 +40,28 @@ public class QmsInspectionItemController {
         return Result.success(pageResult);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_INSPECTION_ITEM_VIEW)
     @GetMapping("/{id}")
     public Result<QmsInspectionItemVO> getById(@PathVariable Long id) {
         QmsInspectionItemVO vo = qmsInspectionItemService.getQmsInspectionItemById(id);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_INSPECTION_ITEM_MANAGE)
     @PostMapping
     public Result<QmsInspectionItemVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody QmsInspectionItemDTO dto) {
         QmsInspectionItemVO vo = qmsInspectionItemService.saveQmsInspectionItem(dto);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_INSPECTION_ITEM_MANAGE)
     @PutMapping("/{id}")
     public Result<QmsInspectionItemVO> update(@PathVariable Long id, @Validated @RequestBody QmsInspectionItemDTO dto) {
         QmsInspectionItemVO vo = qmsInspectionItemService.updateQmsInspectionItem(id, dto);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_INSPECTION_ITEM_MANAGE)
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable Long id) {
         qmsInspectionItemService.deleteQmsInspectionItem(id);

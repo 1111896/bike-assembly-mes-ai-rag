@@ -1,5 +1,8 @@
 package com.bikeassembly.controller.admin;
 
+import com.bikeassembly.annotation.RequirePermission;
+import com.bikeassembly.constant.PermissionConstant;
+
 import com.bikeassembly.dto.QmsDefectDTO;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
@@ -25,6 +28,7 @@ public class QmsDefectController {
     @Autowired
     private QmsDefectService qmsDefectService;
 
+    @RequirePermission(PermissionConstant.ADMIN_DEFECT_VIEW)
     @GetMapping("/list")
     public Result<PageResult<QmsDefectVO>> list(@RequestParam(defaultValue = "1") Long page,
                                                   @RequestParam(defaultValue = "15") Long size) {
@@ -32,24 +36,28 @@ public class QmsDefectController {
         return Result.success(pageResult);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_DEFECT_VIEW)
     @GetMapping("/{id}")
     public Result<QmsDefectVO> getById(@PathVariable Long id) {
         QmsDefectVO vo = qmsDefectService.getQmsDefectById(id);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_DEFECT_MANAGE)
     @PostMapping
     public Result<QmsDefectVO> save(@RequestBody QmsDefectDTO dto) {
         QmsDefectVO vo = qmsDefectService.saveQmsDefect(dto);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_DEFECT_MANAGE)
     @PutMapping("/{id}")
     public Result<QmsDefectVO> update(@PathVariable Long id, @RequestBody QmsDefectDTO dto) {
         QmsDefectVO vo = qmsDefectService.updateQmsDefect(id, dto);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_DEFECT_MANAGE)
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable Long id) {
         qmsDefectService.deleteQmsDefect(id);

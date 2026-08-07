@@ -1,5 +1,8 @@
 package com.bikeassembly.controller.admin;
 
+import com.bikeassembly.annotation.RequirePermission;
+import com.bikeassembly.constant.PermissionConstant;
+
 import com.bikeassembly.dto.SysOperLogDTO;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
@@ -29,6 +32,7 @@ public class SysOperLogController {
     @Autowired
     private SysOperLogService sysOperLogService;
 
+    @RequirePermission(PermissionConstant.ADMIN_OPER_LOG_VIEW)
     @GetMapping("/list")
     public Result<PageResult<SysOperLogVO>> list(@RequestParam(defaultValue = "1") Long page,
                                                   @RequestParam(defaultValue = "15") Long size) {
@@ -36,24 +40,28 @@ public class SysOperLogController {
         return Result.success(result);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_OPER_LOG_VIEW)
     @GetMapping("/{id}")
     public Result<SysOperLogVO> getById(@PathVariable Long id) {
         SysOperLogVO vo = sysOperLogService.getOperLogById(id);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_OPER_LOG_MANAGE)
     @PostMapping
     public Result<SysOperLogVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody SysOperLogDTO dto) {
         SysOperLogVO vo = sysOperLogService.saveOperLog(dto);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_OPER_LOG_MANAGE)
     @PutMapping("/{id}")
     public Result<SysOperLogVO> update(@PathVariable Long id, @Validated @RequestBody SysOperLogDTO dto) {
         SysOperLogVO vo = sysOperLogService.updateOperLog(id, dto);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_OPER_LOG_MANAGE)
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable Long id) {
         sysOperLogService.deleteOperLog(id);

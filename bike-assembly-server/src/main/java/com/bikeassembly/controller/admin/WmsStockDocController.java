@@ -1,5 +1,8 @@
 package com.bikeassembly.controller.admin;
 
+import com.bikeassembly.annotation.RequirePermission;
+import com.bikeassembly.constant.PermissionConstant;
+
 import com.bikeassembly.dto.WmsStockDocDTO;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
@@ -28,6 +31,7 @@ public class WmsStockDocController {
     @Autowired
     private WmsStockDocService wmsStockDocService;
 
+    @RequirePermission(PermissionConstant.ADMIN_STOCK_DOC_VIEW)
     @GetMapping("/list")
     public Result<PageResult<WmsStockDocVO>> list(@RequestParam(defaultValue = "1") Long page,
                                                     @RequestParam(defaultValue = "15") Long size,
@@ -40,24 +44,28 @@ public class WmsStockDocController {
         return Result.success(pageResult);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_STOCK_DOC_VIEW)
     @GetMapping("/{id}")
     public Result<WmsStockDocVO> getById(@PathVariable Long id) {
         WmsStockDocVO vo = wmsStockDocService.getWmsStockDocById(id);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_STOCK_DOC_MANAGE)
     @PostMapping
     public Result<WmsStockDocVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody WmsStockDocDTO dto) {
         WmsStockDocVO vo = wmsStockDocService.saveWmsStockDoc(dto);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_STOCK_DOC_MANAGE)
     @PutMapping("/{id}")
     public Result<WmsStockDocVO> update(@PathVariable Long id, @Validated @RequestBody WmsStockDocDTO dto) {
         WmsStockDocVO vo = wmsStockDocService.updateWmsStockDoc(id, dto);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_STOCK_DOC_MANAGE)
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable Long id) {
         wmsStockDocService.deleteWmsStockDoc(id);
@@ -68,6 +76,7 @@ public class WmsStockDocController {
      * PUT /admin/wms-stock-doc/{id}/execute
      * 执行库存单据：校验明细 → 库存增减（出库条件更新防负库存）→ 写流水 → 单据置为已执行。
      */
+    @RequirePermission(PermissionConstant.ADMIN_STOCK_DOC_MANAGE)
     @PutMapping("/{id}/execute")
     public Result<WmsStockDocVO> execute(@PathVariable Long id) {
         WmsStockDocVO vo = wmsStockDocService.executeStockDoc(id);

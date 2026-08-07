@@ -1,6 +1,7 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.annotation.RequirePermission;
+import com.bikeassembly.constant.PermissionConstant;
 import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.dto.SysUserDTO;
 import com.bikeassembly.result.PageResult;
@@ -99,7 +100,7 @@ public class SysUserController {
      * 管理员解锁账号。
      */
     @PutMapping("/{id}/unlock")
-    @RequirePermission("admin:user:manage")
+    @RequirePermission(PermissionConstant.ADMIN_USER_UNLOCK)
     public Result<Void> unlock(@PathVariable Long id) {
         sysUserService.unlockAccount(id);
         log.info("管理员解锁账号：userId={}", id);

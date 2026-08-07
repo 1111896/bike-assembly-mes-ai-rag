@@ -780,48 +780,48 @@ INSERT INTO `sys_menu` (`menu_id`, `parent_id`, `menu_name`, `path`, `component`
 (1001, 1000, '用户管理', 'user', 'system/user', 'User', '1', '0', NULL, 'admin:user:view', 'C', 1, '0'),
 (1002, 1000, '角色管理', 'role', 'system/role', 'UserFilled', '1', '1', NULL, 'admin:role:view', 'C', 2, '0'),
 (1003, 1000, '菜单管理', 'menu', 'system/menu', 'Menu', '1', '1', NULL, 'admin:permission:manage', 'C', 3, '0'),
-(1004, 1000, '参数配置', 'config', 'system/config', 'Tools', '1', '0', NULL, NULL, 'C', 4, '0'),
-(1005, 1000, '操作日志', 'oper-log', 'system/operLog', 'Notebook', '1', '0', NULL, NULL, 'C', 5, '0'),
-(1006, 1000, 'ERP同步日志', 'erp-sync-log', 'system/erpSyncLog', 'Refresh', '1', '0', NULL, NULL, 'C', 6, '0'),
+(1004, 1000, '参数配置', 'config', 'system/config', 'Tools', '1', '0', NULL, 'admin:config:view', 'C', 4, '0'),
+(1005, 1000, '操作日志', 'oper-log', 'system/operLog', 'Notebook', '1', '0', NULL, 'admin:oper-log:view', 'C', 5, '0'),
+(1006, 1000, 'ERP同步日志', 'erp-sync-log', 'system/erpSyncLog', 'Refresh', '1', '0', NULL, 'admin:erp-sync-log:view', 'C', 6, '0'),
 
 -- 基础数据
 (1100, 0, '基础数据', '/base', 'Layout', 'Collection', '1', '0', '/base/item', NULL, 'D', 2, '0'),
-(1101, 1100, '物料管理', 'item', 'base/item', 'Box', '1', '1', NULL, NULL, 'C', 1, '0'),
-(1102, 1100, '设备台账', 'equipment', 'base/equipment', 'Monitor', '1', '1', NULL, NULL, 'C', 2, '0'),
-(1103, 1100, '工序管理', 'process', 'base/process', 'SetUp', '1', '1', NULL, NULL, 'C', 3, '0'),
-(1104, 1100, '工作单元', 'work-unit', 'base/workUnit', 'Grid', '1', '0', NULL, NULL, 'C', 4, '0'),
-(1105, 1100, 'BOM管理', 'bom', 'base/bom', 'Files', '1', '0', NULL, NULL, 'C', 5, '0'),
-(1106, 1100, '工艺路线', 'route', 'base/route', 'Share', '1', '0', NULL, NULL, 'C', 6, '0'),
+(1101, 1100, '物料管理', 'item', 'base/item', 'Box', '1', '1', NULL, 'admin:item:view', 'C', 1, '0'),
+(1102, 1100, '设备台账', 'equipment', 'base/equipment', 'Monitor', '1', '1', NULL, 'admin:equipment:view', 'C', 2, '0'),
+(1103, 1100, '工序管理', 'process', 'base/process', 'SetUp', '1', '1', NULL, 'admin:process:view', 'C', 3, '0'),
+(1104, 1100, '工作单元', 'work-unit', 'base/workUnit', 'Grid', '1', '0', NULL, 'admin:work-unit:view', 'C', 4, '0'),
+(1105, 1100, 'BOM管理', 'bom', 'base/bom', 'Files', '1', '0', NULL, 'admin:bom:view', 'C', 5, '0'),
+(1106, 1100, '工艺路线', 'route', 'base/route', 'Share', '1', '0', NULL, 'admin:route:view', 'C', 6, '0'),
 
 -- 生产执行
 (1200, 0, '生产执行', '/production', 'Layout', 'Operation', '1', '0', '/production/work-order', NULL, 'D', 3, '0'),
-(1201, 1200, '工单管理', 'work-order', 'production/workOrder', 'Document', '1', '1', NULL, NULL, 'C', 1, '0'),
-(1202, 1200, '生产工序', 'work-process', 'production/workProcess', 'Connection', '1', '1', NULL, NULL, 'C', 2, '0'),
-(1203, 1200, '安灯告警管理', 'andon-alert', 'production/andonAlert', 'Bell', '1', '1', NULL, NULL, 'C', 3, '0'),
-(1204, 1200, '设备保养', 'maintenance', 'production/maintenance', 'Tool', '1', '0', NULL, NULL, 'C', 4, '0'),
-(1205, 1200, '设备维修工单', 'repair-order', 'production/repairOrder', 'Wrench', '1', '1', NULL, NULL, 'C', 5, '0'),
-(1206, 1200, '安全事件', 'safety-event', 'production/safetyEvent', 'WarningFilled', '1', '0', NULL, NULL, 'C', 6, '0'),
-(1207, 1200, '安全培训', 'safety-training', 'production/safetyTraining', 'School', '1', '0', NULL, NULL, 'C', 7, '0'),
+(1201, 1200, '工单管理', 'work-order', 'production/workOrder', 'Document', '1', '1', NULL, 'admin:work-order:view', 'C', 1, '0'),
+(1202, 1200, '生产工序', 'work-process', 'production/workProcess', 'Connection', '1', '1', NULL, 'admin:work-process:view', 'C', 2, '0'),
+(1203, 1200, '安灯告警管理', 'andon-alert', 'production/andonAlert', 'Bell', '1', '1', NULL, 'admin:andon:view', 'C', 3, '0'),
+(1204, 1200, '设备保养', 'maintenance', 'production/maintenance', 'Tool', '1', '0', NULL, 'admin:maintenance:view', 'C', 4, '0'),
+(1205, 1200, '设备维修工单', 'repair-order', 'production/repairOrder', 'Wrench', '1', '1', NULL, 'admin:repair:view', 'C', 5, '0'),
+(1206, 1200, '安全事件', 'safety-event', 'production/safetyEvent', 'WarningFilled', '1', '0', NULL, 'admin:safety-event:view', 'C', 6, '0'),
+(1207, 1200, '安全培训', 'safety-training', 'production/safetyTraining', 'School', '1', '0', NULL, 'admin:safety-training:view', 'C', 7, '0'),
 
 -- 仓储管理
 (1300, 0, '仓储管理', '/warehouse', 'Layout', 'Goods', '1', '0', '/warehouse/location', NULL, 'D', 4, '0'),
-(1301, 1300, '库位管理', 'location', 'warehouse/location', 'Location', '1', '0', NULL, NULL, 'C', 1, '0'),
-(1302, 1300, '库存台账', 'inventory', 'warehouse/inventory', 'List', '1', '1', NULL, NULL, 'C', 2, '0'),
-(1303, 1300, '出入库单', 'stock-doc', 'warehouse/stockDoc', 'Tickets', '1', '0', NULL, NULL, 'C', 3, '0'),
+(1301, 1300, '库位管理', 'location', 'warehouse/location', 'Location', '1', '0', NULL, 'admin:location:view', 'C', 1, '0'),
+(1302, 1300, '库存台账', 'inventory', 'warehouse/inventory', 'List', '1', '1', NULL, 'admin:inventory:view', 'C', 2, '0'),
+(1303, 1300, '出入库单', 'stock-doc', 'warehouse/stockDoc', 'Tickets', '1', '0', NULL, 'admin:stock-doc:view', 'C', 3, '0'),
 
 -- 质量管理
 (1400, 0, '质量管理', '/quality', 'Layout', 'Checked', '1', '0', '/quality/inspection', NULL, 'D', 5, '0'),
-(1401, 1400, '质检单', 'inspection', 'quality/inspection', 'Search', '1', '1', NULL, NULL, 'C', 1, '0'),
-(1402, 1400, '缺陷管理', 'defect', 'quality/defect', 'Warning', '1', '1', NULL, NULL, 'C', 2, '0'),
-(1403, 1400, '质检项管理', 'inspection-item', 'quality/inspectionItem', 'List', '1', '1', NULL, NULL, 'C', 3, '0'),
+(1401, 1400, '质检单', 'inspection', 'quality/inspection', 'Search', '1', '1', NULL, 'admin:inspection:view', 'C', 1, '0'),
+(1402, 1400, '缺陷管理', 'defect', 'quality/defect', 'Warning', '1', '1', NULL, 'admin:defect:view', 'C', 2, '0'),
+(1403, 1400, '质检项管理', 'inspection-item', 'quality/inspectionItem', 'List', '1', '1', NULL, 'admin:inspection-item:view', 'C', 3, '0'),
 
 -- 报表中心
 (1500, 0, '报表中心', '/report', 'Layout', 'DataAnalysis', '1', '0', '/report/work-order', NULL, 'D', 6, '0'),
-(1501, 1500, '生产工单报表', 'work-order', 'report/workOrder', 'Document', '1', '0', NULL, NULL, 'C', 1, '0'),
-(1502, 1500, '库存报表', 'inventory', 'report/inventory', 'Goods', '1', '0', NULL, NULL, 'C', 2, '0'),
-(1503, 1500, '质量检验报表', 'quality', 'report/quality', 'Checked', '1', '0', NULL, NULL, 'C', 3, '0'),
-(1504, 1500, '设备维修报表', 'equipment-repair', 'report/equipmentRepair', 'Monitor', '1', '0', NULL, NULL, 'C', 4, '0'),
-(1505, 1500, '安灯告警报表', 'andon', 'report/andon', 'Warning', '1', '0', NULL, NULL, 'C', 5, '0')
+(1501, 1500, '生产工单报表', 'work-order', 'report/workOrder', 'Document', '1', '0', NULL, 'admin:report:view', 'C', 1, '0'),
+(1502, 1500, '库存报表', 'inventory', 'report/inventory', 'Goods', '1', '0', NULL, 'admin:report:view', 'C', 2, '0'),
+(1503, 1500, '质量检验报表', 'quality', 'report/quality', 'Checked', '1', '0', NULL, 'admin:report:view', 'C', 3, '0'),
+(1504, 1500, '设备维修报表', 'equipment-repair', 'report/equipmentRepair', 'Monitor', '1', '0', NULL, 'admin:report:view', 'C', 4, '0'),
+(1505, 1500, '安灯告警报表', 'andon', 'report/andon', 'Warning', '1', '0', NULL, 'admin:report:view', 'C', 5, '0')
 
 ON DUPLICATE KEY UPDATE `menu_name` = VALUES(`menu_name`), `path` = VALUES(`path`), `component` = VALUES(`component`), `icon` = VALUES(`icon`), `visible` = VALUES(`visible`), `keep_alive` = VALUES(`keep_alive`), `redirect` = VALUES(`redirect`), `perms` = VALUES(`perms`), `menu_type` = VALUES(`menu_type`), `order_num` = VALUES(`order_num`), `status` = VALUES(`status`);
 
@@ -831,6 +831,7 @@ INSERT INTO `sys_menu` (`menu_id`, `parent_id`, `menu_name`, `path`, `component`
 (10011, 1001, '新增用户', NULL, NULL, NULL, '0', '0', NULL, 'admin:user:manage', 'F', 1, '0'),
 (10012, 1001, '修改用户', NULL, NULL, NULL, '0', '0', NULL, 'admin:user:manage', 'F', 2, '0'),
 (10013, 1001, '删除用户', NULL, NULL, NULL, '0', '0', NULL, 'admin:user:manage', 'F', 3, '0'),
+(10014, 1001, '解锁用户', NULL, NULL, NULL, '0', '0', NULL, 'admin:user:unlock', 'F', 4, '0'),
 
 -- 角色管理按钮
 (10021, 1002, '新增角色', NULL, NULL, NULL, '0', '0', NULL, 'admin:role:manage', 'F', 1, '0'),
@@ -844,9 +845,9 @@ INSERT INTO `sys_menu` (`menu_id`, `parent_id`, `menu_name`, `path`, `component`
 (10033, 1003, '删除菜单', NULL, NULL, NULL, '0', '0', NULL, 'admin:permission:manage', 'F', 3, '0'),
 
 -- 生产工单按钮
-(12011, 1201, '新增工单', NULL, NULL, NULL, '0', '0', NULL, 'admin:work-order:add', 'F', 1, '0'),
-(12012, 1201, '修改工单', NULL, NULL, NULL, '0', '0', NULL, 'admin:work-order:edit', 'F', 2, '0'),
-(12013, 1201, '删除工单', NULL, NULL, NULL, '0', '0', NULL, 'admin:work-order:delete', 'F', 3, '0'),
+(12011, 1201, '新增工单', NULL, NULL, NULL, '0', '0', NULL, 'admin:work-order:manage', 'F', 1, '0'),
+(12012, 1201, '修改工单', NULL, NULL, NULL, '0', '0', NULL, 'admin:work-order:manage', 'F', 2, '0'),
+(12013, 1201, '删除工单', NULL, NULL, NULL, '0', '0', NULL, 'admin:work-order:manage', 'F', 3, '0'),
 (12014, 1201, '指派执行人', NULL, NULL, NULL, '0', '0', NULL, 'admin:work-order:assign', 'F', 4, '0'),
 (12015, 1201, '下达工单', NULL, NULL, NULL, '0', '0', NULL, 'admin:work-order:release', 'F', 5, '0'),
 (12016, 1201, '暂停工单', NULL, NULL, NULL, '0', '0', NULL, 'admin:work-order:pause', 'F', 6, '0'),
@@ -855,9 +856,9 @@ INSERT INTO `sys_menu` (`menu_id`, `parent_id`, `menu_name`, `path`, `component`
 (12019, 1201, '关闭工单', NULL, NULL, NULL, '0', '0', NULL, 'admin:work-order:close', 'F', 9, '0'),
 
 -- 生产工序按钮
-(12021, 1202, '新增工序记录', NULL, NULL, NULL, '0', '0', NULL, 'admin:work-process:add', 'F', 1, '0'),
-(12022, 1202, '修改工序记录', NULL, NULL, NULL, '0', '0', NULL, 'admin:work-process:edit', 'F', 2, '0'),
-(12023, 1202, '删除工序记录', NULL, NULL, NULL, '0', '0', NULL, 'admin:work-process:delete', 'F', 3, '0'),
+(12021, 1202, '新增工序记录', NULL, NULL, NULL, '0', '0', NULL, 'admin:work-process:manage', 'F', 1, '0'),
+(12022, 1202, '修改工序记录', NULL, NULL, NULL, '0', '0', NULL, 'admin:work-process:manage', 'F', 2, '0'),
+(12023, 1202, '删除工序记录', NULL, NULL, NULL, '0', '0', NULL, 'admin:work-process:manage', 'F', 3, '0'),
 (12024, 1202, '跳过工序', NULL, NULL, NULL, '0', '0', NULL, 'admin:work-process:skip', 'F', 4, '0'),
 (12025, 1202, '取消工序', NULL, NULL, NULL, '0', '0', NULL, 'admin:work-process:cancel', 'F', 5, '0'),
 (12026, 1202, '质检通过', NULL, NULL, NULL, '0', '0', NULL, 'admin:work-process:qc-pass', 'F', 6, '0'),
@@ -865,38 +866,88 @@ INSERT INTO `sys_menu` (`menu_id`, `parent_id`, `menu_name`, `path`, `component`
 (12028, 1202, '返工操作', NULL, NULL, NULL, '0', '0', NULL, 'admin:work-process:rework', 'F', 8, '0'),
 
 -- 安灯告警按钮
-(12031, 1203, '处理告警', NULL, NULL, NULL, '0', '0', NULL, 'admin:andon:handle', 'F', 1, '0'),
-(12032, 1203, '关闭告警', NULL, NULL, NULL, '0', '0', NULL, 'admin:andon:close', 'F', 2, '0'),
+(12031, 1203, '处理告警', NULL, NULL, NULL, '0', '0', NULL, 'admin:andon:manage', 'F', 1, '0'),
+(12032, 1203, '关闭告警', NULL, NULL, NULL, '0', '0', NULL, 'admin:andon:manage', 'F', 2, '0'),
 
 -- 设备维修按钮
-(12051, 1205, '新增维修单', NULL, NULL, NULL, '0', '0', NULL, 'admin:repair:add', 'F', 1, '0'),
-(12052, 1205, '受理维修', NULL, NULL, NULL, '0', '0', NULL, 'admin:repair:accept', 'F', 2, '0'),
-(12053, 1205, '完成维修', NULL, NULL, NULL, '0', '0', NULL, 'admin:repair:complete', 'F', 3, '0'),
+(12051, 1205, '新增维修单', NULL, NULL, NULL, '0', '0', NULL, 'admin:repair:manage', 'F', 1, '0'),
+(12052, 1205, '受理维修', NULL, NULL, NULL, '0', '0', NULL, 'admin:repair:manage', 'F', 2, '0'),
+(12053, 1205, '完成维修', NULL, NULL, NULL, '0', '0', NULL, 'admin:repair:manage', 'F', 3, '0'),
 
 -- 缺陷管理按钮
-(14021, 1402, '新增缺陷', NULL, NULL, NULL, '0', '0', NULL, 'admin:defect:add', 'F', 1, '0'),
-(14022, 1402, '修改缺陷', NULL, NULL, NULL, '0', '0', NULL, 'admin:defect:edit', 'F', 2, '0'),
-(14023, 1402, '删除缺陷', NULL, NULL, NULL, '0', '0', NULL, 'admin:defect:delete', 'F', 3, '0'),
+(14021, 1402, '新增缺陷', NULL, NULL, NULL, '0', '0', NULL, 'admin:defect:manage', 'F', 1, '0'),
+(14022, 1402, '修改缺陷', NULL, NULL, NULL, '0', '0', NULL, 'admin:defect:manage', 'F', 2, '0'),
+(14023, 1402, '删除缺陷', NULL, NULL, NULL, '0', '0', NULL, 'admin:defect:manage', 'F', 3, '0'),
 
 -- 物料管理按钮
-(11011, 1101, '新增物料', NULL, NULL, NULL, '0', '0', NULL, 'admin:item:add', 'F', 1, '0'),
-(11012, 1101, '修改物料', NULL, NULL, NULL, '0', '0', NULL, 'admin:item:edit', 'F', 2, '0'),
-(11013, 1101, '删除物料', NULL, NULL, NULL, '0', '0', NULL, 'admin:item:delete', 'F', 3, '0'),
+(11011, 1101, '新增物料', NULL, NULL, NULL, '0', '0', NULL, 'admin:item:manage', 'F', 1, '0'),
+(11012, 1101, '修改物料', NULL, NULL, NULL, '0', '0', NULL, 'admin:item:manage', 'F', 2, '0'),
+(11013, 1101, '删除物料', NULL, NULL, NULL, '0', '0', NULL, 'admin:item:manage', 'F', 3, '0'),
 
 -- 设备台账按钮
-(11021, 1102, '新增设备', NULL, NULL, NULL, '0', '0', NULL, 'admin:equipment:add', 'F', 1, '0'),
-(11022, 1102, '修改设备', NULL, NULL, NULL, '0', '0', NULL, 'admin:equipment:edit', 'F', 2, '0'),
-(11023, 1102, '删除设备', NULL, NULL, NULL, '0', '0', NULL, 'admin:equipment:delete', 'F', 3, '0'),
+(11021, 1102, '新增设备', NULL, NULL, NULL, '0', '0', NULL, 'admin:equipment:manage', 'F', 1, '0'),
+(11022, 1102, '修改设备', NULL, NULL, NULL, '0', '0', NULL, 'admin:equipment:manage', 'F', 2, '0'),
+(11023, 1102, '删除设备', NULL, NULL, NULL, '0', '0', NULL, 'admin:equipment:manage', 'F', 3, '0'),
 
 -- 库存台账按钮
-(13021, 1302, '修改库存', NULL, NULL, NULL, '0', '0', NULL, 'admin:inventory:edit', 'F', 1, '0'),
+(13021, 1302, '修改库存', NULL, NULL, NULL, '0', '0', NULL, 'admin:inventory:manage', 'F', 1, '0'),
 
 -- 报表导出按钮
 (15011, 1501, '导出工单报表', NULL, NULL, NULL, '0', '0', NULL, 'admin:report:export', 'F', 1, '0'),
 (15021, 1502, '导出库存报表', NULL, NULL, NULL, '0', '0', NULL, 'admin:report:export', 'F', 1, '0'),
 (15031, 1503, '导出质量报表', NULL, NULL, NULL, '0', '0', NULL, 'admin:report:export', 'F', 1, '0'),
 (15041, 1504, '导出维修报表', NULL, NULL, NULL, '0', '0', NULL, 'admin:report:export', 'F', 1, '0'),
-(15051, 1505, '导出安灯报表', NULL, NULL, NULL, '0', '0', NULL, 'admin:report:export', 'F', 1, '0')
+(15051, 1505, '导出安灯报表', NULL, NULL, NULL, '0', '0', NULL, 'admin:report:export', 'F', 1, '0'),
+
+-- 参数配置/操作日志/ERP同步日志按钮
+(10041, 1004, '新增参数', NULL, NULL, NULL, '0', '0', NULL, 'admin:config:manage', 'F', 1, '0'),
+(10042, 1004, '修改参数', NULL, NULL, NULL, '0', '0', NULL, 'admin:config:manage', 'F', 2, '0'),
+(10043, 1004, '删除参数', NULL, NULL, NULL, '0', '0', NULL, 'admin:config:manage', 'F', 3, '0'),
+(10051, 1005, '删除日志', NULL, NULL, NULL, '0', '0', NULL, 'admin:oper-log:manage', 'F', 1, '0'),
+(10061, 1006, '新增同步日志', NULL, NULL, NULL, '0', '0', NULL, 'admin:erp-sync-log:manage', 'F', 1, '0'),
+(10062, 1006, '修改同步日志', NULL, NULL, NULL, '0', '0', NULL, 'admin:erp-sync-log:manage', 'F', 2, '0'),
+(10063, 1006, '删除同步日志', NULL, NULL, NULL, '0', '0', NULL, 'admin:erp-sync-log:manage', 'F', 3, '0'),
+
+-- 工序/工作单元/BOM/工艺路线按钮
+(11031, 1103, '新增工序', NULL, NULL, NULL, '0', '0', NULL, 'admin:process:manage', 'F', 1, '0'),
+(11032, 1103, '修改工序', NULL, NULL, NULL, '0', '0', NULL, 'admin:process:manage', 'F', 2, '0'),
+(11033, 1103, '删除工序', NULL, NULL, NULL, '0', '0', NULL, 'admin:process:manage', 'F', 3, '0'),
+(11041, 1104, '新增工作单元', NULL, NULL, NULL, '0', '0', NULL, 'admin:work-unit:manage', 'F', 1, '0'),
+(11042, 1104, '修改工作单元', NULL, NULL, NULL, '0', '0', NULL, 'admin:work-unit:manage', 'F', 2, '0'),
+(11043, 1104, '删除工作单元', NULL, NULL, NULL, '0', '0', NULL, 'admin:work-unit:manage', 'F', 3, '0'),
+(11051, 1105, '新增BOM', NULL, NULL, NULL, '0', '0', NULL, 'admin:bom:manage', 'F', 1, '0'),
+(11052, 1105, '修改BOM', NULL, NULL, NULL, '0', '0', NULL, 'admin:bom:manage', 'F', 2, '0'),
+(11053, 1105, '删除BOM', NULL, NULL, NULL, '0', '0', NULL, 'admin:bom:manage', 'F', 3, '0'),
+(11061, 1106, '新增工艺路线', NULL, NULL, NULL, '0', '0', NULL, 'admin:route:manage', 'F', 1, '0'),
+(11062, 1106, '修改工艺路线', NULL, NULL, NULL, '0', '0', NULL, 'admin:route:manage', 'F', 2, '0'),
+(11063, 1106, '删除工艺路线', NULL, NULL, NULL, '0', '0', NULL, 'admin:route:manage', 'F', 3, '0'),
+
+-- 设备保养/安全事件/安全培训按钮
+(12041, 1204, '新增保养', NULL, NULL, NULL, '0', '0', NULL, 'admin:maintenance:manage', 'F', 1, '0'),
+(12042, 1204, '修改保养', NULL, NULL, NULL, '0', '0', NULL, 'admin:maintenance:manage', 'F', 2, '0'),
+(12043, 1204, '删除保养', NULL, NULL, NULL, '0', '0', NULL, 'admin:maintenance:manage', 'F', 3, '0'),
+(12061, 1206, '新增安全事件', NULL, NULL, NULL, '0', '0', NULL, 'admin:safety-event:manage', 'F', 1, '0'),
+(12062, 1206, '修改安全事件', NULL, NULL, NULL, '0', '0', NULL, 'admin:safety-event:manage', 'F', 2, '0'),
+(12063, 1206, '删除安全事件', NULL, NULL, NULL, '0', '0', NULL, 'admin:safety-event:manage', 'F', 3, '0'),
+(12071, 1207, '新增安全培训', NULL, NULL, NULL, '0', '0', NULL, 'admin:safety-training:manage', 'F', 1, '0'),
+(12072, 1207, '修改安全培训', NULL, NULL, NULL, '0', '0', NULL, 'admin:safety-training:manage', 'F', 2, '0'),
+(12073, 1207, '删除安全培训', NULL, NULL, NULL, '0', '0', NULL, 'admin:safety-training:manage', 'F', 3, '0'),
+
+-- 库位/库存/出入库单按钮
+(13011, 1301, '新增库位', NULL, NULL, NULL, '0', '0', NULL, 'admin:location:manage', 'F', 1, '0'),
+(13012, 1301, '修改库位', NULL, NULL, NULL, '0', '0', NULL, 'admin:location:manage', 'F', 2, '0'),
+(13013, 1301, '删除库位', NULL, NULL, NULL, '0', '0', NULL, 'admin:location:manage', 'F', 3, '0'),
+(13022, 1302, '新增库存', NULL, NULL, NULL, '0', '0', NULL, 'admin:inventory:manage', 'F', 2, '0'),
+(13023, 1302, '删除库存', NULL, NULL, NULL, '0', '0', NULL, 'admin:inventory:manage', 'F', 3, '0'),
+(13031, 1303, '新增单据', NULL, NULL, NULL, '0', '0', NULL, 'admin:stock-doc:manage', 'F', 1, '0'),
+(13032, 1303, '修改单据', NULL, NULL, NULL, '0', '0', NULL, 'admin:stock-doc:manage', 'F', 2, '0'),
+(13033, 1303, '删除单据', NULL, NULL, NULL, '0', '0', NULL, 'admin:stock-doc:manage', 'F', 3, '0'),
+(13034, 1303, '执行单据', NULL, NULL, NULL, '0', '0', NULL, 'admin:stock-doc:manage', 'F', 4, '0'),
+
+-- 质检项管理按钮
+(14031, 1403, '新增质检项', NULL, NULL, NULL, '0', '0', NULL, 'admin:inspection-item:manage', 'F', 1, '0'),
+(14032, 1403, '修改质检项', NULL, NULL, NULL, '0', '0', NULL, 'admin:inspection-item:manage', 'F', 2, '0'),
+(14033, 1403, '删除质检项', NULL, NULL, NULL, '0', '0', NULL, 'admin:inspection-item:manage', 'F', 3, '0')
 
 ON DUPLICATE KEY UPDATE `menu_name` = VALUES(`menu_name`), `path` = VALUES(`path`), `component` = VALUES(`component`), `icon` = VALUES(`icon`), `visible` = VALUES(`visible`), `keep_alive` = VALUES(`keep_alive`), `redirect` = VALUES(`redirect`), `perms` = VALUES(`perms`), `menu_type` = VALUES(`menu_type`), `order_num` = VALUES(`order_num`), `status` = VALUES(`status`);
 
@@ -953,10 +1004,18 @@ WHERE r.role_key = 'planner' AND m.perms IN (
     'app:andon:view', 'app:andon:view-all',
     'app:repair:view', 'app:repair:view-all',
     'app:inventory:view',
-    'admin:work-order:add', 'admin:work-order:edit', 'admin:work-order:delete',
+    'admin:work-order:manage',
     'admin:work-order:assign', 'admin:work-order:release',
     'admin:work-order:pause', 'admin:work-order:resume',
-    'admin:work-order:cancel', 'admin:work-order:close'
+    'admin:work-order:cancel', 'admin:work-order:close',
+    'admin:item:view', 'admin:equipment:view', 'admin:process:view',
+    'admin:work-unit:view', 'admin:bom:view', 'admin:route:view',
+    'admin:work-process:view', 'admin:andon:view', 'admin:maintenance:view',
+    'admin:repair:view', 'admin:safety-event:view', 'admin:safety-training:view',
+    'admin:location:view', 'admin:inventory:view', 'admin:stock-doc:view',
+    'admin:inspection:view', 'admin:defect:view', 'admin:inspection-item:view',
+    'admin:report:view', 'admin:user:view', 'admin:role:view',
+    'admin:config:view', 'admin:oper-log:view', 'admin:erp-sync-log:view'
 ) AND NOT EXISTS (SELECT 1 FROM sys_role_menu rm WHERE rm.role_id = r.role_id AND rm.menu_id = m.menu_id);
 
 -- 生产操作员：工单查看 / 工序执行全权限 / 报修上报 / 库存查看
@@ -1005,7 +1064,16 @@ WHERE r.role_key = 'viewer' AND m.perms IN (
     'app:inspection:view',
     'app:andon:view',
     'app:repair:view',
-    'app:inventory:view'
+    'app:inventory:view',
+    'admin:item:view', 'admin:equipment:view', 'admin:process:view',
+    'admin:work-unit:view', 'admin:bom:view', 'admin:route:view',
+    'admin:work-order:view', 'admin:work-process:view', 'admin:andon:view',
+    'admin:maintenance:view', 'admin:repair:view',
+    'admin:safety-event:view', 'admin:safety-training:view',
+    'admin:location:view', 'admin:inventory:view', 'admin:stock-doc:view',
+    'admin:inspection:view', 'admin:defect:view', 'admin:inspection-item:view',
+    'admin:report:view', 'admin:user:view', 'admin:role:view',
+    'admin:config:view', 'admin:oper-log:view', 'admin:erp-sync-log:view'
 ) AND NOT EXISTS (SELECT 1 FROM sys_role_menu rm WHERE rm.role_id = r.role_id AND rm.menu_id = m.menu_id);
 
 -- 仓库管理员：库存功能

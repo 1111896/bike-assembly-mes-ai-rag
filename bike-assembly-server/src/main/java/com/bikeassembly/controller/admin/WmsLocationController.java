@@ -1,5 +1,8 @@
 package com.bikeassembly.controller.admin;
 
+import com.bikeassembly.annotation.RequirePermission;
+import com.bikeassembly.constant.PermissionConstant;
+
 import com.bikeassembly.dto.WmsLocationDTO;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
@@ -29,6 +32,7 @@ public class WmsLocationController {
     @Autowired
     private WmsLocationService wmsLocationService;
 
+    @RequirePermission(PermissionConstant.ADMIN_LOCATION_VIEW)
     @GetMapping("/list")
     public Result<PageResult<WmsLocationVO>> list(@RequestParam(defaultValue = "1") Long page,
                                                     @RequestParam(defaultValue = "15") Long size) {
@@ -36,24 +40,28 @@ public class WmsLocationController {
         return Result.success(pageResult);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_LOCATION_VIEW)
     @GetMapping("/{id}")
     public Result<WmsLocationVO> getById(@PathVariable Long id) {
         WmsLocationVO vo = wmsLocationService.getWmsLocationById(id);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_LOCATION_MANAGE)
     @PostMapping
     public Result<WmsLocationVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody WmsLocationDTO dto) {
         WmsLocationVO vo = wmsLocationService.saveWmsLocation(dto);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_LOCATION_MANAGE)
     @PutMapping("/{id}")
     public Result<WmsLocationVO> update(@PathVariable Long id, @Validated @RequestBody WmsLocationDTO dto) {
         WmsLocationVO vo = wmsLocationService.updateWmsLocation(id, dto);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_LOCATION_MANAGE)
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable Long id) {
         wmsLocationService.deleteWmsLocation(id);

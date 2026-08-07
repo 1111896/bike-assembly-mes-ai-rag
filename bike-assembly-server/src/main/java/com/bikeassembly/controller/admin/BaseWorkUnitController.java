@@ -1,5 +1,8 @@
 package com.bikeassembly.controller.admin;
 
+import com.bikeassembly.annotation.RequirePermission;
+import com.bikeassembly.constant.PermissionConstant;
+
 import com.bikeassembly.dto.BaseWorkUnitDTO;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
@@ -29,6 +32,7 @@ public class BaseWorkUnitController {
     @Autowired
     private BaseWorkUnitService baseWorkUnitService;
 
+    @RequirePermission(PermissionConstant.ADMIN_WORK_UNIT_VIEW)
     @GetMapping("/list")
     public Result<PageResult<BaseWorkUnitVO>> list(
             @RequestParam(defaultValue = "1") Long page,
@@ -37,24 +41,28 @@ public class BaseWorkUnitController {
         return Result.success(pageResult);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_WORK_UNIT_VIEW)
     @GetMapping("/{id}")
     public Result<BaseWorkUnitVO> getById(@PathVariable Long id) {
         BaseWorkUnitVO vo = baseWorkUnitService.getWorkUnitById(id);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_WORK_UNIT_MANAGE)
     @PostMapping
     public Result<BaseWorkUnitVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody BaseWorkUnitDTO dto) {
         BaseWorkUnitVO vo = baseWorkUnitService.saveWorkUnit(dto);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_WORK_UNIT_MANAGE)
     @PutMapping("/{id}")
     public Result<BaseWorkUnitVO> update(@PathVariable Long id, @Validated @RequestBody BaseWorkUnitDTO dto) {
         BaseWorkUnitVO vo = baseWorkUnitService.updateWorkUnit(id, dto);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_WORK_UNIT_MANAGE)
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable Long id) {
         baseWorkUnitService.deleteWorkUnit(id);

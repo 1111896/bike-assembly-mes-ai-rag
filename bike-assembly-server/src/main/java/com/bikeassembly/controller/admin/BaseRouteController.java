@@ -1,5 +1,8 @@
 package com.bikeassembly.controller.admin;
 
+import com.bikeassembly.annotation.RequirePermission;
+import com.bikeassembly.constant.PermissionConstant;
+
 import com.bikeassembly.dto.BaseRouteDTO;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
@@ -28,6 +31,7 @@ public class BaseRouteController {
     @Autowired
     private BaseRouteService baseRouteService;
 
+    @RequirePermission(PermissionConstant.ADMIN_ROUTE_VIEW)
     @GetMapping("/list")
     public Result<PageResult<BaseRouteVO>> list(
             @RequestParam(defaultValue = "1") Long page,
@@ -36,24 +40,28 @@ public class BaseRouteController {
         return Result.success(pageResult);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_ROUTE_VIEW)
     @GetMapping("/{id}")
     public Result<BaseRouteVO> getById(@PathVariable Long id) {
         BaseRouteVO vo = baseRouteService.getRouteById(id);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_ROUTE_MANAGE)
     @PostMapping
     public Result<BaseRouteVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody BaseRouteDTO dto) {
         BaseRouteVO vo = baseRouteService.saveRoute(dto);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_ROUTE_MANAGE)
     @PutMapping("/{id}")
     public Result<BaseRouteVO> update(@PathVariable Long id, @Validated @RequestBody BaseRouteDTO dto) {
         BaseRouteVO vo = baseRouteService.updateRoute(id, dto);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_ROUTE_MANAGE)
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable Long id) {
         baseRouteService.deleteRoute(id);

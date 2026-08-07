@@ -1,5 +1,8 @@
 package com.bikeassembly.controller.admin;
 
+import com.bikeassembly.annotation.RequirePermission;
+import com.bikeassembly.constant.PermissionConstant;
+
 import com.bikeassembly.dto.ErpSyncLogDTO;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
@@ -28,6 +31,7 @@ public class ErpSyncLogController {
     @Autowired
     private ErpSyncLogService erpSyncLogService;
 
+    @RequirePermission(PermissionConstant.ADMIN_ERP_SYNC_LOG_VIEW)
     @GetMapping("/list")
     public Result<PageResult<ErpSyncLogVO>> list(@RequestParam(defaultValue = "1") Long page,
                                                     @RequestParam(defaultValue = "15") Long size) {
@@ -35,24 +39,28 @@ public class ErpSyncLogController {
         return Result.success(pageResult);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_ERP_SYNC_LOG_VIEW)
     @GetMapping("/{id}")
     public Result<ErpSyncLogVO> getById(@PathVariable Long id) {
         ErpSyncLogVO vo = erpSyncLogService.getSyncLogById(id);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_ERP_SYNC_LOG_MANAGE)
     @PostMapping
     public Result<ErpSyncLogVO> save(@Validated({Default.class, OnCreate.class}) @RequestBody ErpSyncLogDTO dto) {
         ErpSyncLogVO vo = erpSyncLogService.saveSyncLog(dto);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_ERP_SYNC_LOG_MANAGE)
     @PutMapping("/{id}")
     public Result<ErpSyncLogVO> update(@PathVariable Long id, @Validated @RequestBody ErpSyncLogDTO dto) {
         ErpSyncLogVO vo = erpSyncLogService.updateSyncLog(id, dto);
         return Result.success(vo);
     }
 
+    @RequirePermission(PermissionConstant.ADMIN_ERP_SYNC_LOG_MANAGE)
     @DeleteMapping("/{id}")
     public Result<Void> delete(@PathVariable Long id) {
         erpSyncLogService.deleteSyncLog(id);

@@ -73,6 +73,51 @@ public final class PermissionConstant {
     public static final String ADMIN_ANDON_MANAGE = "admin:andon:manage";
     public static final String ADMIN_MESSAGE_TEST = "admin:message-test";
 
+    // ==================== 管理端基础数据 ====================
+    public static final String ADMIN_ITEM_VIEW = "admin:item:view";
+    public static final String ADMIN_ITEM_MANAGE = "admin:item:manage";
+    public static final String ADMIN_BOM_VIEW = "admin:bom:view";
+    public static final String ADMIN_BOM_MANAGE = "admin:bom:manage";
+    public static final String ADMIN_PROCESS_VIEW = "admin:process:view";
+    public static final String ADMIN_PROCESS_MANAGE = "admin:process:manage";
+    public static final String ADMIN_ROUTE_VIEW = "admin:route:view";
+    public static final String ADMIN_ROUTE_MANAGE = "admin:route:manage";
+    public static final String ADMIN_WORK_UNIT_VIEW = "admin:work-unit:view";
+    public static final String ADMIN_WORK_UNIT_MANAGE = "admin:work-unit:manage";
+
+    // ==================== 管理端质量 ====================
+    public static final String ADMIN_DEFECT_VIEW = "admin:defect:view";
+    public static final String ADMIN_DEFECT_MANAGE = "admin:defect:manage";
+    public static final String ADMIN_INSPECTION_ITEM_VIEW = "admin:inspection-item:view";
+    public static final String ADMIN_INSPECTION_ITEM_MANAGE = "admin:inspection-item:manage";
+
+    // ==================== 管理端仓库 ====================
+    public static final String ADMIN_LOCATION_VIEW = "admin:location:view";
+    public static final String ADMIN_LOCATION_MANAGE = "admin:location:manage";
+    public static final String ADMIN_INVENTORY_VIEW = "admin:inventory:view";
+    public static final String ADMIN_INVENTORY_MANAGE = "admin:inventory:manage";
+    public static final String ADMIN_STOCK_DOC_VIEW = "admin:stock-doc:view";
+    public static final String ADMIN_STOCK_DOC_MANAGE = "admin:stock-doc:manage";
+
+    // ==================== 管理端安全 ====================
+    public static final String ADMIN_SAFETY_EVENT_VIEW = "admin:safety-event:view";
+    public static final String ADMIN_SAFETY_EVENT_MANAGE = "admin:safety-event:manage";
+    public static final String ADMIN_SAFETY_TRAINING_VIEW = "admin:safety-training:view";
+    public static final String ADMIN_SAFETY_TRAINING_MANAGE = "admin:safety-training:manage";
+
+    // ==================== 管理端系统 ====================
+    public static final String ADMIN_CONFIG_VIEW = "admin:config:view";
+    public static final String ADMIN_CONFIG_MANAGE = "admin:config:manage";
+    public static final String ADMIN_OPER_LOG_VIEW = "admin:oper-log:view";
+    public static final String ADMIN_OPER_LOG_MANAGE = "admin:oper-log:manage";
+    public static final String ADMIN_ERP_SYNC_LOG_VIEW = "admin:erp-sync-log:view";
+    public static final String ADMIN_ERP_SYNC_LOG_MANAGE = "admin:erp-sync-log:manage";
+    public static final String ADMIN_USER_UNLOCK = "admin:user:unlock";
+
+    // ==================== 管理端报表 ====================
+    public static final String ADMIN_REPORT_VIEW = "admin:report:view";
+    public static final String ADMIN_REPORT_EXPORT = "admin:report:export";
+
     // ==================== 管理端状态机 ====================
     public static final String ADMIN_WORK_ORDER_RELEASE = "admin:work-order:release";
     public static final String ADMIN_WORK_ORDER_PAUSE = "admin:work-order:pause";

@@ -1,5 +1,7 @@
 package com.bikeassembly.controller.admin;
 
+import com.bikeassembly.annotation.RequirePermission;
+import com.bikeassembly.constant.PermissionConstant;
 import com.alibaba.excel.EasyExcel;
 import com.bikeassembly.dto.report.AndonReportDTO;
 import com.bikeassembly.dto.report.EquipmentRepairReportDTO;
@@ -43,12 +45,14 @@ public class ReportController {
     // ==================== 工单报表 ====================
 
     @GetMapping("/work-order")
+    @RequirePermission(PermissionConstant.ADMIN_REPORT_VIEW)
     public Result<List<WorkOrderReportVO>> queryWorkOrder(WorkOrderReportDTO dto) {
         log.info("查询生产工单报表: {}", dto);
         return Result.success(reportService.queryWorkOrderReport(dto));
     }
 
     @GetMapping("/work-order/export")
+    @RequirePermission(PermissionConstant.ADMIN_REPORT_EXPORT)
     public void exportWorkOrder(WorkOrderReportDTO dto, HttpServletResponse response) throws IOException {
         List<WorkOrderReportExcelVO> excelList = reportService.exportWorkOrderReport(dto);
         setExcelResponse(response, "生产工单报表_" + today());
@@ -58,12 +62,14 @@ public class ReportController {
     // ==================== 库存报表 ====================
 
     @GetMapping("/inventory")
+    @RequirePermission(PermissionConstant.ADMIN_REPORT_VIEW)
     public Result<List<InventoryReportVO>> queryInventory(InventoryReportDTO dto) {
         log.info("查询库存报表: {}", dto);
         return Result.success(reportService.queryInventoryReport(dto));
     }
 
     @GetMapping("/inventory/export")
+    @RequirePermission(PermissionConstant.ADMIN_REPORT_EXPORT)
     public void exportInventory(InventoryReportDTO dto, HttpServletResponse response) throws IOException {
         List<InventoryReportExcelVO> excelList = reportService.exportInventoryReport(dto);
         setExcelResponse(response, "库存报表_" + today());
@@ -73,12 +79,14 @@ public class ReportController {
     // ==================== 质检报表 ====================
 
     @GetMapping("/quality")
+    @RequirePermission(PermissionConstant.ADMIN_REPORT_VIEW)
     public Result<List<QualityReportVO>> queryQuality(QualityReportDTO dto) {
         log.info("查询质检报表: {}", dto);
         return Result.success(reportService.queryQualityReport(dto));
     }
 
     @GetMapping("/quality/export")
+    @RequirePermission(PermissionConstant.ADMIN_REPORT_EXPORT)
     public void exportQuality(QualityReportDTO dto, HttpServletResponse response) throws IOException {
         List<QualityReportExcelVO> excelList = reportService.exportQualityReport(dto);
         setExcelResponse(response, "质检报表_" + today());
@@ -88,12 +96,14 @@ public class ReportController {
     // ==================== 设备维修报表 ====================
 
     @GetMapping("/equipment-repair")
+    @RequirePermission(PermissionConstant.ADMIN_REPORT_VIEW)
     public Result<List<EquipmentRepairReportVO>> queryEquipmentRepair(EquipmentRepairReportDTO dto) {
         log.info("查询设备维修报表: {}", dto);
         return Result.success(reportService.queryEquipmentRepairReport(dto));
     }
 
     @GetMapping("/equipment-repair/export")
+    @RequirePermission(PermissionConstant.ADMIN_REPORT_EXPORT)
     public void exportEquipmentRepair(EquipmentRepairReportDTO dto, HttpServletResponse response) throws IOException {
         List<EquipmentRepairReportExcelVO> excelList = reportService.exportEquipmentRepairReport(dto);
         setExcelResponse(response, "设备维修报表_" + today());
@@ -103,12 +113,14 @@ public class ReportController {
     // ==================== 安灯告警报表 ====================
 
     @GetMapping("/andon")
+    @RequirePermission(PermissionConstant.ADMIN_REPORT_VIEW)
     public Result<List<AndonReportVO>> queryAndon(AndonReportDTO dto) {
         log.info("查询安灯告警报表: {}", dto);
         return Result.success(reportService.queryAndonReport(dto));
     }
 
     @GetMapping("/andon/export")
+    @RequirePermission(PermissionConstant.ADMIN_REPORT_EXPORT)
     public void exportAndon(AndonReportDTO dto, HttpServletResponse response) throws IOException {
         List<AndonReportExcelVO> excelList = reportService.exportAndonReport(dto);
         setExcelResponse(response, "安灯告警报表_" + today());
