@@ -31,4 +31,14 @@
         ORDER BY m.order_num ASC, m.menu_id ASC
     </select>
 
+    <!-- 返回给定 ID 列表中真实存在的菜单 ID，用于角色授权入库前过滤非法/虚拟节点 -->
+    <select id="selectExistingMenuIds" resultType="java.lang.Long">
+        SELECT menu_id
+        FROM sys_menu
+        WHERE menu_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+
 </mapper>

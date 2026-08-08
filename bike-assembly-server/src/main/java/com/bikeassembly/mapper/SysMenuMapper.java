@@ -21,4 +21,10 @@ public interface SysMenuMapper extends BaseMapper<SysMenu> {
      * 只返回 menu_type IN ('D','C') 且 status='0' 的记录。
      */
     List<SysMenu> selectVisibleMenusByUserId(@Param("userId") Long userId);
+
+    /**
+     * 返回给定 ID 列表中真实存在于 sys_menu 的菜单 ID，
+     * 用于角色授权入库前过滤非法/虚拟分组节点。
+     */
+    List<Long> selectExistingMenuIds(@Param("ids") List<Long> ids);
 }

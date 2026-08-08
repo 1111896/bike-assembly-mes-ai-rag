@@ -705,7 +705,7 @@ ON DUPLICATE KEY UPDATE `role_name` = VALUES(`role_name`), `data_scope` = VALUES
 
 -- ==================== 4.2 菜单/权限种子数据 ====================
 
--- ===== Section A: 小程序端权限 (ID 100-911, M=模块, F=权限) =====
+-- ===== Section A: 小程序端权限 (ID 100-701, M=模块, F=权限) =====
 INSERT INTO `sys_menu` (`menu_id`, `parent_id`, `menu_name`, `path`, `component`, `icon`, `visible`, `keep_alive`, `redirect`, `perms`, `menu_type`, `order_num`, `status`) VALUES
 -- 首页
 (100, 0, '首页', NULL, NULL, NULL, '0', '0', NULL, NULL, 'M', 1, '0'),
@@ -754,19 +754,7 @@ INSERT INTO `sys_menu` (`menu_id`, `parent_id`, `menu_name`, `path`, `component`
 
 -- 库存查询
 (700, 0, '库存查询', NULL, NULL, NULL, '0', '0', NULL, NULL, 'M', 7, '0'),
-(701, 700, '查看库存', NULL, NULL, NULL, '0', '0', NULL, 'app:inventory:view', 'F', 1, '0'),
-
--- 系统管理（小程序端）
-(900, 0, '系统管理', NULL, NULL, NULL, '0', '0', NULL, NULL, 'M', 9, '0'),
-(901, 900, '查看用户', NULL, NULL, NULL, '0', '0', NULL, 'admin:user:view', 'F', 1, '0'),
-(902, 900, '管理用户', NULL, NULL, NULL, '0', '0', NULL, 'admin:user:manage', 'F', 2, '0'),
-(903, 900, '查看角色', NULL, NULL, NULL, '0', '0', NULL, 'admin:role:view', 'F', 3, '0'),
-(904, 900, '管理角色', NULL, NULL, NULL, '0', '0', NULL, 'admin:role:manage', 'F', 4, '0'),
-(905, 900, '权限配置', NULL, NULL, NULL, '0', '0', NULL, 'admin:permission:manage', 'F', 5, '0'),
-
--- 工单管理（小程序端）
-(910, 0, '工单管理', NULL, NULL, NULL, '0', '0', NULL, NULL, 'M', 10, '0'),
-(911, 910, '指派执行人', NULL, NULL, NULL, '0', '0', NULL, 'admin:work-order:assign', 'F', 1, '0')
+(701, 700, '查看库存', NULL, NULL, NULL, '0', '0', NULL, 'app:inventory:view', 'F', 1, '0')
 
 ON DUPLICATE KEY UPDATE `menu_name` = VALUES(`menu_name`), `path` = VALUES(`path`), `component` = VALUES(`component`), `icon` = VALUES(`icon`), `visible` = VALUES(`visible`), `keep_alive` = VALUES(`keep_alive`), `redirect` = VALUES(`redirect`), `perms` = VALUES(`perms`), `menu_type` = VALUES(`menu_type`), `order_num` = VALUES(`order_num`), `status` = VALUES(`status`);
 

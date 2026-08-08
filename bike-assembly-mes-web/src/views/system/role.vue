@@ -257,8 +257,9 @@ async function handleSubmit() {
   submitting.value = true
   try {
     // 获取当前树中半选和全选的节点 key
-    const halfCheckedKeys = permTreeRef.value?.getHalfCheckedKeys() as number[] || []
-    const checkedKeys = permTreeRef.value?.getCheckedKeys() as number[] || []
+    // 过滤掉虚拟分组节点（menuId 为负数的 "Web 管理端"/"小程序端"），避免写入 sys_role_menu
+    const halfCheckedKeys = (permTreeRef.value?.getHalfCheckedKeys() as number[] || []).filter((id) => id > 0)
+    const checkedKeys = (permTreeRef.value?.getCheckedKeys() as number[] || []).filter((id) => id > 0)
     const allMenuIds = [...checkedKeys, ...halfCheckedKeys]
 
     const payload = {

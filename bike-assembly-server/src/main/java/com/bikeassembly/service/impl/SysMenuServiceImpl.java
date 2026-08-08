@@ -118,11 +118,16 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
                 .collect(Collectors.groupingBy(SysMenuVO::getParentId));
 
         // 构建树：把子节点挂到父节点下
-        List<SysMenuVO> roots = new ArrayList<>();
+        List<SysMenuVO> webRoots = new ArrayList<>();
+        List<SysMenuVO> appRoots = new ArrayList<>();
         for (SysMenuVO vo : allVos) {
             Long parentId = vo.getParentId();
             if (parentId == null || parentId == 0) {
-                roots.add(vo);
+                if ("M".equals(vo.getMenuType())) {
+                    appRoots.add(vo);
+                } else {
+                    webRoots.add(vo);
+                }
             }
             // 挂载子节点
             List<SysMenuVO> children = childrenMap.get(vo.getMenuId());
@@ -130,7 +135,37 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
                 vo.setChildren(children);
             }
         }
-        return roots;
+
+        // 按端分组返回，避免小程序端菜单与 Web 端菜单在同一层级出现重名/错层
+        List<SysMenuVO> result = new ArrayList<>();
+        if (!webRoots.isEmpty()) {
+            result.add(buildPlatformRoot(PLATFORM_WEB_ROOT_ID, "Web 管理端", webRoots));
+        }
+        if (!appRoots.isEmpty()) {
+            result.add(buildPlatformRoot(PLATFORM_APP_ROOT_ID, "小程序端", appRoots));
+        }
+        return result;
+    }
+
+    /** 授权树中“Web 管理端”虚拟分组节点 ID（负数，不落库） */
+    private static final Long PLATFORM_WEB_ROOT_ID = -1L;
+
+    /** 授权树中“小程序端”虚拟分组节点 ID（负数，不落库） */
+    private static final Long PLATFORM_APP_ROOT_ID = -2L;
+
+    /**
+     * 构建端分组虚拟根节点，仅用于角色授权树展示，不参与落库。
+     */
+    private SysMenuVO buildPlatformRoot(Long menuId, String menuName, List<SysMenuVO> children) {
+        SysMenuVO root = new SysMenuVO();
+        root.setMenuId(menuId);
+        root.setParentId(0L);
+        root.setMenuName(menuName);
+        root.setMenuType("G");
+        root.setStatus("0");
+        root.setOrderNum(0);
+        root.setChildren(children);
+        return root;
     }
 
     // ===== 动态菜单/权限查询（管理端专用） =====
