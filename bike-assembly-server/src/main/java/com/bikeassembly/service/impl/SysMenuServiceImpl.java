@@ -3,9 +3,11 @@ package com.bikeassembly.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Collections;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
@@ -193,9 +195,11 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
             } else {
                 // 普通用户：按角色过滤
                 menus = sysMenuMapper.selectVisibleMenusByUserId(userId);
+                menus = fillMissingParentCatalogs(menus);
             }
         } else {
             menus = sysMenuMapper.selectVisibleMenusByUserId(userId);
+            menus = fillMissingParentCatalogs(menus);
         }
 
         if (menus.isEmpty()) {
@@ -204,6 +208,52 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
 
         List<SysMenuVO> allVos = menus.stream().map(this::toVO).collect(Collectors.toList());
         return buildTree(allVos);
+    }
+
+    /**
+     * 补齐角色菜单中缺失的父目录（D）节点。
+     * 角色授权种子/历史数据可能只分配了菜单页（C），漏配父目录（D），
+     * 导致 buildTree 时页面因父节点不在结果集中而被静默丢弃。
+     */
+    private List<SysMenu> fillMissingParentCatalogs(List<SysMenu> menus) {
+        if (menus == null || menus.isEmpty()) {
+            return menus;
+        }
+        List<SysMenu> result = new ArrayList<>(menus);
+        Set<Long> presentIds = result.stream()
+                .map(SysMenu::getMenuId)
+                .collect(Collectors.toSet());
+
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            Set<Long> missingIds = new HashSet<>();
+            for (SysMenu menu : result) {
+                Long parentId = menu.getParentId();
+                if (parentId != null && parentId != 0 && !presentIds.contains(parentId)) {
+                    missingIds.add(parentId);
+                }
+            }
+            if (missingIds.isEmpty()) {
+                break;
+            }
+            List<SysMenu> parents = sysMenuMapper.selectBatchIds(missingIds);
+            for (SysMenu parent : parents) {
+                if (parent == null || presentIds.contains(parent.getMenuId())) {
+                    continue;
+                }
+                if (!"0".equals(parent.getStatus())) {
+                    continue;
+                }
+                if (!"D".equals(parent.getMenuType()) && !"C".equals(parent.getMenuType())) {
+                    continue;
+                }
+                result.add(parent);
+                presentIds.add(parent.getMenuId());
+                changed = true;
+            }
+        }
+        return result;
     }
 
     @Override

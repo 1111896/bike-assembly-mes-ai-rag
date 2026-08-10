@@ -1071,6 +1071,30 @@ WHERE r.role_key = 'warehouse' AND m.perms IN (
     'app:home:view', 'app:inventory:view'
 ) AND NOT EXISTS (SELECT 1 FROM sys_role_menu rm WHERE rm.role_id = r.role_id AND rm.menu_id = m.menu_id);
 
+-- ==================== 4.5.1 补全角色菜单父目录（D） ====================
+-- 角色被授予菜单页（C）时，若父目录（D）未分配，自动补齐，
+-- 避免 buildTree 时页面因缺少父节点而从菜单树中丢失。
+INSERT INTO `sys_role_menu` (`role_id`, `menu_id`)
+SELECT DISTINCT rm.role_id, parent.menu_id
+FROM sys_role_menu rm
+INNER JOIN sys_menu child ON child.menu_id = rm.menu_id
+INNER JOIN sys_menu parent ON parent.menu_id = child.parent_id
+WHERE parent.menu_type = 'D'
+  AND parent.status = '0'
+  AND NOT EXISTS (SELECT 1 FROM sys_role_menu x WHERE x.role_id = rm.role_id AND x.menu_id = parent.menu_id);
+
+-- ==================== 4.5.2 计划员/查看用户：补齐管理端目录与菜单页 ====================
+-- 这两个角色的定位是"管理端全部查看"，但按 perms IN(...) 授种子会漏掉
+-- perms 为空的首页(1600)以及按权限码枚举不到的页面，因此直接全量授予 D/C。
+INSERT INTO `sys_role_menu` (`role_id`, `menu_id`)
+SELECT r.role_id, m.menu_id
+FROM sys_role r
+CROSS JOIN sys_menu m
+WHERE r.role_key IN ('planner', 'viewer')
+  AND m.menu_type IN ('D', 'C')
+  AND m.status = '0'
+  AND NOT EXISTS (SELECT 1 FROM sys_role_menu rm WHERE rm.role_id = r.role_id AND rm.menu_id = m.menu_id);
+
 -- ==================== 4.6 系统配置种子数据 ====================
 INSERT INTO `sys_config` (`config_key`, `config_value`, `config_name`, `config_type`, `remark`, `status`) VALUES
   ('system.name', 'Bike Assembly MES', '系统名称', 'system', '自行车组装MES系统', '0'),
