@@ -1,34 +1,471 @@
 <template>
-  <view class="planned-page">
-    <view class="planned-bg planned-bg--one" />
-    <view class="planned-bg planned-bg--two" />
-    <view class="planned-card">
-      <view class="feature-tag"><view class="tag-dot" /><text>异常响应</text></view>
-      <view class="icon-wrap"><image class="feature-icon" src="/static/icons/andon.svg" mode="aspectFit" /></view>
-      <text class="planned-title">安灯告警功能建设中</text>
-      <text class="planned-desc">后续将支持生产异常快速上报、响应跟踪与闭环处理。</text>
-      <view class="planned-divider" />
-      <text class="planned-tip">当前页面仅作功能规划展示，不影响其他生产作业。</text>
+  <view class="andon-page">
+    <!-- 关系筛选 -->
+    <view class="filter-bar">
+      <scroll-view scroll-x class="filter-scroll">
+        <view
+          v-for="f in relationFilters"
+          :key="f.value"
+          class="filter-tag"
+          :class="{ 'filter-tag--active': activeRelation === f.value }"
+          @click="activeRelation = f.value"
+        >
+          {{ f.label }}
+        </view>
+      </scroll-view>
+    </view>
+
+    <!-- 加载中 -->
+    <view v-if="loading" class="state-box">
+      <text class="state-text">加载中...</text>
+    </view>
+
+    <!-- 加载失败 -->
+    <view v-else-if="loadError" class="state-box">
+      <text class="state-text state-text--error">{{ loadError }}</text>
+      <view class="state-retry-btn" hover-class="state-retry-btn--hover" @click="fetchData">
+        <text class="retry-text">重新加载</text>
+      </view>
+    </view>
+
+    <!-- 空数据 -->
+    <view v-else-if="alertList.length === 0" class="state-box">
+      <image class="empty-img" src="/static/icons/empty-box.svg" mode="aspectFit" />
+      <text class="empty-title">暂无告警记录</text>
+      <text class="empty-desc">{{ activeRelation === 'reported' ? '点击下方按钮上报告警' : '当前条件下没有数据' }}</text>
+    </view>
+
+    <!-- 告警列表 -->
+    <view v-else class="alert-list">
+      <view v-for="alert in alertList" :key="alert.alertId" class="alert-card">
+        <view class="card-header">
+          <view class="header-left">
+            <text class="alert-no">{{ alert.alertNo }}</text>
+            <text class="alert-type">{{ alert.alertType || '未分类' }}</text>
+          </view>
+          <text class="status-tag" :class="getAndonStatusClass(alert.status)">
+            {{ getAndonStatusLabel(alert.status) }}
+          </text>
+        </view>
+
+        <view class="card-body">
+          <view class="info-row">
+            <text class="info-label">告警等级</text>
+            <text class="info-value" :class="getAlertLevelClass(alert.alertLevel)">
+              {{ getAlertLevelLabel(alert.alertLevel) }}
+            </text>
+          </view>
+          <view class="info-row">
+            <text class="info-label">设备</text>
+            <text class="info-value">{{ getEquipmentName(alert.equipmentId) }}</text>
+          </view>
+          <view class="info-row" v-if="alert.workOrderId">
+            <text class="info-label">工单</text>
+            <text class="info-value">{{ getWorkOrderNo(alert.workOrderId) }}</text>
+          </view>
+          <view class="info-row">
+            <text class="info-label">上报时间</text>
+            <text class="info-value">{{ formatTime(alert.createTime) }}</text>
+          </view>
+          <view class="info-row" v-if="alert.handlerUserId">
+            <text class="info-label">处理人</text>
+            <text class="info-value">用户#{{ alert.handlerUserId }}</text>
+          </view>
+        </view>
+
+        <view
+          v-if="(alert.status === '0' && hasPermission('app:andon:handle')) || (alert.status === '1' && hasPermission('app:andon:close'))"
+          class="card-actions"
+        >
+          <button
+            v-if="alert.status === '0' && hasPermission('app:andon:handle')"
+            class="action-btn action-btn--accept"
+            @click="handleAccept(alert)"
+          >
+            受理
+          </button>
+          <button
+            v-if="alert.status === '1' && hasPermission('app:andon:close')"
+            class="action-btn action-btn--close"
+            @click="handleClose(alert)"
+          >
+            关闭
+          </button>
+        </view>
+      </view>
+    </view>
+
+    <view class="bottom-placeholder" />
+
+    <!-- 底部上报按钮 -->
+    <view v-if="hasPermission('app:andon:create')" class="bottom-bar">
+      <button class="create-btn" @click="openCreateForm">上报告警</button>
+    </view>
+
+    <!-- 上报告警弹窗 -->
+    <view v-if="showCreateForm" class="modal-mask" @click="showCreateForm = false">
+      <view class="modal-panel" @click.stop>
+        <view class="modal-header">
+          <text class="modal-title">上报告警</text>
+          <text class="modal-close" @click="showCreateForm = false">✕</text>
+        </view>
+        <view class="modal-body">
+          <view class="form-item">
+            <text class="form-label">告警类型 <text class="form-required">*</text></text>
+            <picker class="form-picker" mode="selector" :range="alertTypeOptions" @change="onTypeChange">
+              <view class="form-picker-value" :class="{ 'form-picker-value--empty': !createForm.alertType }">
+                {{ createForm.alertType || '请选择告警类型' }}
+              </view>
+            </picker>
+          </view>
+          <view class="form-item">
+            <text class="form-label">告警等级 <text class="form-required">*</text></text>
+            <picker class="form-picker" mode="selector" :range="alertLevelOptions" range-key="label" @change="onLevelChange">
+              <view class="form-picker-value">
+                {{ getAlertLevelLabel(createForm.alertLevel) }}
+              </view>
+            </picker>
+          </view>
+          <view class="form-item">
+            <text class="form-label">设备（选填）</text>
+            <picker class="form-picker" mode="selector" :range="equipmentOptions" range-key="label" @change="onEquipmentChange">
+              <view class="form-picker-value" :class="{ 'form-picker-value--empty': !createForm.equipmentId }">
+                {{ selectedEquipmentLabel || '请选择设备' }}
+              </view>
+            </picker>
+          </view>
+          <view class="form-item">
+            <text class="form-label">工单（选填）</text>
+            <picker class="form-picker" mode="selector" :range="workOrderOptions" range-key="label" @change="onWorkOrderChange">
+              <view class="form-picker-value" :class="{ 'form-picker-value--empty': !createForm.workOrderId }">
+                {{ selectedWorkOrderLabel || '请选择工单' }}
+              </view>
+            </picker>
+          </view>
+        </view>
+        <view class="modal-footer">
+          <button class="modal-btn modal-btn--cancel" @click="showCreateForm = false">取消</button>
+          <button class="modal-btn modal-btn--confirm" :disabled="submitting || !canSubmitCreate" @click="submitCreate">
+            {{ submitting ? '提交中...' : '确认上报' }}
+          </button>
+        </view>
+      </view>
     </view>
   </view>
 </template>
 
 <script setup lang="ts">
-// 功能规划页
+import { computed, reactive, ref, watch } from 'vue'
+import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
+import { useUserStore } from '@/stores/user'
+import { hasPermission } from '@/utils/permission'
+import { getAndonListApi, createAndonApi, acceptAndonApi, closeAndonApi } from '@/api/andon'
+import { getBaseEquipmentListApi } from '@/api/reference'
+import { getWorkOrderListApi } from '@/api/workOrder'
+import {
+  getAlertLevelLabel,
+  getAlertLevelClass,
+  getAndonStatusLabel,
+  getAndonStatusClass,
+  ALERT_TYPE_OPTIONS,
+} from '@/types/andon'
+import type { AndonAlertVO } from '@/types/andon'
+import type { BaseEquipmentVO } from '@/types/reference'
+import type { WorkOrderVO } from '@/types/workOrder'
+
+const userStore = useUserStore()
+
+const alertTypeOptions = ALERT_TYPE_OPTIONS
+
+const loading = ref(false)
+const loadError = ref('')
+const submitting = ref(false)
+
+const alertList = ref<AndonAlertVO[]>([])
+const equipmentRefs = ref<BaseEquipmentVO[]>([])
+const workOrderList = ref<WorkOrderVO[]>([])
+
+const activeRelation = ref('reported')
+
+const relationFilters = computed(() => {
+  const arr = [
+    { label: '我的上报', value: 'reported' },
+    { label: '我处理的', value: 'handled' },
+  ]
+  if (hasPermission('app:andon:view-pending')) {
+    arr.splice(1, 0, { label: '待处理', value: 'pending' })
+  }
+  if (hasPermission('app:andon:view-all')) {
+    arr.push({ label: '全部', value: 'all' })
+  }
+  return arr
+})
+
+// 权限变化后自动切回合法 tab
+watch(() => hasPermission('app:andon:view-all'), (canViewAll) => {
+  if (!canViewAll && activeRelation.value === 'all') {
+    activeRelation.value = 'reported'
+  }
+})
+watch(() => hasPermission('app:andon:view-pending'), (canViewPending) => {
+  if (!canViewPending && activeRelation.value === 'pending') {
+    activeRelation.value = 'reported'
+  }
+})
+
+const alertLevelOptions = [
+  { label: '一般', value: '1' },
+  { label: '紧急', value: '2' },
+  { label: '严重', value: '3' },
+]
+
+const showCreateForm = ref(false)
+const createForm = reactive({
+  alertType: '',
+  alertLevel: '1',
+  equipmentId: null as number | null,
+  workOrderId: null as number | null,
+})
+
+const canSubmitCreate = computed(() => createForm.alertType.trim() !== '')
+
+const equipmentOptions = computed(() =>
+  equipmentRefs.value.map((e) => ({
+    label: `${e.equipmentName}（${e.equipmentCode}）`,
+    value: e.equipmentId,
+  })),
+)
+const selectedEquipmentLabel = computed(() => {
+  const e = equipmentRefs.value.find((x) => x.equipmentId === createForm.equipmentId)
+  return e ? e.equipmentName : ''
+})
+const workOrderOptions = computed(() =>
+  workOrderList.value.map((w) => ({ label: w.workOrderNo, value: w.workOrderId })),
+)
+const selectedWorkOrderLabel = computed(() => {
+  const w = workOrderList.value.find((x) => x.workOrderId === createForm.workOrderId)
+  return w ? w.workOrderNo : ''
+})
+
+onShow(() => {
+  if (!userStore.isLoggedIn) {
+    uni.reLaunch({ url: '/pages/login/index' })
+    return
+  }
+  if (!hasPermission('app:andon:view')) {
+    uni.showToast({ title: '暂无访问权限', icon: 'none' })
+    uni.navigateBack()
+    return
+  }
+  fetchData()
+})
+
+onPullDownRefresh(() => {
+  fetchData().finally(() => uni.stopPullDownRefresh())
+})
+
+watch(activeRelation, () => {
+  fetchData()
+})
+
+function buildListParams(): { scope: string; relation?: string } {
+  if (activeRelation.value === 'all') {
+    return { scope: 'all' }
+  }
+  return { scope: 'mine', relation: activeRelation.value }
+}
+
+async function fetchData(): Promise<void> {
+  loading.value = true
+  loadError.value = ''
+  try {
+    const [alerts, equipment] = await Promise.all([
+      getAndonListApi(buildListParams()),
+      getBaseEquipmentListApi(),
+    ])
+    alertList.value = alerts
+    equipmentRefs.value = equipment
+    // 工单列表仅对具备 app:work-order:view 的角色加载，避免无权限角色整页失败
+    if (hasPermission('app:work-order:view')) {
+      try {
+        workOrderList.value = await getWorkOrderListApi('mine')
+      } catch {
+        workOrderList.value = []
+      }
+    } else {
+      workOrderList.value = []
+    }
+  } catch (err) {
+    console.error('[安灯告警] 数据加载失败:', err)
+    loadError.value = '数据加载失败，请检查网络后重试'
+  } finally {
+    loading.value = false
+  }
+}
+
+function getEquipmentName(equipmentId: number | null): string {
+  if (!equipmentId) return '—'
+  const e = equipmentRefs.value.find((x) => x.equipmentId === equipmentId)
+  return e ? e.equipmentName : `设备#${equipmentId}`
+}
+
+function getWorkOrderNo(workOrderId: number): string {
+  const w = workOrderList.value.find((x) => x.workOrderId === workOrderId)
+  return w ? w.workOrderNo : `工单#${workOrderId}`
+}
+
+function formatTime(s: string | null): string {
+  if (!s) return '—'
+  return s.substring(0, 16).replace('T', ' ')
+}
+
+function openCreateForm(): void {
+  createForm.alertType = ''
+  createForm.alertLevel = '1'
+  createForm.equipmentId = null
+  createForm.workOrderId = null
+  showCreateForm.value = true
+}
+
+function onTypeChange(e: { detail: { value: number } }): void {
+  createForm.alertType = ALERT_TYPE_OPTIONS[e.detail.value] ?? ''
+}
+
+function onLevelChange(e: { detail: { value: number } }): void {
+  createForm.alertLevel = alertLevelOptions[e.detail.value]?.value ?? '1'
+}
+
+function onEquipmentChange(e: { detail: { value: number } }): void {
+  const opt = equipmentOptions.value[e.detail.value]
+  createForm.equipmentId = opt?.value ?? null
+}
+
+function onWorkOrderChange(e: { detail: { value: number } }): void {
+  const opt = workOrderOptions.value[e.detail.value]
+  createForm.workOrderId = opt?.value ?? null
+}
+
+async function submitCreate(): Promise<void> {
+  if (!canSubmitCreate.value) {
+    uni.showToast({ title: '请选择告警类型', icon: 'none' })
+    return
+  }
+  submitting.value = true
+  try {
+    await createAndonApi({
+      alertType: createForm.alertType,
+      alertLevel: createForm.alertLevel,
+      equipmentId: createForm.equipmentId ?? undefined,
+      workOrderId: createForm.workOrderId ?? undefined,
+    })
+    uni.showToast({ title: '上报成功', icon: 'success' })
+    showCreateForm.value = false
+    activeRelation.value = 'reported'
+    await fetchData()
+  } catch (err) {
+    console.error('[安灯告警] 上报告警失败:', err)
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function handleAccept(alert: AndonAlertVO): Promise<void> {
+  uni.showModal({
+    title: '受理告警',
+    content: `确认受理告警「${alert.alertNo}」？`,
+    success: async (res) => {
+      if (!res.confirm) return
+      submitting.value = true
+      try {
+        await acceptAndonApi(alert.alertId)
+        uni.showToast({ title: '受理成功', icon: 'success' })
+        await fetchData()
+      } catch (err) {
+        console.error('[安灯告警] 受理失败:', err)
+      } finally {
+        submitting.value = false
+      }
+    },
+  })
+}
+
+async function handleClose(alert: AndonAlertVO): Promise<void> {
+  uni.showModal({
+    title: '关闭告警',
+    content: `确认关闭告警「${alert.alertNo}」？关闭后不可恢复。`,
+    success: async (res) => {
+      if (!res.confirm) return
+      submitting.value = true
+      try {
+        await closeAndonApi(alert.alertId)
+        uni.showToast({ title: '已关闭', icon: 'success' })
+        await fetchData()
+      } catch (err) {
+        console.error('[安灯告警] 关闭失败:', err)
+      } finally {
+        submitting.value = false
+      }
+    },
+  })
+}
 </script>
 
 <style scoped>
-.planned-page { position: relative; display: flex; min-height: 100vh; align-items: center; justify-content: center; padding: 48rpx 32rpx 120rpx; overflow: hidden; background: #f3f6fb; }
-.planned-bg { position: absolute; border-radius: 50%; background: #eaf1ff; filter: blur(2rpx); }
-.planned-bg--one { width: 360rpx; height: 360rpx; top: -160rpx; right: -150rpx; }
-.planned-bg--two { width: 240rpx; height: 240rpx; bottom: 30rpx; left: -130rpx; background: #edf7ff; }
-.planned-card { position: relative; z-index: 2; display: flex; width: 100%; flex-direction: column; align-items: center; padding: 54rpx 38rpx 40rpx; border: 1rpx solid #e3eaf3; border-radius: 30rpx; background: rgba(255,255,255,.94); box-shadow: 0 18rpx 48rpx rgba(30,64,175,.09); }
-.feature-tag { display: flex; align-items: center; padding: 7rpx 15rpx; border-radius: 999rpx; background: #eef4ff; color: #2563eb; font-size: 21rpx; font-weight: 600; }
-.tag-dot { width: 8rpx; height: 8rpx; margin-right: 8rpx; border-radius: 50%; background: #2563eb; }
-.icon-wrap { display: flex; width: 112rpx; height: 112rpx; align-items: center; justify-content: center; margin-top: 34rpx; border-radius: 30rpx; background: #eaf1ff; }
-.feature-icon { width: 58rpx; height: 58rpx; }
-.planned-title { margin-top: 28rpx; color: #172033; font-size: 34rpx; font-weight: 700; text-align: center; }
-.planned-desc { margin-top: 14rpx; color: #6f7f94; font-size: 25rpx; line-height: 1.7; text-align: center; }
-.planned-divider { width: 80rpx; height: 4rpx; margin-top: 30rpx; border-radius: 4rpx; background: #d8e4f7; }
-.planned-tip { margin-top: 24rpx; color: #9aa6b7; font-size: 21rpx; line-height: 1.6; text-align: center; }
+.andon-page { min-height: 100vh; padding: 0 24rpx 140rpx; background: #f3f6fb; }
+.filter-bar { padding: 20rpx 0 4rpx; }
+.filter-scroll { white-space: nowrap; }
+.filter-tag { display: inline-block; padding: 12rpx 30rpx; margin-right: 16rpx; border-radius: 999rpx; background: #fff; color: #6f7f94; font-size: 25rpx; }
+.filter-tag--active { background: #2563eb; color: #fff; }
+.state-box { display: flex; flex-direction: column; align-items: center; padding: 140rpx 40rpx; }
+.state-text { color: #9aa6b7; font-size: 26rpx; }
+.state-text--error { color: #e5484d; }
+.state-retry-btn { margin-top: 24rpx; padding: 14rpx 40rpx; border-radius: 999rpx; background: #eef2ff; }
+.retry-text { color: #2563eb; font-size: 25rpx; }
+.empty-img { width: 120rpx; height: 120rpx; opacity: .8; }
+.empty-title { margin-top: 20rpx; color: #172033; font-size: 30rpx; font-weight: 600; }
+.empty-desc { margin-top: 10rpx; color: #9aa6b7; font-size: 24rpx; }
+.alert-list { padding: 8rpx 0 20rpx; }
+.alert-card { margin-top: 20rpx; padding: 26rpx 26rpx 10rpx; border: 1rpx solid #e3eaf3; border-radius: 24rpx; background: #fff; }
+.card-header { display: flex; align-items: flex-start; justify-content: space-between; }
+.header-left { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.alert-no { color: #172033; font-size: 29rpx; font-weight: 700; }
+.alert-type { margin-top: 8rpx; color: #6f7f94; font-size: 24rpx; }
+.status-tag { flex-shrink: 0; margin-left: 16rpx; padding: 6rpx 16rpx; border-radius: 999rpx; font-size: 22rpx; }
+.status-tag.andon--pending { background: #fff7e6; color: #b45309; }
+.status-tag.andon--processing { background: #eef4ff; color: #2563eb; }
+.status-tag.andon--closed { background: #eef0f3; color: #6b7280; }
+.card-body { margin-top: 18rpx; padding-top: 6rpx; border-top: 1rpx solid #f0f3f8; }
+.info-row { display: flex; justify-content: space-between; padding: 10rpx 0; }
+.info-label { color: #9aa6b7; font-size: 24rpx; }
+.info-value { color: #3b4a5f; font-size: 24rpx; }
+.info-value.level--info { color: #2f6feb; }
+.info-value.level--warn { color: #d97706; }
+.info-value.level--critical { color: #dc2626; }
+.card-actions { display: flex; justify-content: flex-end; gap: 16rpx; padding: 16rpx 0 6rpx; border-top: 1rpx solid #f0f3f8; }
+.action-btn { flex: 1; max-width: 200rpx; margin: 0; padding: 0; height: 64rpx; line-height: 64rpx; border-radius: 16rpx; font-size: 26rpx; }
+.action-btn::after { border: none; }
+.action-btn--accept { background: #2563eb; color: #fff; }
+.action-btn--close { background: #fef3e2; color: #b45309; }
+.bottom-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 16rpx 24rpx calc(16rpx + env(safe-area-inset-bottom)); background: #fff; box-shadow: 0 -6rpx 20rpx rgba(23, 32, 51, .06); }
+.create-btn { height: 88rpx; line-height: 88rpx; border-radius: 20rpx; background: linear-gradient(135deg, #2563eb, #3b82f6); color: #fff; font-size: 30rpx; font-weight: 600; }
+.create-btn::after { border: none; }
+.bottom-placeholder { height: 20rpx; }
+.modal-mask { position: fixed; inset: 0; z-index: 100; display: flex; align-items: flex-end; background: rgba(15, 23, 42, .45); }
+.modal-panel { width: 100%; padding: 30rpx 30rpx calc(30rpx + env(safe-area-inset-bottom)); border-radius: 32rpx 32rpx 0 0; background: #fff; }
+.modal-header { display: flex; align-items: center; justify-content: space-between; padding-bottom: 20rpx; }
+.modal-title { color: #172033; font-size: 32rpx; font-weight: 700; }
+.modal-close { color: #9aa6b7; font-size: 34rpx; padding: 0 10rpx; }
+.modal-body { max-height: 62vh; overflow-y: auto; }
+.form-item { margin-top: 24rpx; }
+.form-label { display: block; color: #3b4a5f; font-size: 26rpx; margin-bottom: 12rpx; }
+.form-required { color: #dc2626; }
+.form-picker { width: 100%; }
+.form-picker-value { padding: 20rpx 24rpx; border: 1rpx solid #dce3ee; border-radius: 16rpx; background: #f8fafc; color: #3b4a5f; font-size: 26rpx; }
+.form-picker-value--empty { color: #a7b1c2; }
+.modal-footer { display: flex; gap: 20rpx; margin-top: 36rpx; }
+.modal-btn { flex: 1; height: 84rpx; line-height: 84rpx; border-radius: 18rpx; font-size: 28rpx; margin: 0; }
+.modal-btn::after { border: none; }
+.modal-btn--cancel { background: #f1f4f9; color: #6f7f94; }
+.modal-btn--confirm { background: #2563eb; color: #fff; }
+.modal-btn--confirm[disabled] { background: #c3d4f7; color: #fff; }
 </style>

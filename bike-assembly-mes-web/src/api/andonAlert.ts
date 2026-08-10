@@ -19,6 +19,14 @@ export function updateAndonAlert(id: number, data: AndonAlert) {
   return request.put(`${BASE}/${id}`, data)
 }
 
+export function acceptAndonAlert(id: number) {
+  return request.put(`${BASE}/${id}/accept`)
+}
+
+export function closeAndonAlert(id: number) {
+  return request.put(`${BASE}/${id}/close`)
+}
+
 export function deleteAndonAlert(id: number) {
   return request.delete(`${BASE}/${id}`)
 }

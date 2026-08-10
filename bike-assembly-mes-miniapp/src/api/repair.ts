@@ -13,12 +13,13 @@ import type { EqmRepairOrderVO, EqmRepairOrderDTO } from '@/types/repair'
  * relation: submitted=我提交的, assigned=待我维修
  */
 export function getRepairListApi(params?: { scope?: string; relation?: string; equipmentId?: number }): Promise<EqmRepairOrderVO[]> {
-  const query = new URLSearchParams()
-  if (params?.scope) query.set('scope', params.scope)
-  if (params?.relation) query.set('relation', params.relation)
-  if (params?.equipmentId) query.set('equipmentId', String(params.equipmentId))
-  const qs = query.toString()
-  return http.get<EqmRepairOrderVO[]>(`/app/eqm-repair-order/list${qs ? '?' + qs : ''}`, { showLoading: false })
+  // 注意：微信小程序运行时没有 URLSearchParams，必须手拼 query 字符串
+  const parts: string[] = []
+  if (params?.scope) parts.push(`scope=${encodeURIComponent(params.scope)}`)
+  if (params?.relation) parts.push(`relation=${encodeURIComponent(params.relation)}`)
+  if (params?.equipmentId) parts.push(`equipmentId=${params.equipmentId}`)
+  const qs = parts.length > 0 ? '?' + parts.join('&') : ''
+  return http.get<EqmRepairOrderVO[]>(`/app/eqm-repair-order/list${qs}`, { showLoading: false })
 }
 
 /**

@@ -214,6 +214,8 @@ export interface AndonAlert {
   alertType: string
   alertLevel: string
   status: string
+  reporterUserId?: number
+  handlerUserId?: number
   createTime?: string
   handleTime?: string
 }
@@ -273,6 +275,8 @@ export interface EqmRepairOrder {
   reportUser: string
   reportTime: string
   repairUser: string
+  reporterUserId?: number
+  handlerUserId?: number
   finishTime: string
   status: string
   resultDesc: string

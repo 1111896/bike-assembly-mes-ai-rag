@@ -59,6 +59,26 @@ public class AndonAlertController {
         return Result.success(vo);
     }
 
+    /**
+     * 受理告警：待处理(0) → 处理中(1)，处理人取当前登录用户。
+     */
+    @PutMapping("/{id}/accept")
+    @RequirePermission(PermissionConstant.ADMIN_ANDON_MANAGE)
+    public Result<AndonAlertVO> accept(@PathVariable Long id) {
+        AndonAlertVO vo = andonAlertService.acceptAndonAlert(id);
+        return Result.success(vo);
+    }
+
+    /**
+     * 关闭告警：处理中(1) → 已关闭(2)，仅限当前处理人关闭自己受理的告警。
+     */
+    @PutMapping("/{id}/close")
+    @RequirePermission(PermissionConstant.ADMIN_ANDON_MANAGE)
+    public Result<AndonAlertVO> close(@PathVariable Long id) {
+        AndonAlertVO vo = andonAlertService.closeAndonAlert(id);
+        return Result.success(vo);
+    }
+
     @DeleteMapping("/{id}")
     @RequirePermission(PermissionConstant.ADMIN_ANDON_MANAGE)
     public Result<Void> delete(@PathVariable Long id) {

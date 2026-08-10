@@ -2,6 +2,7 @@ package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.annotation.RequirePermission;
 import com.bikeassembly.constant.PermissionConstant;
+import com.bikeassembly.dto.CompleteRepairDTO;
 import com.bikeassembly.dto.EqmRepairOrderDTO;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
@@ -56,6 +57,27 @@ public class EqmRepairOrderController {
     @RequirePermission(PermissionConstant.ADMIN_REPAIR_MANAGE)
     public Result<EqmRepairOrderVO> update(@PathVariable Long id, @Validated @RequestBody EqmRepairOrderDTO dto) {
         EqmRepairOrderVO vo = eqmRepairOrderService.updateEqmRepairOrder(id, dto);
+        return Result.success(vo);
+    }
+
+    /**
+     * 接单维修：待受理(0) → 维修中(1)，维修人取当前登录用户。
+     */
+    @PutMapping("/{id}/accept")
+    @RequirePermission(PermissionConstant.ADMIN_REPAIR_MANAGE)
+    public Result<EqmRepairOrderVO> accept(@PathVariable Long id) {
+        EqmRepairOrderVO vo = eqmRepairOrderService.acceptEqmRepairOrder(id);
+        return Result.success(vo);
+    }
+
+    /**
+     * 完成维修：维修中(1) → 已完成(2)，提交维修结果；完成后联动恢复设备运行状态。
+     */
+    @PutMapping("/{id}/complete")
+    @RequirePermission(PermissionConstant.ADMIN_REPAIR_MANAGE)
+    public Result<EqmRepairOrderVO> complete(@PathVariable Long id,
+                                              @Validated @RequestBody(required = false) CompleteRepairDTO dto) {
+        EqmRepairOrderVO vo = eqmRepairOrderService.completeEqmRepairOrderWithDto(id, dto);
         return Result.success(vo);
     }
 

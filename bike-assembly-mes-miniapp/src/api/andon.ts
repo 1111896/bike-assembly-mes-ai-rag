@@ -13,12 +13,13 @@ import type { AndonAlertVO, AndonAlertDTO } from '@/types/andon'
  * relation: submitted=我提交的, assigned=待我处理
  */
 export function getAndonListApi(params?: { scope?: string; relation?: string; workOrderId?: number }): Promise<AndonAlertVO[]> {
-  const query = new URLSearchParams()
-  if (params?.scope) query.set('scope', params.scope)
-  if (params?.relation) query.set('relation', params.relation)
-  if (params?.workOrderId) query.set('workOrderId', String(params.workOrderId))
-  const qs = query.toString()
-  return http.get<AndonAlertVO[]>(`/app/andon-alert/list${qs ? '?' + qs : ''}`, { showLoading: false })
+  // 注意：微信小程序运行时没有 URLSearchParams，必须手拼 query 字符串
+  const parts: string[] = []
+  if (params?.scope) parts.push(`scope=${encodeURIComponent(params.scope)}`)
+  if (params?.relation) parts.push(`relation=${encodeURIComponent(params.relation)}`)
+  if (params?.workOrderId) parts.push(`workOrderId=${params.workOrderId}`)
+  const qs = parts.length > 0 ? '?' + parts.join('&') : ''
+  return http.get<AndonAlertVO[]>(`/app/andon-alert/list${qs}`, { showLoading: false })
 }
 
 /**

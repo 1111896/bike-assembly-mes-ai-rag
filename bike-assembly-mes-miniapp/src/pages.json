@@ -71,7 +71,8 @@
       "path": "pages/andon/index",
       "style": {
         "navigationBarTitleText": "安灯告警",
-        "navigationStyle": "default"
+        "navigationStyle": "default",
+        "enablePullDownRefresh": true
       }
     },
     {

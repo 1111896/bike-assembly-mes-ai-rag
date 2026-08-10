@@ -989,7 +989,8 @@ WHERE r.role_key = 'planner' AND m.perms IN (
     'app:work-order:view', 'app:work-order:view-all',
     'app:work-process:view', 'app:work-process:view-all',
     'app:inspection:view', 'app:inspection:view-all',
-    'app:andon:view', 'app:andon:view-all',
+    'app:andon:view', 'app:andon:view-all', 'app:andon:view-pending',
+    'app:andon:create', 'app:andon:handle', 'app:andon:close',
     'app:repair:view', 'app:repair:view-all',
     'app:inventory:view',
     'admin:work-order:manage',
@@ -1015,7 +1016,7 @@ WHERE r.role_key = 'operator' AND m.perms IN (
     'app:work-process:start', 'app:work-process:complete',
     'app:work-process:report',
     'app:work-process:rework-start', 'app:work-process:rework-complete',
-    'app:andon:view', 'app:andon:create',
+    'app:andon:view', 'app:andon:view-pending', 'app:andon:create',
     'app:repair:view', 'app:repair:create',
     'app:inventory:view'
 ) AND NOT EXISTS (SELECT 1 FROM sys_role_menu rm WHERE rm.role_id = r.role_id AND rm.menu_id = m.menu_id);
@@ -1026,6 +1027,7 @@ SELECT r.role_id, m.menu_id FROM sys_role r, sys_menu m
 WHERE r.role_key = 'inspector' AND m.perms IN (
     'app:home:view', 'app:work-order:view',
     'app:work-process:view',
+    'app:andon:view',
     'app:inspection:view', 'app:inspection:view-all',
     'app:inspection:create', 'app:inspection:confirm',
     'app:inventory:view'
@@ -1039,6 +1041,8 @@ WHERE r.role_key = 'maintainer' AND m.perms IN (
     'app:repair:view', 'app:repair:view-all',
     'app:repair:accept', 'app:repair:complete',
     'app:repair:view-pending',
+    'app:andon:view', 'app:andon:view-all', 'app:andon:view-pending',
+    'app:andon:create', 'app:andon:handle', 'app:andon:close',
     'app:inventory:view'
 ) AND NOT EXISTS (SELECT 1 FROM sys_role_menu rm WHERE rm.role_id = r.role_id AND rm.menu_id = m.menu_id);
 

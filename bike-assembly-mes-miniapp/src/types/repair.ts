@@ -10,6 +10,8 @@ export interface EqmRepairOrderVO {
   equipmentId: number
   faultDesc: string
   reportUser: string | null
+  /** 报修人ID */
+  reporterUserId: number | null
   reportTime: string
   repairUser: string | null
   finishTime: string | null

@@ -17,6 +17,10 @@ export interface AndonAlertVO {
   alertLevel: string
   /** 0=待处理, 1=处理中, 2=已处理 */
   status: string
+  /** 上报人ID */
+  reporterUserId: number | null
+  /** 处理人ID */
+  handlerUserId: number | null
   /** 告警时间 */
   createTime: string
   /** 处理时间 */
