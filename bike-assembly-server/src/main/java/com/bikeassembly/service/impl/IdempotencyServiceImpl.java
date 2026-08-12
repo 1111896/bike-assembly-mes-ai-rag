@@ -57,6 +57,7 @@ public class IdempotencyServiceImpl implements IdempotencyService {
      * 已有测试代码使用此方法，新业务代码应使用基于请求对象的 tryAcquire。
      */
     @Override
+    @Deprecated
     @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
     public IdempotentResult tryAcquire(String idempotencyKey, String businessType,
                                         String action, String requestHash, Long operatorId) {

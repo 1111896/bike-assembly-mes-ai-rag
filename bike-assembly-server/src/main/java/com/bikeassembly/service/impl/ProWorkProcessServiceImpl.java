@@ -928,12 +928,12 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
             throw new BaseException("工单不存在：workOrderId=" + workOrderId);
         }
         WorkOrderStatus orderStatus = WorkOrderStatus.fromCode(order.getStatus());
+        if (orderStatus == WorkOrderStatus.PAUSED) {
+            throw new StateMachineException("工单已暂停，请先恢复后再操作");
+        }
         if (!orderStatus.isProductionActive()) {
             throw new StateMachineException(
                     String.format("工单[%d]当前状态为[%s]，不允许生产操作", workOrderId, orderStatus.getLabel()));
-        }
-        if (orderStatus == WorkOrderStatus.PAUSED) {
-            throw new StateMachineException("工单已暂停，请先恢复后再操作");
         }
     }
 

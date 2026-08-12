@@ -25,19 +25,25 @@ public class StatusTransitionLogServiceImpl
     public void logTransition(String entityType, Long entityId,
                               String fromStatus, String toStatus,
                               String action, String remark) {
-        ProStatusTransitionLog logEntry = ProStatusTransitionLog.builder()
-                .entityType(entityType)
-                .entityId(entityId)
-                .fromStatus(fromStatus != null ? fromStatus : "N")
-                .toStatus(toStatus)
-                .action(action)
-                .operatorUserId(getCurrentUserId())
-                .operatorName(getCurrentUserName())
-                .remark(remark)
-                .transitionTime(LocalDateTime.now())
-                .build();
-        save(logEntry);
-        log.debug("状态流转日志：{}[{}] {} -> {} ({})", entityType, entityId, fromStatus, toStatus, action);
+        // 状态日志写入失败不应影响主业务事务，记录告警日志便于排查
+        try {
+            ProStatusTransitionLog logEntry = ProStatusTransitionLog.builder()
+                    .entityType(entityType)
+                    .entityId(entityId)
+                    .fromStatus(fromStatus != null ? fromStatus : "N")
+                    .toStatus(toStatus)
+                    .action(action)
+                    .operatorUserId(getCurrentUserId())
+                    .operatorName(getCurrentUserName())
+                    .remark(remark)
+                    .transitionTime(LocalDateTime.now())
+                    .build();
+            save(logEntry);
+            log.debug("状态流转日志：{}[{}] {} -> {} ({})", entityType, entityId, fromStatus, toStatus, action);
+        } catch (Exception e) {
+            log.error("状态流转日志写入失败（不影响主业务）：entityType={}, entityId={}, action={}, error={}",
+                    entityType, entityId, action, e.getMessage(), e);
+        }
     }
 
     @Override

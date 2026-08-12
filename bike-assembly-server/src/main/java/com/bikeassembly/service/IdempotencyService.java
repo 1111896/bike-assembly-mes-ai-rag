@@ -69,6 +69,7 @@ public interface IdempotencyService {
      *
      * @return IdempotentResult
      */
+    @Deprecated
     IdempotentResult tryAcquire(String idempotencyKey, String businessType,
                                 String action, String requestHash, Long operatorId);
 
