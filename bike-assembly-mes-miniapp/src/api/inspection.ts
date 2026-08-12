@@ -1,5 +1,5 @@
 import http from '@/utils/request'
-import type { QmsInspectionVO, QmsInspectionItemVO, CreateInspectionDTO, EnterInspectionResultDTO } from '@/types/inspection'
+import type { QmsInspectionVO, QmsInspectionItemVO, EnterInspectionResultDTO } from '@/types/inspection'
 
 /**
  * 质量检验 API — 调用 /app/qms-inspection 和 /app/qms-inspection-item 端点。
@@ -48,18 +48,6 @@ export function confirmInspectionApi(id: number): Promise<QmsInspectionVO> {
     `/app/qms-inspection/${id}/confirm`,
     {},
     { showLoading: true, loadingText: '确认中...' },
-  )
-}
-
-/**
- * 新建质检单（仅调试/管理端使用，正常流程由报工自动生成）。
- * POST /app/qms-inspection
- */
-export function createInspectionApi(data: CreateInspectionDTO): Promise<QmsInspectionVO> {
-  return http.post<QmsInspectionVO>(
-    '/app/qms-inspection',
-    data as unknown as Record<string, unknown>,
-    { showLoading: true, loadingText: '提交中...' },
   )
 }
 

@@ -48,18 +48,6 @@ export function reportWorkProcessApi(id: number, reportQty: number, qcResultNote
 }
 
 /**
- * 报工完成（无需质检）：IN_PROGRESS → COMPLETED。
- * reportQty 通过 URL query string 传递（后端 @RequestParam）
- */
-export function reportCompleteWorkProcessApi(id: number, reportQty: number): Promise<WorkProcessVO> {
-  return http.put<WorkProcessVO>(
-    `/app/pro-work-process/${id}/report-complete?reportQty=${encodeURIComponent(reportQty)}`,
-    {},
-    { showLoading: true, loadingText: '报工中...' }
-  )
-}
-
-/**
  * 开始返工：REJECTED → REWORK。
  */
 export function reworkStartWorkProcessApi(id: number): Promise<WorkProcessVO> {

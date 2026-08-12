@@ -46,16 +46,6 @@ export interface InspectionDetailItem {
   actual: string
 }
 
-/** 创建质检单请求 DTO */
-export interface CreateInspectionDTO {
-  workOrderId: number
-  processId: number
-  /** P=合格, F=不合格 */
-  result: string
-  /** 质检明细 JSON 字符串 */
-  detailsJson: string
-}
-
 /** 录入质检结果请求 DTO — 更新已有待检质检单 */
 export interface EnterInspectionResultDTO {
   /** P=合格, F=不合格 */
