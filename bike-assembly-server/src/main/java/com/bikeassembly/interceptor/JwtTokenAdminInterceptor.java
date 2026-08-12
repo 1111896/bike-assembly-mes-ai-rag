@@ -6,8 +6,7 @@ import com.bikeassembly.entity.SysUser;
 import com.bikeassembly.mapper.SysUserMapper;
 import com.bikeassembly.service.PermissionService;
 import com.bikeassembly.utils.JwtUtil;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.bikeassembly.utils.ErrorResponseWriter;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.MalformedJwtException;
@@ -36,8 +35,6 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
     private final JwtUtil jwtUtil;
     private final PermissionService permissionService;
     private final SysUserMapper sysUserMapper;
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper()
-            .registerModule(new JavaTimeModule());
 
     public JwtTokenAdminInterceptor(JwtUtil jwtUtil, PermissionService permissionService,
                                      SysUserMapper sysUserMapper) {
@@ -75,7 +72,7 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
 
         if (token == null || token.isBlank()) {
             log.warn("请求缺少 token，URI={}", request.getRequestURI());
-            writeErrorResponse(response, HttpStatus.UNAUTHORIZED, MessageConstant.TOKEN_INVALID);
+            ErrorResponseWriter.write(response, HttpStatus.UNAUTHORIZED, MessageConstant.TOKEN_INVALID, null, request);
             return false;
         }
 
@@ -88,7 +85,7 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
             String tokenType = claims.get("tokenType", String.class);
             if (!JwtUtil.TOKEN_TYPE_ACCESS.equals(tokenType)) {
                 log.warn("非法的 token 类型：{}, URI={}", tokenType, request.getRequestURI());
-                writeErrorResponse(response, HttpStatus.UNAUTHORIZED, "非法的Token类型");
+                ErrorResponseWriter.write(response, HttpStatus.UNAUTHORIZED, "非法的Token类型", null, request);
                 return false;
             }
 
@@ -96,7 +93,7 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
             String clientType = claims.get("clientType", String.class);
             if (!JwtUtil.CLIENT_TYPE_ADMIN.equals(clientType)) {
                 log.warn("客户端类型不匹配：{}, URI={}", clientType, request.getRequestURI());
-                writeErrorResponse(response, HttpStatus.UNAUTHORIZED, "客户端类型不匹配");
+                ErrorResponseWriter.write(response, HttpStatus.UNAUTHORIZED, "客户端类型不匹配", null, request);
                 return false;
             }
 
@@ -104,13 +101,13 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
             SysUser user = sysUserMapper.selectById(userId);
             if (user == null) {
                 log.warn("用户不存在：userId={}", userId);
-                writeErrorResponse(response, HttpStatus.UNAUTHORIZED, "用户不存在");
+                ErrorResponseWriter.write(response, HttpStatus.UNAUTHORIZED, "用户不存在", null, request);
                 return false;
             }
             // status = "1" 表示账号已禁用
             if ("1".equals(user.getStatus())) {
                 log.warn("账号已禁用：userId={}", userId);
-                writeErrorResponse(response, HttpStatus.FORBIDDEN, MessageConstant.ACCOUNT_DISABLED_LOGOUT);
+                ErrorResponseWriter.write(response, HttpStatus.FORBIDDEN, MessageConstant.ACCOUNT_DISABLED_LOGOUT, null, request);
                 return false;
             }
 
@@ -135,7 +132,7 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
                 securityData.put("errorCode", "SECURITY_PASSWORD_CHANGE_REQUIRED");
                 securityData.put("mustChangePassword", needChangePassword);
                 securityData.put("passwordExpired", passwordExpired);
-                writeErrorResponse(response, HttpStatus.FORBIDDEN, "密码需要修改", securityData);
+                ErrorResponseWriter.write(response, HttpStatus.FORBIDDEN, "密码需要修改", securityData, request);
                 return false;
             }
 
@@ -158,15 +155,15 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
             log.warn("token 已过期，URI={}", request.getRequestURI());
             Map<String, Object> expiredData = new LinkedHashMap<>();
             expiredData.put("errorCode", "TOKEN_EXPIRED");
-            writeErrorResponse(response, HttpStatus.UNAUTHORIZED, "token已过期，请重新登录", expiredData);
+            ErrorResponseWriter.write(response, HttpStatus.UNAUTHORIZED, "token已过期，请重新登录", expiredData, request);
             return false;
         } catch (SignatureException | MalformedJwtException e) {
             log.warn("token 无效，URI={}", request.getRequestURI());
-            writeErrorResponse(response, HttpStatus.UNAUTHORIZED, MessageConstant.TOKEN_INVALID);
+            ErrorResponseWriter.write(response, HttpStatus.UNAUTHORIZED, MessageConstant.TOKEN_INVALID, null, request);
             return false;
         } catch (Exception e) {
             log.error("JWT 解析异常，URI={}", request.getRequestURI(), e);
-            writeErrorResponse(response, HttpStatus.UNAUTHORIZED, MessageConstant.TOKEN_INVALID);
+            ErrorResponseWriter.write(response, HttpStatus.UNAUTHORIZED, MessageConstant.TOKEN_INVALID, null, request);
             return false;
         }
     }
@@ -179,29 +176,10 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
     }
 
     /**
-     * 写 JSON 错误响应，格式与 Result 保持一致。
-     */
-    private void writeErrorResponse(HttpServletResponse response, HttpStatus status, String message)
-            throws Exception {
-        writeErrorResponse(response, status, message, null);
-    }
-
-    /**
-     * 写 JSON 错误响应，携带 data 字段（用于安全状态等结构化错误码）。
+     * 写 JSON 错误响应，统一委托 ErrorResponseWriter，格式与 Result 保持一致。
      */
     private void writeErrorResponse(HttpServletResponse response, HttpStatus status, String message,
-                                     Map<String, Object> data) throws Exception {
-        response.setStatus(status.value());
-        response.setContentType("application/json;charset=UTF-8");
-
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("code", status.value());
-        body.put("msg", message);
-        body.put("data", data);
-        body.put("path", null);
-        body.put("timestamp", LocalDateTime.now().toString());
-        body.put("requestId", null);
-
-        response.getWriter().write(OBJECT_MAPPER.writeValueAsString(body));
+                                    Map<String, Object> data, HttpServletRequest request) throws Exception {
+        ErrorResponseWriter.write(response, status, message, data, request);
     }
 }

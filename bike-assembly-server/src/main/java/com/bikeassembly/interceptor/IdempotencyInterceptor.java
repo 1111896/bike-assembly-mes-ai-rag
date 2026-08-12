@@ -4,8 +4,7 @@ import com.bikeassembly.annotation.IdempotencyRequired;
 import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.utils.IdempotencyUtils;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.bikeassembly.utils.ErrorResponseWriter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
@@ -13,10 +12,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
-
-import java.time.LocalDateTime;
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 /**
  * 幂等键拦截器：从请求头 Idempotency-Key 提取幂等键。
@@ -34,8 +29,6 @@ import java.util.Map;
 public class IdempotencyInterceptor implements HandlerInterceptor {
 
     private static final String HEADER_IDEMPOTENCY_KEY = "Idempotency-Key";
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper()
-            .registerModule(new JavaTimeModule());
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response,
@@ -66,7 +59,7 @@ public class IdempotencyInterceptor implements HandlerInterceptor {
                         request.getRequestURI(), truncateKey(validatedKey));
             } catch (com.bikeassembly.exception.IdempotentKeyMissingException e) {
                 log.warn("缺少幂等键：URI={}, method={}", request.getRequestURI(), request.getMethod());
-                writeErrorResponse(response, HttpStatus.BAD_REQUEST, e.getMessage());
+                ErrorResponseWriter.write(response, HttpStatus.BAD_REQUEST, e.getMessage(), null, request);
                 return false;
             }
         } else if (rawKey != null) {
@@ -85,22 +78,6 @@ public class IdempotencyInterceptor implements HandlerInterceptor {
                                  Object handler, Exception ex) {
         // ThreadLocal 由 JwtTokenInterceptor.afterCompletion 统一清理
         // 这里不单独清理，因为 JWT 拦截器的 removeAll() 已包含 removeIdempotencyKey()
-    }
-
-    private void writeErrorResponse(HttpServletResponse response, HttpStatus status, String message)
-            throws Exception {
-        response.setStatus(status.value());
-        response.setContentType("application/json;charset=UTF-8");
-
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("code", status.value());
-        body.put("msg", message);
-        body.put("data", null);
-        body.put("path", null);
-        body.put("timestamp", LocalDateTime.now().toString());
-        body.put("requestId", null);
-
-        response.getWriter().write(OBJECT_MAPPER.writeValueAsString(body));
     }
 
     private String truncateKey(String key) {
