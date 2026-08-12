@@ -5,6 +5,7 @@ import com.bikeassembly.interceptor.JwtTokenAdminInterceptor;
 import com.bikeassembly.interceptor.JwtTokenAppInterceptor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
@@ -20,10 +21,14 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
     private final JwtTokenAppInterceptor jwtTokenAppInterceptor;
     private final IdempotencyInterceptor idempotencyInterceptor;
 
+    /** CORS 允许来源白名单，默认仅本机开发端口 */
+    @Value("${bike.cors.allowed-origins:http://localhost:5173}")
+    private String[] allowedOrigins;
+
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         registry.addMapping("/**")
-                .allowedOriginPatterns("*")
+                .allowedOriginPatterns(allowedOrigins)
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
                 .allowedHeaders("*")
                 .allowCredentials(true);

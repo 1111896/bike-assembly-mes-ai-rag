@@ -86,8 +86,7 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
 
             // [Token] 校验 tokenType：业务接口只接受 access 类型，Refresh Token 不能用于业务访问
             String tokenType = claims.get("tokenType", String.class);
-            if (tokenType != null && !JwtUtil.TOKEN_TYPE_ACCESS.equals(tokenType)
-                    && !JwtUtil.TOKEN_TYPE_FULL.equals(tokenType)) {
+            if (!JwtUtil.TOKEN_TYPE_ACCESS.equals(tokenType)) {
                 log.warn("非法的 token 类型：{}, URI={}", tokenType, request.getRequestURI());
                 writeErrorResponse(response, HttpStatus.UNAUTHORIZED, "非法的Token类型");
                 return false;
@@ -95,7 +94,7 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
 
             // [Token] 校验 clientType：管理端接口只接受 clientType=admin 的 Token
             String clientType = claims.get("clientType", String.class);
-            if (clientType != null && !JwtUtil.CLIENT_TYPE_ADMIN.equals(clientType)) {
+            if (!JwtUtil.CLIENT_TYPE_ADMIN.equals(clientType)) {
                 log.warn("客户端类型不匹配：{}, URI={}", clientType, request.getRequestURI());
                 writeErrorResponse(response, HttpStatus.UNAUTHORIZED, "客户端类型不匹配");
                 return false;

@@ -91,8 +91,7 @@ public class JwtTokenAppInterceptor implements HandlerInterceptor {
             }
 
             // 校验 tokenType — 仅接受 access 类型（向后兼容 full）
-            if (tokenType != null && !JwtUtil.TOKEN_TYPE_ACCESS.equals(tokenType)
-                    && !JwtUtil.TOKEN_TYPE_FULL.equals(tokenType)) {
+            if (!JwtUtil.TOKEN_TYPE_ACCESS.equals(tokenType)) {
                 log.warn("非法的 token 类型：{}, URI={}", tokenType, request.getRequestURI());
                 writeErrorResponse(response, HttpStatus.UNAUTHORIZED, "非法的Token类型");
                 return false;
@@ -100,7 +99,7 @@ public class JwtTokenAppInterceptor implements HandlerInterceptor {
 
             // 校验 clientType — app 拦截器只接受 app token
             String clientType = claims.get("clientType", String.class);
-            if (clientType != null && !JwtUtil.CLIENT_TYPE_APP.equals(clientType)) {
+            if (!JwtUtil.CLIENT_TYPE_APP.equals(clientType)) {
                 log.warn("客户端类型不匹配（期望 app，实际 {}），URI={}", clientType, request.getRequestURI());
                 writeErrorResponse(response, HttpStatus.UNAUTHORIZED, "客户端类型不匹配，请使用小程序端登录");
                 return false;
