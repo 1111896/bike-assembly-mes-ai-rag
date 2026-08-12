@@ -1,5 +1,5 @@
 import request from './request'
-import type { ApiResult } from '@/types/api'
+import type { PageResult } from '@/types/api'
 
 const BASE = '/admin/report'
 
@@ -36,35 +36,35 @@ export interface AndonReportRow {
 }
 
 export function getWorkOrderReport(params?: Record<string, unknown>) {
-  return request.get<WorkOrderReportRow[]>(`${BASE}/work-order`, { params })
+  return request.get<PageResult<WorkOrderReportRow>>(`${BASE}/work-order`, { params })
 }
 export function exportWorkOrderReport(params?: Record<string, unknown>) {
   return request.exportBlob(`${BASE}/work-order/export`, params)
 }
 
 export function getInventoryReport(params?: Record<string, unknown>) {
-  return request.get<InventoryReportRow[]>(`${BASE}/inventory`, { params })
+  return request.get<PageResult<InventoryReportRow>>(`${BASE}/inventory`, { params })
 }
 export function exportInventoryReport(params?: Record<string, unknown>) {
   return request.exportBlob(`${BASE}/inventory/export`, params)
 }
 
 export function getQualityReport(params?: Record<string, unknown>) {
-  return request.get<QualityReportRow[]>(`${BASE}/quality`, { params })
+  return request.get<PageResult<QualityReportRow>>(`${BASE}/quality`, { params })
 }
 export function exportQualityReport(params?: Record<string, unknown>) {
   return request.exportBlob(`${BASE}/quality/export`, params)
 }
 
 export function getEquipmentRepairReport(params?: Record<string, unknown>) {
-  return request.get<EquipmentRepairReportRow[]>(`${BASE}/equipment-repair`, { params })
+  return request.get<PageResult<EquipmentRepairReportRow>>(`${BASE}/equipment-repair`, { params })
 }
 export function exportEquipmentRepairReport(params?: Record<string, unknown>) {
   return request.exportBlob(`${BASE}/equipment-repair/export`, params)
 }
 
 export function getAndonReport(params?: Record<string, unknown>) {
-  return request.get<AndonReportRow[]>(`${BASE}/andon`, { params })
+  return request.get<PageResult<AndonReportRow>>(`${BASE}/andon`, { params })
 }
 export function exportAndonReport(params?: Record<string, unknown>) {
   return request.exportBlob(`${BASE}/andon/export`, params)

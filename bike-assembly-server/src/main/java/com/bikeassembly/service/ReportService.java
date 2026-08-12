@@ -5,6 +5,7 @@ import com.bikeassembly.dto.report.EquipmentRepairReportDTO;
 import com.bikeassembly.dto.report.InventoryReportDTO;
 import com.bikeassembly.dto.report.QualityReportDTO;
 import com.bikeassembly.dto.report.WorkOrderReportDTO;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.vo.report.AndonReportExcelVO;
 import com.bikeassembly.vo.report.AndonReportVO;
 import com.bikeassembly.vo.report.EquipmentRepairReportExcelVO;
@@ -20,17 +21,17 @@ import java.util.List;
 
 public interface ReportService {
 
-    List<WorkOrderReportVO> queryWorkOrderReport(WorkOrderReportDTO dto);
+    PageResult<WorkOrderReportVO> queryWorkOrderReport(WorkOrderReportDTO dto);
 
-    List<InventoryReportVO> queryInventoryReport(InventoryReportDTO dto);
+    PageResult<InventoryReportVO> queryInventoryReport(InventoryReportDTO dto);
 
-    List<QualityReportVO> queryQualityReport(QualityReportDTO dto);
+    PageResult<QualityReportVO> queryQualityReport(QualityReportDTO dto);
 
-    List<EquipmentRepairReportVO> queryEquipmentRepairReport(EquipmentRepairReportDTO dto);
+    PageResult<EquipmentRepairReportVO> queryEquipmentRepairReport(EquipmentRepairReportDTO dto);
 
-    List<AndonReportVO> queryAndonReport(AndonReportDTO dto);
+    PageResult<AndonReportVO> queryAndonReport(AndonReportDTO dto);
 
-    // ========== 导出（VO → ExcelVO 映射）==========
+    // ========== 导出（ExcelVO 映射，保持全量导出，带数据权限过滤） ==========
 
     List<WorkOrderReportExcelVO> exportWorkOrderReport(WorkOrderReportDTO dto);
 

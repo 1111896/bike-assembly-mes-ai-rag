@@ -1003,7 +1003,7 @@ WHERE r.role_key = 'planner' AND m.perms IN (
     'admin:repair:view', 'admin:safety-event:view', 'admin:safety-training:view',
     'admin:location:view', 'admin:inventory:view', 'admin:stock-doc:view',
     'admin:inspection:view', 'admin:defect:view', 'admin:inspection-item:view',
-    'admin:report:view', 'admin:user:view', 'admin:role:view',
+    'admin:report:view', 'admin:report:export', 'admin:user:view', 'admin:role:view',
     'admin:config:view', 'admin:oper-log:view', 'admin:erp-sync-log:view'
 ) AND NOT EXISTS (SELECT 1 FROM sys_role_menu rm WHERE rm.role_id = r.role_id AND rm.menu_id = m.menu_id);
 
@@ -1064,7 +1064,7 @@ WHERE r.role_key = 'viewer' AND m.perms IN (
     'admin:safety-event:view', 'admin:safety-training:view',
     'admin:location:view', 'admin:inventory:view', 'admin:stock-doc:view',
     'admin:inspection:view', 'admin:defect:view', 'admin:inspection-item:view',
-    'admin:report:view', 'admin:user:view', 'admin:role:view',
+    'admin:report:view', 'admin:report:export', 'admin:user:view', 'admin:role:view',
     'admin:config:view', 'admin:oper-log:view', 'admin:erp-sync-log:view'
 ) AND NOT EXISTS (SELECT 1 FROM sys_role_menu rm WHERE rm.role_id = r.role_id AND rm.menu_id = m.menu_id);
 

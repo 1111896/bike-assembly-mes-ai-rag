@@ -8,6 +8,7 @@ import com.bikeassembly.dto.report.EquipmentRepairReportDTO;
 import com.bikeassembly.dto.report.InventoryReportDTO;
 import com.bikeassembly.dto.report.QualityReportDTO;
 import com.bikeassembly.dto.report.WorkOrderReportDTO;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.ReportService;
 import com.bikeassembly.vo.report.AndonReportExcelVO;
@@ -46,7 +47,7 @@ public class ReportController {
 
     @GetMapping("/work-order")
     @RequirePermission(PermissionConstant.ADMIN_REPORT_VIEW)
-    public Result<List<WorkOrderReportVO>> queryWorkOrder(WorkOrderReportDTO dto) {
+    public Result<PageResult<WorkOrderReportVO>> queryWorkOrder(WorkOrderReportDTO dto) {
         log.info("查询生产工单报表: {}", dto);
         return Result.success(reportService.queryWorkOrderReport(dto));
     }
@@ -63,7 +64,7 @@ public class ReportController {
 
     @GetMapping("/inventory")
     @RequirePermission(PermissionConstant.ADMIN_REPORT_VIEW)
-    public Result<List<InventoryReportVO>> queryInventory(InventoryReportDTO dto) {
+    public Result<PageResult<InventoryReportVO>> queryInventory(InventoryReportDTO dto) {
         log.info("查询库存报表: {}", dto);
         return Result.success(reportService.queryInventoryReport(dto));
     }
@@ -80,7 +81,7 @@ public class ReportController {
 
     @GetMapping("/quality")
     @RequirePermission(PermissionConstant.ADMIN_REPORT_VIEW)
-    public Result<List<QualityReportVO>> queryQuality(QualityReportDTO dto) {
+    public Result<PageResult<QualityReportVO>> queryQuality(QualityReportDTO dto) {
         log.info("查询质检报表: {}", dto);
         return Result.success(reportService.queryQualityReport(dto));
     }
@@ -97,7 +98,7 @@ public class ReportController {
 
     @GetMapping("/equipment-repair")
     @RequirePermission(PermissionConstant.ADMIN_REPORT_VIEW)
-    public Result<List<EquipmentRepairReportVO>> queryEquipmentRepair(EquipmentRepairReportDTO dto) {
+    public Result<PageResult<EquipmentRepairReportVO>> queryEquipmentRepair(EquipmentRepairReportDTO dto) {
         log.info("查询设备维修报表: {}", dto);
         return Result.success(reportService.queryEquipmentRepairReport(dto));
     }
@@ -114,7 +115,7 @@ public class ReportController {
 
     @GetMapping("/andon")
     @RequirePermission(PermissionConstant.ADMIN_REPORT_VIEW)
-    public Result<List<AndonReportVO>> queryAndon(AndonReportDTO dto) {
+    public Result<PageResult<AndonReportVO>> queryAndon(AndonReportDTO dto) {
         log.info("查询安灯告警报表: {}", dto);
         return Result.success(reportService.queryAndonReport(dto));
     }

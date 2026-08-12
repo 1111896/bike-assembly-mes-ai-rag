@@ -1,11 +1,16 @@
 package com.bikeassembly.service.impl;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.dto.report.AndonReportDTO;
 import com.bikeassembly.dto.report.EquipmentRepairReportDTO;
 import com.bikeassembly.dto.report.InventoryReportDTO;
 import com.bikeassembly.dto.report.QualityReportDTO;
 import com.bikeassembly.dto.report.WorkOrderReportDTO;
+import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.ReportMapper;
+import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.ReportService;
 import com.bikeassembly.vo.report.AndonReportExcelVO;
 import com.bikeassembly.vo.report.AndonReportVO;
@@ -31,35 +36,56 @@ public class ReportServiceImpl implements ReportService {
     private ReportMapper reportMapper;
 
     @Override
-    public List<WorkOrderReportVO> queryWorkOrderReport(WorkOrderReportDTO dto) {
-        return reportMapper.queryWorkOrderReport(dto);
+    public PageResult<WorkOrderReportVO> queryWorkOrderReport(WorkOrderReportDTO dto) {
+        Page<WorkOrderReportVO> pageParam = buildPage(dto.getPage(), dto.getSize());
+        IPage<WorkOrderReportVO> pageResult =
+                reportMapper.queryWorkOrderReport(pageParam, dto, resolveReportUserId());
+        return PageResult.of(pageResult.getRecords(), pageResult.getTotal(),
+                pageResult.getCurrent(), pageResult.getSize());
     }
 
     @Override
-    public List<InventoryReportVO> queryInventoryReport(InventoryReportDTO dto) {
-        return reportMapper.queryInventoryReport(dto);
+    public PageResult<InventoryReportVO> queryInventoryReport(InventoryReportDTO dto) {
+        requireAllDataScope();
+        Page<InventoryReportVO> pageParam = buildPage(dto.getPage(), dto.getSize());
+        IPage<InventoryReportVO> pageResult =
+                reportMapper.queryInventoryReport(pageParam, dto, resolveReportUserId());
+        return PageResult.of(pageResult.getRecords(), pageResult.getTotal(),
+                pageResult.getCurrent(), pageResult.getSize());
     }
 
     @Override
-    public List<QualityReportVO> queryQualityReport(QualityReportDTO dto) {
-        return reportMapper.queryQualityReport(dto);
+    public PageResult<QualityReportVO> queryQualityReport(QualityReportDTO dto) {
+        Page<QualityReportVO> pageParam = buildPage(dto.getPage(), dto.getSize());
+        IPage<QualityReportVO> pageResult =
+                reportMapper.queryQualityReport(pageParam, dto, resolveReportUserId());
+        return PageResult.of(pageResult.getRecords(), pageResult.getTotal(),
+                pageResult.getCurrent(), pageResult.getSize());
     }
 
     @Override
-    public List<EquipmentRepairReportVO> queryEquipmentRepairReport(EquipmentRepairReportDTO dto) {
-        return reportMapper.queryEquipmentRepairReport(dto);
+    public PageResult<EquipmentRepairReportVO> queryEquipmentRepairReport(EquipmentRepairReportDTO dto) {
+        Page<EquipmentRepairReportVO> pageParam = buildPage(dto.getPage(), dto.getSize());
+        IPage<EquipmentRepairReportVO> pageResult =
+                reportMapper.queryEquipmentRepairReport(pageParam, dto, resolveReportUserId());
+        return PageResult.of(pageResult.getRecords(), pageResult.getTotal(),
+                pageResult.getCurrent(), pageResult.getSize());
     }
 
     @Override
-    public List<AndonReportVO> queryAndonReport(AndonReportDTO dto) {
-        return reportMapper.queryAndonReport(dto);
+    public PageResult<AndonReportVO> queryAndonReport(AndonReportDTO dto) {
+        Page<AndonReportVO> pageParam = buildPage(dto.getPage(), dto.getSize());
+        IPage<AndonReportVO> pageResult =
+                reportMapper.queryAndonReport(pageParam, dto, resolveReportUserId());
+        return PageResult.of(pageResult.getRecords(), pageResult.getTotal(),
+                pageResult.getCurrent(), pageResult.getSize());
     }
 
-    // ========== 导出（VO → ExcelVO 映射）==========
+    // ========== 导出（VO -> ExcelVO 映射，全量导出，带数据权限过滤） ==========
 
     @Override
     public List<WorkOrderReportExcelVO> exportWorkOrderReport(WorkOrderReportDTO dto) {
-        List<WorkOrderReportVO> list = queryWorkOrderReport(dto);
+        List<WorkOrderReportVO> list = reportMapper.listWorkOrderReport(dto, resolveReportUserId());
         return list.stream().map(vo -> {
             WorkOrderReportExcelVO evo = new WorkOrderReportExcelVO();
             evo.setWorkOrderId(vo.getWorkOrderId());
@@ -79,7 +105,8 @@ public class ReportServiceImpl implements ReportService {
 
     @Override
     public List<InventoryReportExcelVO> exportInventoryReport(InventoryReportDTO dto) {
-        List<InventoryReportVO> list = queryInventoryReport(dto);
+        requireAllDataScope();
+        List<InventoryReportVO> list = reportMapper.listInventoryReport(dto, resolveReportUserId());
         return list.stream().map(vo -> {
             InventoryReportExcelVO evo = new InventoryReportExcelVO();
             evo.setInventoryId(vo.getInventoryId());
@@ -98,7 +125,7 @@ public class ReportServiceImpl implements ReportService {
 
     @Override
     public List<QualityReportExcelVO> exportQualityReport(QualityReportDTO dto) {
-        List<QualityReportVO> list = queryQualityReport(dto);
+        List<QualityReportVO> list = reportMapper.listQualityReport(dto, resolveReportUserId());
         return list.stream().map(vo -> {
             QualityReportExcelVO evo = new QualityReportExcelVO();
             evo.setInspectionId(vo.getInspectionId());
@@ -116,7 +143,7 @@ public class ReportServiceImpl implements ReportService {
 
     @Override
     public List<EquipmentRepairReportExcelVO> exportEquipmentRepairReport(EquipmentRepairReportDTO dto) {
-        List<EquipmentRepairReportVO> list = queryEquipmentRepairReport(dto);
+        List<EquipmentRepairReportVO> list = reportMapper.listEquipmentRepairReport(dto, resolveReportUserId());
         return list.stream().map(vo -> {
             EquipmentRepairReportExcelVO evo = new EquipmentRepairReportExcelVO();
             evo.setRepairId(vo.getRepairId());
@@ -135,7 +162,7 @@ public class ReportServiceImpl implements ReportService {
 
     @Override
     public List<AndonReportExcelVO> exportAndonReport(AndonReportDTO dto) {
-        List<AndonReportVO> list = queryAndonReport(dto);
+        List<AndonReportVO> list = reportMapper.listAndonReport(dto, resolveReportUserId());
         return list.stream().map(vo -> {
             AndonReportExcelVO evo = new AndonReportExcelVO();
             evo.setAlertId(vo.getAlertId());
@@ -149,5 +176,33 @@ public class ReportServiceImpl implements ReportService {
             evo.setHandleTime(vo.getHandleTime() != null ? vo.getHandleTime().toString() : "");
             return evo;
         }).toList();
+    }
+
+    /**
+     * 计算当前请求的数据权限过滤 userId：
+     * ALL 数据范围返回 null（不过滤）；SELF 返回当前登录用户 ID。
+     * dataScope 为空时按 SELF 处理，避免误放行全量数据。
+     */
+    private Long resolveReportUserId() {
+        String dataScope = BaseContext.getCurrentDataScope();
+        return "ALL".equals(dataScope) ? null : BaseContext.getCurrentId();
+    }
+
+    /**
+     * 库存报表无归属字段，仅 ALL 数据范围可用。
+     */
+    private void requireAllDataScope() {
+        if (!"ALL".equals(BaseContext.getCurrentDataScope())) {
+            throw new BaseException("库存报表需全部数据权限");
+        }
+    }
+
+    /**
+     * 构造真实分页参数，非法值兜底为第 1 页、每页 20 条。
+     */
+    private <T> Page<T> buildPage(Integer page, Integer size) {
+        long current = page == null || page < 1 ? 1 : page;
+        long pageSize = size == null || size < 1 ? 20 : size;
+        return new Page<>(current, pageSize);
     }
 }
