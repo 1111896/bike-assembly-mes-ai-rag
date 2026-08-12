@@ -273,103 +273,153 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ProWorkOrderVO assignAssignee(Long workOrderId, Long userId) {
-        ProWorkOrder existing = proWorkOrderMapper.selectById(workOrderId);
-        if (existing == null) {
-            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
-        }
-        WorkOrderStatus status = WorkOrderStatus.fromCode(existing.getStatus());
-        // 仅 CREATED/RELEASED 状态可指派（生产中/暂停中不可通过普通指派改人）
-        if (status != WorkOrderStatus.CREATED && status != WorkOrderStatus.RELEASED) {
-            throw new BaseException("当前状态[" + status.getLabel() + "]不可指派执行人");
-        }
-        if (existing.getAssigneeUserId() != null) {
-            throw new BaseException("该工单已指派执行人，请使用更换操作");
+        // [幂等保护]
+        java.util.LinkedHashMap<String, Object> idmParams = new java.util.LinkedHashMap<>();
+        idmParams.put("workOrderId", workOrderId);
+        idmParams.put("userId", userId);
+        ProWorkOrderVO cachedVo = checkWorkOrderIdempotency(
+                IdempotencyService.ACTION_ASSIGN, idmParams, workOrderId);
+        if (cachedVo != null) {
+            return cachedVo;
         }
 
-        SysUser user = sysUserMapper.selectById(userId);
-        if (user == null) {
-            throw new BaseException("用户不存在");
-        }
-        if ("1".equals(user.getStatus())) {
-            throw new BaseException("禁用的用户不可被指派");
-        }
+        try {
+            ProWorkOrder existing = proWorkOrderMapper.selectById(workOrderId);
+            if (existing == null) {
+                throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+            }
+            WorkOrderStatus status = WorkOrderStatus.fromCode(existing.getStatus());
+            // 仅 CREATED/RELEASED 状态可指派（生产中/暂停中不可通过普通指派改人）
+            if (status != WorkOrderStatus.CREATED && status != WorkOrderStatus.RELEASED) {
+                throw new BaseException("当前状态[" + status.getLabel() + "]不可指派执行人");
+            }
+            if (existing.getAssigneeUserId() != null) {
+                throw new BaseException("该工单已指派执行人，请使用更换操作");
+            }
 
-        ProWorkOrder entity = new ProWorkOrder();
-        entity.setWorkOrderId(workOrderId);
-        entity.setAssigneeUserId(userId);
-        entity.setVersion(existing.getVersion());
-        int rows = proWorkOrderMapper.updateById(entity);
-        if (rows == 0) {
-            throw new StateMachineException(MessageConstant.DATA_CONCURRENT_MODIFIED);
-        }
-        log.info("指派执行人成功：workOrderId={}, assigneeUserId={}", workOrderId, userId);
+            SysUser user = sysUserMapper.selectById(userId);
+            if (user == null) {
+                throw new BaseException("用户不存在");
+            }
+            if ("1".equals(user.getStatus())) {
+                throw new BaseException("禁用的用户不可被指派");
+            }
 
-        ProWorkOrder updated = proWorkOrderMapper.selectById(workOrderId);
-        return toVO(updated);
+            ProWorkOrder entity = new ProWorkOrder();
+            entity.setWorkOrderId(workOrderId);
+            entity.setAssigneeUserId(userId);
+            entity.setVersion(existing.getVersion());
+            int rows = proWorkOrderMapper.updateById(entity);
+            if (rows == 0) {
+                throw new StateMachineException(MessageConstant.DATA_CONCURRENT_MODIFIED);
+            }
+            log.info("指派执行人成功：workOrderId={}, assigneeUserId={}", workOrderId, userId);
+
+            ProWorkOrder updated = proWorkOrderMapper.selectById(workOrderId);
+            ProWorkOrderVO vo = toVO(updated);
+            markWorkOrderIdempotencySuccess(vo);
+            return vo;
+        } catch (Exception e) {
+            markWorkOrderIdempotencyFailure();
+            throw e;
+        }
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ProWorkOrderVO reassignAssignee(Long workOrderId, Long userId) {
-        ProWorkOrder existing = proWorkOrderMapper.selectById(workOrderId);
-        if (existing == null) {
-            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
-        }
-        WorkOrderStatus status = WorkOrderStatus.fromCode(existing.getStatus());
-        // 仅 CREATED/RELEASED 状态可改派（生产中不可改派）
-        if (status != WorkOrderStatus.CREATED && status != WorkOrderStatus.RELEASED) {
-            throw new BaseException("当前状态[" + status.getLabel() + "]不可更换执行人");
-        }
-
-        SysUser user = sysUserMapper.selectById(userId);
-        if (user == null) {
-            throw new BaseException("用户不存在");
-        }
-        if ("1".equals(user.getStatus())) {
-            throw new BaseException("禁用的用户不可被指派");
+        // [幂等保护]
+        java.util.LinkedHashMap<String, Object> idmParams = new java.util.LinkedHashMap<>();
+        idmParams.put("workOrderId", workOrderId);
+        idmParams.put("userId", userId);
+        ProWorkOrderVO cachedVo = checkWorkOrderIdempotency(
+                IdempotencyService.ACTION_REASSIGN, idmParams, workOrderId);
+        if (cachedVo != null) {
+            return cachedVo;
         }
 
-        Long oldAssigneeUserId = existing.getAssigneeUserId();
-        ProWorkOrder entity = new ProWorkOrder();
-        entity.setWorkOrderId(workOrderId);
-        entity.setAssigneeUserId(userId);
-        entity.setVersion(existing.getVersion());
-        int rows = proWorkOrderMapper.updateById(entity);
-        if (rows == 0) {
-            throw new StateMachineException(MessageConstant.DATA_CONCURRENT_MODIFIED);
-        }
-        log.info("更换执行人成功：workOrderId={}, oldAssigneeUserId={}, newAssigneeUserId={}",
-                workOrderId, oldAssigneeUserId, userId);
+        try {
+            ProWorkOrder existing = proWorkOrderMapper.selectById(workOrderId);
+            if (existing == null) {
+                throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+            }
+            WorkOrderStatus status = WorkOrderStatus.fromCode(existing.getStatus());
+            // 仅 CREATED/RELEASED 状态可改派（生产中不可改派）
+            if (status != WorkOrderStatus.CREATED && status != WorkOrderStatus.RELEASED) {
+                throw new BaseException("当前状态[" + status.getLabel() + "]不可更换执行人");
+            }
 
-        ProWorkOrder updated = proWorkOrderMapper.selectById(workOrderId);
-        return toVO(updated);
+            SysUser user = sysUserMapper.selectById(userId);
+            if (user == null) {
+                throw new BaseException("用户不存在");
+            }
+            if ("1".equals(user.getStatus())) {
+                throw new BaseException("禁用的用户不可被指派");
+            }
+
+            Long oldAssigneeUserId = existing.getAssigneeUserId();
+            ProWorkOrder entity = new ProWorkOrder();
+            entity.setWorkOrderId(workOrderId);
+            entity.setAssigneeUserId(userId);
+            entity.setVersion(existing.getVersion());
+            int rows = proWorkOrderMapper.updateById(entity);
+            if (rows == 0) {
+                throw new StateMachineException(MessageConstant.DATA_CONCURRENT_MODIFIED);
+            }
+            log.info("更换执行人成功：workOrderId={}, oldAssigneeUserId={}, newAssigneeUserId={}",
+                    workOrderId, oldAssigneeUserId, userId);
+
+            ProWorkOrder updated = proWorkOrderMapper.selectById(workOrderId);
+            ProWorkOrderVO vo = toVO(updated);
+            markWorkOrderIdempotencySuccess(vo);
+            return vo;
+        } catch (Exception e) {
+            markWorkOrderIdempotencyFailure();
+            throw e;
+        }
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ProWorkOrderVO unassignAssignee(Long workOrderId) {
-        ProWorkOrder existing = proWorkOrderMapper.selectById(workOrderId);
-        if (existing == null) {
-            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
-        }
-        WorkOrderStatus status = WorkOrderStatus.fromCode(existing.getStatus());
-        // 仅 CREATED/RELEASED 状态可取消指派
-        if (status != WorkOrderStatus.CREATED && status != WorkOrderStatus.RELEASED) {
-            throw new BaseException("当前状态[" + status.getLabel() + "]不可取消指派");
+        // [幂等保护]
+        java.util.LinkedHashMap<String, Object> idmParams = new java.util.LinkedHashMap<>();
+        idmParams.put("workOrderId", workOrderId);
+        ProWorkOrderVO cachedVo = checkWorkOrderIdempotency(
+                IdempotencyService.ACTION_UNASSIGN, idmParams, workOrderId);
+        if (cachedVo != null) {
+            return cachedVo;
         }
 
-        ProWorkOrder entity = new ProWorkOrder();
-        entity.setWorkOrderId(workOrderId);
-        entity.setAssigneeUserId(null);
-        entity.setVersion(existing.getVersion());
-        int rows = proWorkOrderMapper.updateById(entity);
-        if (rows == 0) {
-            throw new StateMachineException(MessageConstant.DATA_CONCURRENT_MODIFIED);
-        }
-        log.info("取消指派成功：workOrderId={}, oldAssigneeUserId={}", workOrderId, existing.getAssigneeUserId());
+        try {
+            ProWorkOrder existing = proWorkOrderMapper.selectById(workOrderId);
+            if (existing == null) {
+                throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+            }
+            WorkOrderStatus status = WorkOrderStatus.fromCode(existing.getStatus());
+            // 仅 CREATED/RELEASED 状态可取消指派
+            if (status != WorkOrderStatus.CREATED && status != WorkOrderStatus.RELEASED) {
+                throw new BaseException("当前状态[" + status.getLabel() + "]不可取消指派");
+            }
 
-        ProWorkOrder updated = proWorkOrderMapper.selectById(workOrderId);
-        return toVO(updated);
+            ProWorkOrder entity = new ProWorkOrder();
+            entity.setWorkOrderId(workOrderId);
+            entity.setAssigneeUserId(null);
+            entity.setVersion(existing.getVersion());
+            int rows = proWorkOrderMapper.updateById(entity);
+            if (rows == 0) {
+                throw new StateMachineException(MessageConstant.DATA_CONCURRENT_MODIFIED);
+            }
+            log.info("取消指派成功：workOrderId={}, oldAssigneeUserId={}", workOrderId, existing.getAssigneeUserId());
+
+            ProWorkOrder updated = proWorkOrderMapper.selectById(workOrderId);
+            ProWorkOrderVO vo = toVO(updated);
+            markWorkOrderIdempotencySuccess(vo);
+            return vo;
+        } catch (Exception e) {
+            markWorkOrderIdempotencyFailure();
+            throw e;
+        }
     }
 
     @Override
@@ -715,90 +765,155 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ProWorkOrderVO pauseWorkOrder(Long workOrderId) {
-        // 1. 查询工单，获取当前状态
-        ProWorkOrder existing = getByIdOrThrow(workOrderId);
-        WorkOrderStatus currentStatus = WorkOrderStatus.fromCode(existing.getStatus());
+        // [幂等保护]
+        java.util.LinkedHashMap<String, Object> idmParams = new java.util.LinkedHashMap<>();
+        idmParams.put("workOrderId", workOrderId);
+        ProWorkOrderVO cachedVo = checkWorkOrderIdempotency(
+                IdempotencyService.ACTION_PAUSE, idmParams, workOrderId);
+        if (cachedVo != null) {
+            return cachedVo;
+        }
 
-        // 2. 状态转换校验：IN_PROGRESS（生产中）→ PAUSED（已暂停）
-        requireWorkOrderTransition(currentStatus, WorkOrderStatus.PAUSED, workOrderId);
+        try {
+            // 1. 查询工单，获取当前状态
+            ProWorkOrder existing = getByIdOrThrow(workOrderId);
+            WorkOrderStatus currentStatus = WorkOrderStatus.fromCode(existing.getStatus());
 
-        // 3. 乐观锁更新状态
-        optimisticUpdateStatus(workOrderId, existing.getVersion(), WorkOrderStatus.PAUSED.getCode());
+            // 2. 状态转换校验：IN_PROGRESS（生产中）→ PAUSED（已暂停）
+            requireWorkOrderTransition(currentStatus, WorkOrderStatus.PAUSED, workOrderId);
 
-        // 4. 记录状态转换日志
-        statusTransitionLogService.logTransition("WORK_ORDER", workOrderId,
-                currentStatus.getCode(), WorkOrderStatus.PAUSED.getCode(), "pause", null);
+            // 3. 乐观锁更新状态
+            optimisticUpdateStatus(workOrderId, existing.getVersion(), WorkOrderStatus.PAUSED.getCode());
 
-        log.info("暂停工单成功：workOrderId={}", workOrderId);
-        return getByIdAsVO(workOrderId);
+            // 4. 记录状态转换日志
+            statusTransitionLogService.logTransition("WORK_ORDER", workOrderId,
+                    currentStatus.getCode(), WorkOrderStatus.PAUSED.getCode(), "pause", null);
+
+            log.info("暂停工单成功：workOrderId={}", workOrderId);
+            ProWorkOrderVO vo = getByIdAsVO(workOrderId);
+            markWorkOrderIdempotencySuccess(vo);
+            return vo;
+        } catch (Exception e) {
+            markWorkOrderIdempotencyFailure();
+            throw e;
+        }
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ProWorkOrderVO resumeWorkOrder(Long workOrderId) {
-        // 1. 查询工单，获取当前状态
-        ProWorkOrder existing = getByIdOrThrow(workOrderId);
-        WorkOrderStatus currentStatus = WorkOrderStatus.fromCode(existing.getStatus());
+        // [幂等保护]
+        java.util.LinkedHashMap<String, Object> idmParams = new java.util.LinkedHashMap<>();
+        idmParams.put("workOrderId", workOrderId);
+        ProWorkOrderVO cachedVo = checkWorkOrderIdempotency(
+                IdempotencyService.ACTION_RESUME, idmParams, workOrderId);
+        if (cachedVo != null) {
+            return cachedVo;
+        }
 
-        // 2. 状态转换校验：PAUSED（已暂停）→ IN_PROGRESS（生产中）
-        requireWorkOrderTransition(currentStatus, WorkOrderStatus.IN_PROGRESS, workOrderId);
+        try {
+            // 1. 查询工单，获取当前状态
+            ProWorkOrder existing = getByIdOrThrow(workOrderId);
+            WorkOrderStatus currentStatus = WorkOrderStatus.fromCode(existing.getStatus());
 
-        // 3. 乐观锁更新状态
-        optimisticUpdateStatus(workOrderId, existing.getVersion(), WorkOrderStatus.IN_PROGRESS.getCode());
+            // 2. 状态转换校验：PAUSED（已暂停）→ IN_PROGRESS（生产中）
+            requireWorkOrderTransition(currentStatus, WorkOrderStatus.IN_PROGRESS, workOrderId);
 
-        // 4. 记录状态转换日志
-        statusTransitionLogService.logTransition("WORK_ORDER", workOrderId,
-                currentStatus.getCode(), WorkOrderStatus.IN_PROGRESS.getCode(), "resume", null);
+            // 3. 乐观锁更新状态
+            optimisticUpdateStatus(workOrderId, existing.getVersion(), WorkOrderStatus.IN_PROGRESS.getCode());
 
-        log.info("恢复工单成功：workOrderId={}", workOrderId);
-        return getByIdAsVO(workOrderId);
+            // 4. 记录状态转换日志
+            statusTransitionLogService.logTransition("WORK_ORDER", workOrderId,
+                    currentStatus.getCode(), WorkOrderStatus.IN_PROGRESS.getCode(), "resume", null);
+
+            log.info("恢复工单成功：workOrderId={}", workOrderId);
+            ProWorkOrderVO vo = getByIdAsVO(workOrderId);
+            markWorkOrderIdempotencySuccess(vo);
+            return vo;
+        } catch (Exception e) {
+            markWorkOrderIdempotencyFailure();
+            throw e;
+        }
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ProWorkOrderVO closeWorkOrder(Long workOrderId) {
-        // 1. 查询工单，获取当前状态
-        ProWorkOrder existing = getByIdOrThrow(workOrderId);
-        WorkOrderStatus currentStatus = WorkOrderStatus.fromCode(existing.getStatus());
+        // [幂等保护]
+        java.util.LinkedHashMap<String, Object> idmParams = new java.util.LinkedHashMap<>();
+        idmParams.put("workOrderId", workOrderId);
+        ProWorkOrderVO cachedVo = checkWorkOrderIdempotency(
+                IdempotencyService.ACTION_CLOSE, idmParams, workOrderId);
+        if (cachedVo != null) {
+            return cachedVo;
+        }
 
-        // 2. 状态转换校验：COMPLETED（已完工）→ CLOSED（已关闭）
-        requireWorkOrderTransition(currentStatus, WorkOrderStatus.CLOSED, workOrderId);
+        try {
+            // 1. 查询工单，获取当前状态
+            ProWorkOrder existing = getByIdOrThrow(workOrderId);
+            WorkOrderStatus currentStatus = WorkOrderStatus.fromCode(existing.getStatus());
 
-        // 3. 乐观锁更新状态
-        optimisticUpdateStatus(workOrderId, existing.getVersion(), WorkOrderStatus.CLOSED.getCode());
+            // 2. 状态转换校验：COMPLETED（已完工）→ CLOSED（已关闭）
+            requireWorkOrderTransition(currentStatus, WorkOrderStatus.CLOSED, workOrderId);
 
-        // 4. 记录状态转换日志
-        statusTransitionLogService.logTransition("WORK_ORDER", workOrderId,
-                currentStatus.getCode(), WorkOrderStatus.CLOSED.getCode(), "close", null);
+            // 3. 乐观锁更新状态
+            optimisticUpdateStatus(workOrderId, existing.getVersion(), WorkOrderStatus.CLOSED.getCode());
 
-        log.info("关闭工单成功：workOrderId={}", workOrderId);
-        return getByIdAsVO(workOrderId);
+            // 4. 记录状态转换日志
+            statusTransitionLogService.logTransition("WORK_ORDER", workOrderId,
+                    currentStatus.getCode(), WorkOrderStatus.CLOSED.getCode(), "close", null);
+
+            log.info("关闭工单成功：workOrderId={}", workOrderId);
+            ProWorkOrderVO vo = getByIdAsVO(workOrderId);
+            markWorkOrderIdempotencySuccess(vo);
+            return vo;
+        } catch (Exception e) {
+            markWorkOrderIdempotencyFailure();
+            throw e;
+        }
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ProWorkOrderVO cancelWorkOrder(Long workOrderId, String remark) {
-        // 1. 查询工单，获取当前状态
-        ProWorkOrder existing = getByIdOrThrow(workOrderId);
-        WorkOrderStatus currentStatus = WorkOrderStatus.fromCode(existing.getStatus());
-
-        // 2. 状态转换校验：允许从 CREATED（已创建）或 RELEASED（已下达）→ CANCELLED（已取消）
-        requireWorkOrderTransition(currentStatus, WorkOrderStatus.CANCELLED, workOrderId);
-
-        // 3. 如果工单已下达（RELEASED），级联取消其 PENDING 和 READY 工序
-        if (currentStatus == WorkOrderStatus.RELEASED) {
-            cancelPendingAndReadyProcesses(workOrderId);
+        // [幂等保护]
+        java.util.LinkedHashMap<String, Object> idmParams = new java.util.LinkedHashMap<>();
+        idmParams.put("workOrderId", workOrderId);
+        idmParams.put("remark", remark);
+        ProWorkOrderVO cachedVo = checkWorkOrderIdempotency(
+                IdempotencyService.ACTION_CANCEL, idmParams, workOrderId);
+        if (cachedVo != null) {
+            return cachedVo;
         }
 
-        // 4. 乐观锁更新状态
-        optimisticUpdateStatus(workOrderId, existing.getVersion(), WorkOrderStatus.CANCELLED.getCode());
+        try {
+            // 1. 查询工单，获取当前状态
+            ProWorkOrder existing = getByIdOrThrow(workOrderId);
+            WorkOrderStatus currentStatus = WorkOrderStatus.fromCode(existing.getStatus());
 
-        // 5. 记录状态转换日志
-        statusTransitionLogService.logTransition("WORK_ORDER", workOrderId,
-                currentStatus.getCode(), WorkOrderStatus.CANCELLED.getCode(), "cancel", remark);
+            // 2. 状态转换校验：允许从 CREATED（已创建）或 RELEASED（已下达）→ CANCELLED（已取消）
+            requireWorkOrderTransition(currentStatus, WorkOrderStatus.CANCELLED, workOrderId);
 
-        log.info("取消工单成功：workOrderId={}, remark={}", workOrderId, remark);
-        return getByIdAsVO(workOrderId);
+            // 3. 如果工单已下达（RELEASED），级联取消其 PENDING 和 READY 工序
+            if (currentStatus == WorkOrderStatus.RELEASED) {
+                cancelPendingAndReadyProcesses(workOrderId);
+            }
+
+            // 4. 乐观锁更新状态
+            optimisticUpdateStatus(workOrderId, existing.getVersion(), WorkOrderStatus.CANCELLED.getCode());
+
+            // 5. 记录状态转换日志
+            statusTransitionLogService.logTransition("WORK_ORDER", workOrderId,
+                    currentStatus.getCode(), WorkOrderStatus.CANCELLED.getCode(), "cancel", remark);
+
+            log.info("取消工单成功：workOrderId={}, remark={}", workOrderId, remark);
+            ProWorkOrderVO vo = getByIdAsVO(workOrderId);
+            markWorkOrderIdempotencySuccess(vo);
+            return vo;
+        } catch (Exception e) {
+            markWorkOrderIdempotencyFailure();
+            throw e;
+        }
     }
 
     /**

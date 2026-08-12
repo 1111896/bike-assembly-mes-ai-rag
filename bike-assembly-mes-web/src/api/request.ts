@@ -1,6 +1,12 @@
 import axios, { type AxiosResponse, type InternalAxiosRequestConfig, type AxiosRequestConfig } from 'axios'
 import { ElMessage } from 'element-plus'
 import type { ApiResult } from '@/types/api'
+import { idempotencyKey } from '@/utils/idempotencyKey'
+
+/** 幂等键扩展：写请求附加的本地 actionKey（用于成功后清除） */
+interface IdemRequestConfig extends InternalAxiosRequestConfig {
+  _idemActionKey?: string
+}
 
 const service = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080',
@@ -90,10 +96,26 @@ service.interceptors.request.use(
     if (token) {
       config.headers['token'] = token
     }
+    // [幂等] 写请求自动附加 Idempotency-Key，与后端 @IdempotencyRequired 对齐；
+    // 同一方法+URL 在操作成功/业务失败前复用同一把键，超时重试不重复执行
+    const method = (config.method || 'get').toUpperCase()
+    if (method === 'POST' || method === 'PUT' || method === 'DELETE') {
+      const actionKey = `web:${method}:${config.url || ''}`
+      config.headers['Idempotency-Key'] = idempotencyKey.getOrCreate(actionKey)
+      ;(config as IdemRequestConfig)._idemActionKey = actionKey
+    }
     return config
   },
   (error) => Promise.reject(error)
 )
+
+/** 操作成功后清除幂等键；业务失败（除"处理中"）也清除以便修改参数后重试 */
+function clearIdemKey(config?: IdemRequestConfig, errMsg?: string) {
+  const actionKey = config?._idemActionKey
+  if (!actionKey) return
+  if (errMsg && errMsg.includes('处理中')) return
+  idempotencyKey.clear(actionKey)
+}
 
 // ==================== 响应拦截器（含自动刷新） ====================
 
@@ -104,9 +126,11 @@ service.interceptors.response.use(
     }
     const res = response.data
     if (res.code === 1) {
+      clearIdemKey(response.config)
       return res.data
     }
     const errMsg = res.msg || '请求失败'
+    clearIdemKey(response.config, errMsg)
     ElMessage.error(errMsg)
     return Promise.reject(new Error(errMsg))
   },

@@ -110,6 +110,7 @@ public class ProWorkOrderController {
      */
     @PutMapping("/{id}/assign")
     @RequirePermission(PermissionConstant.ADMIN_WORK_ORDER_ASSIGN)
+    @IdempotencyRequired
     public Result<ProWorkOrderVO> assignAssignee(@PathVariable Long id, @RequestParam Long userId) {
         log.info("管理端指派执行人：workOrderId={}, userId={}", id, userId);
         ProWorkOrderVO vo = proWorkOrderService.assignAssignee(id, userId);
@@ -122,6 +123,7 @@ public class ProWorkOrderController {
      */
     @PutMapping("/{id}/reassign")
     @RequirePermission(PermissionConstant.ADMIN_WORK_ORDER_ASSIGN)
+    @IdempotencyRequired
     public Result<ProWorkOrderVO> reassignAssignee(@PathVariable Long id, @RequestParam Long userId) {
         log.info("管理端更换执行人：workOrderId={}, userId={}", id, userId);
         ProWorkOrderVO vo = proWorkOrderService.reassignAssignee(id, userId);
@@ -134,6 +136,7 @@ public class ProWorkOrderController {
      */
     @PutMapping("/{id}/unassign")
     @RequirePermission(PermissionConstant.ADMIN_WORK_ORDER_ASSIGN)
+    @IdempotencyRequired
     public Result<ProWorkOrderVO> unassignAssignee(@PathVariable Long id) {
         log.info("管理端取消指派执行人：workOrderId={}", id);
         ProWorkOrderVO vo = proWorkOrderService.unassignAssignee(id);
@@ -161,6 +164,7 @@ public class ProWorkOrderController {
      */
     @PutMapping("/{id}/pause")
     @RequirePermission(PermissionConstant.ADMIN_WORK_ORDER_PAUSE)
+    @IdempotencyRequired
     public Result<ProWorkOrderVO> pause(@PathVariable Long id) {
         log.info("管理端暂停工单：workOrderId={}", id);
         ProWorkOrderVO vo = proWorkOrderService.pauseWorkOrder(id);
@@ -173,6 +177,7 @@ public class ProWorkOrderController {
      */
     @PutMapping("/{id}/resume")
     @RequirePermission(PermissionConstant.ADMIN_WORK_ORDER_RESUME)
+    @IdempotencyRequired
     public Result<ProWorkOrderVO> resume(@PathVariable Long id) {
         log.info("管理端恢复工单：workOrderId={}", id);
         ProWorkOrderVO vo = proWorkOrderService.resumeWorkOrder(id);
@@ -185,6 +190,7 @@ public class ProWorkOrderController {
      */
     @PutMapping("/{id}/close")
     @RequirePermission(PermissionConstant.ADMIN_WORK_ORDER_CLOSE)
+    @IdempotencyRequired
     public Result<ProWorkOrderVO> close(@PathVariable Long id) {
         log.info("管理端关闭工单：workOrderId={}", id);
         ProWorkOrderVO vo = proWorkOrderService.closeWorkOrder(id);
@@ -197,6 +203,7 @@ public class ProWorkOrderController {
      */
     @PutMapping("/{id}/cancel")
     @RequirePermission(PermissionConstant.ADMIN_WORK_ORDER_CANCEL)
+    @IdempotencyRequired
     public Result<ProWorkOrderVO> cancel(@PathVariable Long id,
                                          @RequestParam(required = false) String remark) {
         log.info("管理端取消工单：workOrderId={}, remark={}", id, remark);

@@ -151,6 +151,7 @@ public class ProWorkProcessController {
      */
     @PutMapping("/{id}/skip")
     @RequirePermission(PermissionConstant.ADMIN_WORK_PROCESS_SKIP)
+    @IdempotencyRequired
     public Result<ProWorkProcessVO> skip(@PathVariable Long id,
                                          @RequestParam(required = false) String remark) {
         log.info("管理端跳过工序：processRecordId={}, remark={}", id, remark);
@@ -164,6 +165,7 @@ public class ProWorkProcessController {
      */
     @PutMapping("/{id}/cancel")
     @RequirePermission(PermissionConstant.ADMIN_WORK_PROCESS_CANCEL)
+    @IdempotencyRequired
     public Result<ProWorkProcessVO> cancel(@PathVariable Long id,
                                             @RequestParam(required = false) String remark) {
         log.info("管理端取消工序：processRecordId={}, remark={}", id, remark);

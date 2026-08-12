@@ -92,6 +92,9 @@ public interface IdempotencyService {
     String ACTION_PAUSE = "pause";
     String ACTION_RESUME = "resume";
     String ACTION_CLOSE = "close";
+    String ACTION_ASSIGN = "assign";
+    String ACTION_REASSIGN = "reassign";
+    String ACTION_UNASSIGN = "unassign";
 
     // 质检操作
     String ACTION_CONFIRM_INSPECTION = "confirm_inspection";

@@ -827,46 +827,80 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ProWorkProcessVO skipProcess(Long id, String remark) {
-        // 1. 查询当前工序记录，获取当前状态
-        ProWorkProcess existing = getByIdOrThrow(id);
-        WorkProcessStatus currentStatus = WorkProcessStatus.fromCode(existing.getStatus());
+        // [幂等保护]
+        java.util.LinkedHashMap<String, Object> idmParams = new java.util.LinkedHashMap<>();
+        idmParams.put("processRecordId", id);
+        idmParams.put("remark", remark);
+        ProWorkProcessVO cachedVo = checkIdempotencyAndProceed(
+                IdempotencyService.ACTION_SKIP, idmParams, id);
+        if (cachedVo != null) {
+            return cachedVo;
+        }
 
-        // 2. 状态转换校验：允许从 PENDING（待开始）或 READY（可开工）→ SKIPPED（已跳过）
-        requireProcessTransition(currentStatus, WorkProcessStatus.SKIPPED, id);
+        try {
+            // 1. 查询当前工序记录，获取当前状态
+            ProWorkProcess existing = getByIdOrThrow(id);
+            WorkProcessStatus currentStatus = WorkProcessStatus.fromCode(existing.getStatus());
 
-        // 3. 乐观锁更新：状态改为 SKIPPED
-        optimisticUpdateStatusOnly(id, existing.getVersion(), WorkProcessStatus.SKIPPED.getCode());
+            // 2. 状态转换校验：允许从 PENDING（待开始）或 READY（可开工）→ SKIPPED（已跳过）
+            requireProcessTransition(currentStatus, WorkProcessStatus.SKIPPED, id);
 
-        // 4. 记录跳过日志
-        statusTransitionLogService.logTransition("WORK_PROCESS", id,
-                currentStatus.getCode(), WorkProcessStatus.SKIPPED.getCode(), "skip", remark);
+            // 3. 乐观锁更新：状态改为 SKIPPED
+            optimisticUpdateStatusOnly(id, existing.getVersion(), WorkProcessStatus.SKIPPED.getCode());
 
-        // 5. 联动：被跳过的工序也要触发推进下一道（不阻塞工序流转）
-        advanceToNextProcess(existing.getWorkOrderId(), existing.getStepSeq());
+            // 4. 记录跳过日志
+            statusTransitionLogService.logTransition("WORK_PROCESS", id,
+                    currentStatus.getCode(), WorkProcessStatus.SKIPPED.getCode(), "skip", remark);
 
-        log.info("跳过工序：processRecordId={}, remark={}", id, remark);
-        return getByIdAsVO(id);
+            // 5. 联动：被跳过的工序也要触发推进下一道（不阻塞工序流转）
+            advanceToNextProcess(existing.getWorkOrderId(), existing.getStepSeq());
+
+            log.info("跳过工序：processRecordId={}, remark={}", id, remark);
+            ProWorkProcessVO vo = getByIdAsVO(id);
+            markIdempotencySuccess(vo);
+            return vo;
+        } catch (Exception e) {
+            markIdempotencyFailure();
+            throw e;
+        }
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ProWorkProcessVO cancelProcess(Long id, String remark) {
-        // 1. 查询当前工序记录，获取当前状态
-        ProWorkProcess existing = getByIdOrThrow(id);
-        WorkProcessStatus currentStatus = WorkProcessStatus.fromCode(existing.getStatus());
+        // [幂等保护]
+        java.util.LinkedHashMap<String, Object> idmParams = new java.util.LinkedHashMap<>();
+        idmParams.put("processRecordId", id);
+        idmParams.put("remark", remark);
+        ProWorkProcessVO cachedVo = checkIdempotencyAndProceed(
+                IdempotencyService.ACTION_CANCEL, idmParams, id);
+        if (cachedVo != null) {
+            return cachedVo;
+        }
 
-        // 2. 状态转换校验：只允许从 PENDING（待开始）→ CANCELLED（已取消）
-        requireProcessTransition(currentStatus, WorkProcessStatus.CANCELLED, id);
+        try {
+            // 1. 查询当前工序记录，获取当前状态
+            ProWorkProcess existing = getByIdOrThrow(id);
+            WorkProcessStatus currentStatus = WorkProcessStatus.fromCode(existing.getStatus());
 
-        // 3. 乐观锁更新：状态改为 CANCELLED
-        optimisticUpdateStatusOnly(id, existing.getVersion(), WorkProcessStatus.CANCELLED.getCode());
+            // 2. 状态转换校验：只允许从 PENDING（待开始）→ CANCELLED（已取消）
+            requireProcessTransition(currentStatus, WorkProcessStatus.CANCELLED, id);
 
-        // 4. 记录取消日志
-        statusTransitionLogService.logTransition("WORK_PROCESS", id,
-                currentStatus.getCode(), WorkProcessStatus.CANCELLED.getCode(), "cancel", remark);
+            // 3. 乐观锁更新：状态改为 CANCELLED
+            optimisticUpdateStatusOnly(id, existing.getVersion(), WorkProcessStatus.CANCELLED.getCode());
 
-        log.info("取消工序：processRecordId={}, remark={}", id, remark);
-        return getByIdAsVO(id);
+            // 4. 记录取消日志
+            statusTransitionLogService.logTransition("WORK_PROCESS", id,
+                    currentStatus.getCode(), WorkProcessStatus.CANCELLED.getCode(), "cancel", remark);
+
+            log.info("取消工序：processRecordId={}, remark={}", id, remark);
+            ProWorkProcessVO vo = getByIdAsVO(id);
+            markIdempotencySuccess(vo);
+            return vo;
+        } catch (Exception e) {
+            markIdempotencyFailure();
+            throw e;
+        }
     }
 
     // ==================== 私有辅助方法 ====================
