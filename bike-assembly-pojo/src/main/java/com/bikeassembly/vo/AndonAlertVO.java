@@ -34,4 +34,12 @@ public class AndonAlertVO implements Serializable {
     private LocalDateTime createTime;
     /** 处理时间 */
     private LocalDateTime handleTime;
+    /** 升级状态：0=未升级 1=已升级 */
+    private String escalationStatus;
+    /** 升级人ID */
+    private Long escalatedBy;
+    /** 升级时间 */
+    private LocalDateTime escalationTime;
+    /** 升级备注 */
+    private String escalationRemark;
 }

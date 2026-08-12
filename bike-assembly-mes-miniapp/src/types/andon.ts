@@ -25,6 +25,14 @@ export interface AndonAlertVO {
   createTime: string
   /** 处理时间 */
   handleTime: string | null
+  /** 升级状态：0=未升级 1=已升级 */
+  escalationStatus?: string
+  /** 升级人ID */
+  escalatedBy?: number | null
+  /** 升级时间 */
+  escalationTime?: string | null
+  /** 升级备注 */
+  escalationRemark?: string | null
 }
 
 /** 创建/更新告警 DTO */

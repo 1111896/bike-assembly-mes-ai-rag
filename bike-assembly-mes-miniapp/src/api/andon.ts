@@ -69,3 +69,15 @@ export function closeAndonApi(id: number): Promise<AndonAlertVO> {
     { showLoading: true, loadingText: '关闭中...' },
   )
 }
+
+/**
+ * 升级安灯告警。
+ * PUT /app/andon-alert/{id}/escalate
+ */
+export function escalateAndonApi(id: number, remark?: string): Promise<AndonAlertVO> {
+  return http.put<AndonAlertVO>(
+    `/app/andon-alert/${id}/escalate`,
+    remark ? { remark } : {},
+    { showLoading: true, loadingText: '升级中...' },
+  )
+}

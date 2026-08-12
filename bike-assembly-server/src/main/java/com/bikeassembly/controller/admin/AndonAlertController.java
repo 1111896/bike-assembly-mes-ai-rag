@@ -1,6 +1,7 @@
 package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.dto.AndonAlertDTO;
+import com.bikeassembly.dto.AndonAlertEscalateDTO;
 import com.bikeassembly.annotation.RequirePermission;
 import com.bikeassembly.constant.PermissionConstant;
 import com.bikeassembly.result.PageResult;
@@ -76,6 +77,17 @@ public class AndonAlertController {
     @RequirePermission(PermissionConstant.ADMIN_ANDON_MANAGE)
     public Result<AndonAlertVO> close(@PathVariable Long id) {
         AndonAlertVO vo = andonAlertService.closeAndonAlert(id);
+        return Result.success(vo);
+    }
+
+    /**
+     * 升级告警：待处理(0)/处理中(1) 可升级，记录升级人/时间/备注。
+     */
+    @PutMapping("/{id}/escalate")
+    @RequirePermission(PermissionConstant.ADMIN_ANDON_MANAGE)
+    public Result<AndonAlertVO> escalate(@PathVariable Long id,
+                                         @RequestBody(required = false) AndonAlertEscalateDTO dto) {
+        AndonAlertVO vo = andonAlertService.escalateAndonAlert(id, dto);
         return Result.success(vo);
     }
 

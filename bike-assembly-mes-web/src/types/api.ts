@@ -218,6 +218,10 @@ export interface AndonAlert {
   handlerUserId?: number
   createTime?: string
   handleTime?: string
+  escalationStatus?: string
+  escalatedBy?: number
+  escalationTime?: string
+  escalationRemark?: string
 }
 
 // ==================== 缺陷 ====================

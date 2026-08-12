@@ -71,10 +71,14 @@
             <text class="info-label">处理人</text>
             <text class="info-value">用户#{{ alert.handlerUserId }}</text>
           </view>
+          <view class="info-row" v-if="alert.escalationStatus === '1'">
+            <text class="info-label">升级状态</text>
+            <text class="info-value info-value--escalated">已升级{{ alert.escalationRemark ? '：' + alert.escalationRemark : '' }}</text>
+          </view>
         </view>
 
         <view
-          v-if="(alert.status === '0' && hasPermission('app:andon:handle')) || (alert.status === '1' && hasPermission('app:andon:close'))"
+          v-if="(alert.status === '0' && hasPermission('app:andon:handle')) || (alert.status === '1' && hasPermission('app:andon:close')) || (alert.status !== '2' && alert.escalationStatus !== '1' && hasPermission('app:andon:handle'))"
           class="card-actions"
         >
           <button
@@ -91,6 +95,13 @@
           >
             关闭
           </button>
+          <button
+            v-if="alert.status !== '2' && alert.escalationStatus !== '1' && hasPermission('app:andon:handle')"
+            class="action-btn action-btn--escalate"
+            @click="openEscalate(alert)"
+          >
+            升级
+          </button>
         </view>
       </view>
     </view>
@@ -100,6 +111,33 @@
     <!-- 底部上报按钮 -->
     <view v-if="hasPermission('app:andon:create')" class="bottom-bar">
       <button class="create-btn" @click="openCreateForm">上报告警</button>
+    </view>
+
+    <!-- 升级告警弹窗 -->
+    <view v-if="showEscalateForm" class="modal-mask" @click="showEscalateForm = false">
+      <view class="modal-panel" @click.stop>
+        <view class="modal-header">
+          <text class="modal-title">升级告警</text>
+          <text class="modal-close" @click="showEscalateForm = false">✕</text>
+        </view>
+        <view class="modal-body">
+          <view class="form-item">
+            <text class="form-label">升级备注（可选）</text>
+            <textarea
+              class="escalate-textarea"
+              v-model="escalateForm.remark"
+              placeholder="说明升级原因"
+              maxlength="255"
+            />
+          </view>
+        </view>
+        <view class="modal-footer">
+          <button class="modal-btn modal-btn--cancel" @click="showEscalateForm = false">取消</button>
+          <button class="modal-btn modal-btn--confirm" :disabled="submitting" @click="submitEscalate">
+            {{ submitting ? '提交中...' : '确认升级' }}
+          </button>
+        </view>
+      </view>
     </view>
 
     <!-- 上报告警弹窗 -->
@@ -159,7 +197,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
 import { useUserStore } from '@/stores/user'
 import { hasPermission } from '@/utils/permission'
-import { getAndonListApi, createAndonApi, acceptAndonApi, closeAndonApi } from '@/api/andon'
+import { getAndonListApi, createAndonApi, acceptAndonApi, closeAndonApi, escalateAndonApi } from '@/api/andon'
 import { getBaseEquipmentListApi } from '@/api/reference'
 import { getWorkOrderListApi } from '@/api/workOrder'
 import {
@@ -220,6 +258,9 @@ const alertLevelOptions = [
 ]
 
 const showCreateForm = ref(false)
+const showEscalateForm = ref(false)
+const escalateForm = reactive({ remark: '' })
+const escalateTarget = ref<AndonAlertVO | null>(null)
 const createForm = reactive({
   alertType: '',
   alertLevel: '1',
@@ -408,6 +449,28 @@ async function handleClose(alert: AndonAlertVO): Promise<void> {
     },
   })
 }
+
+function openEscalate(alert: AndonAlertVO): void {
+  escalateTarget.value = alert
+  escalateForm.remark = alert.escalationRemark || ''
+  showEscalateForm.value = true
+}
+
+async function submitEscalate(): Promise<void> {
+  const target = escalateTarget.value
+  if (!target) return
+  submitting.value = true
+  try {
+    await escalateAndonApi(target.alertId, escalateForm.remark.trim() || undefined)
+    uni.showToast({ title: '升级成功', icon: 'success' })
+    showEscalateForm.value = false
+    await fetchData()
+  } catch (err) {
+    console.error('[安灯告警] 升级失败:', err)
+  } finally {
+    submitting.value = false
+  }
+}
 </script>
 
 <style scoped>
@@ -446,6 +509,9 @@ async function handleClose(alert: AndonAlertVO): Promise<void> {
 .action-btn::after { border: none; }
 .action-btn--accept { background: #2563eb; color: #fff; }
 .action-btn--close { background: #fef3e2; color: #b45309; }
+.action-btn--escalate { background: #fdeaea; color: #dc2626; }
+.info-value--escalated { color: #dc2626; }
+.escalate-textarea { width: 100%; min-height: 140rpx; padding: 20rpx 24rpx; box-sizing: border-box; border: 1rpx solid #dce3ee; border-radius: 16rpx; background: #f8fafc; color: #3b4a5f; font-size: 26rpx; }
 .bottom-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 16rpx 24rpx calc(16rpx + env(safe-area-inset-bottom)); background: #fff; box-shadow: 0 -6rpx 20rpx rgba(23, 32, 51, .06); }
 .create-btn { height: 88rpx; line-height: 88rpx; border-radius: 20rpx; background: linear-gradient(135deg, #2563eb, #3b82f6); color: #fff; font-size: 30rpx; font-weight: 600; }
 .create-btn::after { border: none; }

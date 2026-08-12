@@ -27,6 +27,10 @@ export function closeAndonAlert(id: number) {
   return request.put(`${BASE}/${id}/close`)
 }
 
+export function escalateAndonAlert(id: number, data?: { remark?: string }) {
+  return request.put(`${BASE}/${id}/escalate`, data ?? {})
+}
+
 export function deleteAndonAlert(id: number) {
   return request.delete(`${BASE}/${id}`)
 }

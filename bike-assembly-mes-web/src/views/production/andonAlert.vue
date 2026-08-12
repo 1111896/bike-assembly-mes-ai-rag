@@ -62,6 +62,11 @@
           <el-button type="primary" link size="small" v-permission="'admin:andon:manage'" @click="handleEdit(row)">
             编辑
           </el-button>
+          <el-button
+            v-if="row.status !== '2' && row.escalationStatus !== '1'"
+            type="danger" link size="small" v-permission="'admin:andon:manage'"
+            @click="handleEscalate(row)"
+          >升级</el-button>
           <el-popconfirm title="确定删除该告警吗？" @confirm="handleDelete(row.alertId)">
             <template #reference>
               <el-button type="danger" link size="small" v-permission="'admin:andon:manage'">删除</el-button>
@@ -69,6 +74,12 @@
           </el-popconfirm>
         </template>
       </el-table-column>
+    <el-table-column label="升级状态" width="90">
+      <template #default="{ row }">
+        <el-tag v-if="row.escalationStatus === '1'" type="danger" size="small">已升级</el-tag>
+        <span v-else style="color: #909399">未升级</span>
+      </template>
+    </el-table-column>
     </el-table>
 
     <div class="pagination-bar">
@@ -121,6 +132,26 @@
         <el-button type="primary" @click="handleSubmit" :loading="submitting">确定</el-button>
       </template>
     </el-dialog>
+
+    <!-- 升级告警弹窗 -->
+    <el-dialog v-model="escalateDialogVisible" title="升级告警" width="480px" :close-on-click-modal="false">
+      <el-form label-width="100px">
+        <el-form-item label="升级备注">
+          <el-input
+            v-model="escalateForm.remark"
+            type="textarea"
+            :rows="3"
+            maxlength="255"
+            show-word-limit
+            placeholder="说明升级原因（可选）"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="escalateDialogVisible = false">取消</el-button>
+        <el-button type="danger" :loading="escalating" @click="submitEscalate">确认升级</el-button>
+      </template>
+    </el-dialog>
   </PageContainer>
 </template>
 
@@ -135,6 +166,7 @@ import {
   updateAndonAlert,
   acceptAndonAlert,
   closeAndonAlert,
+  escalateAndonAlert,
   deleteAndonAlert,
 } from '@/api/andonAlert'
 import type { AndonAlert } from '@/types/api'
@@ -149,6 +181,10 @@ const isEdit = ref(false)
 const submitting = ref(false)
 const formRef = ref<FormInstance>()
 const editId = ref<number>()
+const escalateDialogVisible = ref(false)
+const escalating = ref(false)
+const escalateForm = reactive({ remark: '' })
+const escalateId = ref<number>()
 
 const query = reactive({ page: 1, size: 15 })
 
@@ -287,6 +323,24 @@ async function handleClose(row: AndonAlert) {
     ElMessage.success('关闭成功')
     fetchList()
   } catch { /* 已在 request 拦截器中处理 */ }
+}
+
+function handleEscalate(row: AndonAlert) {
+  escalateId.value = row.alertId
+  escalateForm.remark = row.escalationRemark || ''
+  escalateDialogVisible.value = true
+}
+
+async function submitEscalate() {
+  if (!escalateId.value) return
+  escalating.value = true
+  try {
+    await escalateAndonAlert(escalateId.value, { remark: escalateForm.remark.trim() || undefined })
+    ElMessage.success('升级成功')
+    escalateDialogVisible.value = false
+    fetchList()
+  } catch { /* 已在 request 拦截器中处理 */ }
+  finally { escalating.value = false }
 }
 
 async function handleDelete(id?: number) {

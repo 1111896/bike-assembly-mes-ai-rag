@@ -8,6 +8,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.dto.AndonAlertDTO;
+import com.bikeassembly.dto.AndonAlertEscalateDTO;
 import com.bikeassembly.constant.PermissionConstant;
 import com.bikeassembly.service.PermissionService;
 import com.bikeassembly.dto.message.AndonMessageDTO;
@@ -268,6 +269,47 @@ public class AndonAlertServiceImpl extends ServiceImpl<AndonAlertMapper, AndonAl
         }
         andonAlertMapper.deleteById(id);
         log.info("删除安灯告警成功：alertId={}", id);
+    }
+
+    @Override
+    public AndonAlertVO escalateAndonAlert(Long id, AndonAlertEscalateDTO dto) {
+        AndonAlert existing = andonAlertMapper.selectById(id);
+        if (existing == null) {
+            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+        if (STATUS_CLOSED.equals(existing.getStatus())) {
+            throw new BaseException("已关闭的告警不可升级");
+        }
+        if ("1".equals(existing.getEscalationStatus())) {
+            throw new BaseException("该告警已升级，请勿重复操作");
+        }
+
+        Long currentUserId = BaseContext.getCurrentId();
+        boolean isReporter = existing.getReporterUserId() != null && existing.getReporterUserId().equals(currentUserId);
+        boolean isHandler = existing.getHandlerUserId() != null && existing.getHandlerUserId().equals(currentUserId);
+        boolean hasAllScope = "ALL".equals(BaseContext.getCurrentDataScope());
+        if (!isReporter && !isHandler && !hasAllScope) {
+            throw new BaseException("只能升级本人上报或受理的告警");
+        }
+
+        String remark = dto != null ? dto.getRemark() : null;
+        // 并发安全：条件更新 WHERE alert_id=? AND status=? AND escalation_status='0'
+        LambdaUpdateWrapper<AndonAlert> wrapper = new LambdaUpdateWrapper<>();
+        wrapper.eq(AndonAlert::getAlertId, id)
+               .eq(AndonAlert::getStatus, existing.getStatus())
+               .eq(AndonAlert::getEscalationStatus, "0")
+               .set(AndonAlert::getEscalationStatus, "1")
+               .set(AndonAlert::getEscalatedBy, currentUserId)
+               .set(AndonAlert::getEscalationTime, LocalDateTime.now())
+               .set(AndonAlert::getEscalationRemark, remark);
+        int rows = andonAlertMapper.update(null, wrapper);
+        if (rows == 0) {
+            throw new BaseException("升级失败：告警状态已变更或已升级，请刷新后重试");
+        }
+        log.info("升级告警成功：alertId={}, escalatedBy={}", id, currentUserId);
+
+        AndonAlert updated = andonAlertMapper.selectById(id);
+        return toVO(updated);
     }
 
     private void sendAndonMessageSafely(AndonAlert entity) {

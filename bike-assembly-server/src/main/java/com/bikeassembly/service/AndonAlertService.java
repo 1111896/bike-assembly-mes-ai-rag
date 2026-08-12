@@ -2,6 +2,7 @@ package com.bikeassembly.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.bikeassembly.dto.AndonAlertDTO;
+import com.bikeassembly.dto.AndonAlertEscalateDTO;
 import com.bikeassembly.entity.AndonAlert;
 import com.bikeassembly.vo.AndonAlertVO;
 import com.bikeassembly.result.PageResult;
@@ -24,4 +25,7 @@ public interface AndonAlertService extends IService<AndonAlert> {
 
     /** 关闭告警：将处理中状态变为已关闭 */
     AndonAlertVO closeAndonAlert(Long id);
+
+    /** 升级告警：待处理(0)/处理中(1) 可升级，记录升级人/时间/备注 */
+    AndonAlertVO escalateAndonAlert(Long id, AndonAlertEscalateDTO dto);
 }

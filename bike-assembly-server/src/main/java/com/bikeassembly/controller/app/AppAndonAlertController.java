@@ -5,6 +5,7 @@ import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.constant.PermissionConstant;
 import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.dto.AndonAlertDTO;
+import com.bikeassembly.dto.AndonAlertEscalateDTO;
 import com.bikeassembly.exception.ForbiddenException;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
@@ -156,6 +157,19 @@ public class AppAndonAlertController {
     public Result<AndonAlertVO> close(@PathVariable Long id) {
         log.info("小程序关闭告警：alertId={}, userId={}", id, BaseContext.getCurrentId());
         AndonAlertVO vo = andonAlertService.closeAndonAlert(id);
+        return Result.success(vo);
+    }
+
+    /**
+     * PUT /app/andon-alert/{id}/escalate
+     * 升级告警：待处理(0)/处理中(1) 可升级，上报人/处理人/ALL 数据范围用户可操作。
+     */
+    @PutMapping("/{id}/escalate")
+    @RequirePermission(PermissionConstant.APP_ANDON_HANDLE)
+    public Result<AndonAlertVO> escalate(@PathVariable Long id,
+                                         @RequestBody(required = false) AndonAlertEscalateDTO dto) {
+        log.info("小程序升级告警：alertId={}, userId={}", id, BaseContext.getCurrentId());
+        AndonAlertVO vo = andonAlertService.escalateAndonAlert(id, dto);
         return Result.success(vo);
     }
 

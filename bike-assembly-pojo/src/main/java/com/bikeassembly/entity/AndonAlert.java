@@ -51,4 +51,16 @@ public class AndonAlert implements Serializable {
     /** 处理时间 */
     @TableField("handle_time")
     private LocalDateTime handleTime;
+    /** 升级状态：0=未升级 1=已升级 */
+    @TableField("escalation_status")
+    private String escalationStatus;
+    /** 升级人ID */
+    @TableField("escalated_by")
+    private Long escalatedBy;
+    /** 升级时间 */
+    @TableField("escalation_time")
+    private LocalDateTime escalationTime;
+    /** 升级备注 */
+    @TableField("escalation_remark")
+    private String escalationRemark;
 }
