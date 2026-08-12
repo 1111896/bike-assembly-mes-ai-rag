@@ -1,6 +1,5 @@
 import { API_BASE_URL, STORAGE_KEYS, SUCCESS_CODE } from '@/constants'
 import type { ApiResult } from '@/types/api'
-import { useUserStore } from '@/stores/user'
 import { cache, type CacheOptions } from './cache'
 import { idempotencyKey } from './idempotencyKey'
 
@@ -42,17 +41,15 @@ type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE'
  */
 function getToken(): string {
   try {
-    const userStore = useUserStore()
-    return userStore.getAccessToken()
+    return uni.getStorageSync(STORAGE_KEYS.ACCESS_TOKEN) || uni.getStorageSync(STORAGE_KEYS.TOKEN) || ''
   } catch {
-    return uni.getStorageSync(STORAGE_KEYS.TOKEN) || ''
+    return ''
   }
 }
 
 function getRefreshToken(): string {
   try {
-    const userStore = useUserStore()
-    return userStore.getRefreshToken()
+    return uni.getStorageSync(STORAGE_KEYS.REFRESH_TOKEN) || ''
   } catch {
     return ''
   }
@@ -60,23 +57,24 @@ function getRefreshToken(): string {
 
 function saveTokens(accessToken: string, refreshToken: string): void {
   try {
-    const userStore = useUserStore()
-    userStore.setAuthTokens(accessToken, refreshToken)
-  } catch {
-    // fallback
+    uni.setStorageSync(STORAGE_KEYS.ACCESS_TOKEN, accessToken)
     uni.setStorageSync(STORAGE_KEYS.TOKEN, accessToken)
     uni.setStorageSync(STORAGE_KEYS.REFRESH_TOKEN, refreshToken)
+  } catch {
+    // 存储写入失败不影响内存状态
   }
 }
 
 function clearAllTokens(): void {
   try {
-    const userStore = useUserStore()
-    userStore.clearAuthTokens()
-  } catch {
+    uni.removeStorageSync(STORAGE_KEYS.ACCESS_TOKEN)
     uni.removeStorageSync(STORAGE_KEYS.TOKEN)
     uni.removeStorageSync(STORAGE_KEYS.REFRESH_TOKEN)
+    uni.removeStorageSync(STORAGE_KEYS.ACCESS_TOKEN_EXPIRES_AT)
+    uni.removeStorageSync(STORAGE_KEYS.REFRESH_TOKEN_EXPIRES_AT)
     uni.removeStorageSync(STORAGE_KEYS.USER_INFO)
+  } catch {
+    // 存储清理失败不影响内存状态
   }
 }
 
@@ -120,16 +118,7 @@ function handleAuthExpired(): void {
     })
   }
 
-  try {
-    const userStore = useUserStore()
-    userStore.clearAuthTokens()
-  } catch {
-    uni.removeStorageSync(STORAGE_KEYS.TOKEN)
-    uni.removeStorageSync(STORAGE_KEYS.REFRESH_TOKEN)
-    uni.removeStorageSync(STORAGE_KEYS.ACCESS_TOKEN_EXPIRES_AT)
-    uni.removeStorageSync(STORAGE_KEYS.REFRESH_TOKEN_EXPIRES_AT)
-    uni.removeStorageSync(STORAGE_KEYS.USER_INFO)
-  }
+  clearAllTokens()
 
   if (isRedirecting) return
   isRedirecting = true
@@ -159,11 +148,14 @@ async function handleForbidden(
   serverMsg?: string,
   responseData?: any,
 ): Promise<void> {
+  // 动态导入避免 request -> store -> api/auth 静态循环依赖
+  const { useUserStore } = await import('@/stores/user')
+  const userStore = useUserStore()
+
   const now = Date.now()
   if (now - lastPermissionRefresh > PERMISSION_REFRESH_INTERVAL) {
     lastPermissionRefresh = now
     try {
-      const userStore = useUserStore()
       await userStore.refreshProfile()
     } catch {
       // 刷新失败继续
@@ -173,7 +165,6 @@ async function handleForbidden(
   // 安全状态：检查结构化 errorCode
   const errorCode = responseData?.data?.errorCode || ''
   if (errorCode === 'SECURITY_PASSWORD_CHANGE_REQUIRED') {
-    const userStore = useUserStore()
     if (userStore.userInfo) {
       userStore.userInfo = { ...userStore.userInfo, mustChangePassword: 1 }
     }
@@ -187,7 +178,6 @@ async function handleForbidden(
 
   // 账号已禁用
   if (serverMsg && (serverMsg.includes('禁用') || serverMsg.includes('disabled'))) {
-    const userStore = useUserStore()
     userStore.logout()
     uni.showToast({ title: '账号已被禁用', icon: 'none', duration: 2000 })
     handleAuthExpired()
