@@ -9,7 +9,7 @@
 -- ============================================================================
 -- 用途:
 --   1. 删除全部现有表（按外键依赖逆序安全删除）
---   2. 创建全部31张表（基于最终Entity/Mapper/Migration）
+--   2. 创建全部32张表（基于最终Entity/Mapper/Migration）
 --   3. 创建全部外键约束、唯一索引、生成列
 --   4. 插入角色、菜单、权限、管理员用户、系统配置种子数据
 -- ============================================================================
@@ -45,6 +45,7 @@ DROP TABLE IF EXISTS `andon_alert`;
 DROP TABLE IF EXISTS `eqm_maintenance`;
 DROP TABLE IF EXISTS `eqm_repair_order`;
 DROP TABLE IF EXISTS `wms_inventory`;
+DROP TABLE IF EXISTS `wms_stock_flow`;
 
 -- Level 3: 业务主表
 DROP TABLE IF EXISTS `wms_stock_doc`;
