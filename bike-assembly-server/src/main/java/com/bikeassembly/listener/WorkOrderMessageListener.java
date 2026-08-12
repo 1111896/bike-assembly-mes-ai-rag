@@ -2,6 +2,8 @@ package com.bikeassembly.listener;
 
 import com.bikeassembly.constant.MessageQueueConstant;
 import com.bikeassembly.dto.message.WorkOrderMessageDTO;
+import com.bikeassembly.service.MessageConsumeLogService;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -9,7 +11,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * [消息消费] 工单消息消费者。
- * [实现情况] 当前消费者仅做日志记录，未实现实际的异步业务处理（如发送通知、触发 ERP 同步等）。
+ * [实现情况] RabbitMQ 当前定位为"预留通知通道"，收到消息后写入 pro_message_consume_log 留痕
+ *   （event_id 唯一键做消费幂等），后续如需通知/ERP 同步可在 MessageConsumeLogService 扩展。
  *   消息链路：ProWorkOrderServiceImpl.saveProWorkOrder → MessageProducerService.sendWorkOrderMessage
  *     → Exchange(bike.mes.exchange) → RoutingKey(bike.mes.work.order) → Queue(bike.mes.work.order.queue)
  *     → WorkOrderMessageListener.handleWorkOrderMessage
@@ -17,8 +20,11 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @Slf4j
+@RequiredArgsConstructor
 @ConditionalOnProperty(name = "app.rabbitmq.enabled", havingValue = "true")
 public class WorkOrderMessageListener {
+
+    private final MessageConsumeLogService consumeLogService;
 
     @RabbitListener(queues = MessageQueueConstant.WORK_ORDER_QUEUE)
     public void handleWorkOrderMessage(WorkOrderMessageDTO message) {
@@ -28,5 +34,7 @@ public class WorkOrderMessageListener {
                 message.getEventType(),
                 message.getPlanQty(),
                 message.getCreateTime());
+        consumeLogService.saveConsumeLog("WORK_ORDER", message.getWorkOrderId(), message.getWorkOrderId(),
+                message.getEventType(), message.getCreateTime(), message);
     }
 }
