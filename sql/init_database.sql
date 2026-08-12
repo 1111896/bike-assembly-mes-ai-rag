@@ -389,7 +389,7 @@ CREATE TABLE `pro_status_transition_log` (
   INDEX `idx_tsl_time` (`transition_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='状态流转日志表';
 
--- 生产执行 / 消息消费记录表（MQ幂等，预留）
+-- 生产执行 / 消息消费记录表（MQ 消费留痕与幂等）
 CREATE TABLE `pro_message_consume_log` (
   `log_id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '日志ID',
   `event_id` VARCHAR(128) NOT NULL COMMENT '事件ID（唯一）',
@@ -405,7 +405,7 @@ CREATE TABLE `pro_message_consume_log` (
   UNIQUE KEY `uk_mcl_event_id` (`event_id`),
   INDEX `idx_mcl_aggregate` (`aggregate_type`, `aggregate_id`),
   INDEX `idx_mcl_time` (`consume_time`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='消息消费记录表（MQ幂等，预留）';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='消息消费记录表（MQ消费留痕与幂等）';
 
 -- ==================================================================
 -- 2.4 质量管理模块 (qms_*)
@@ -508,7 +508,7 @@ CREATE TABLE `eqm_repair_order` (
 -- 2.6 安灯管理模块 (andon_*)
 -- ==================================================================
 
--- 安灯管理 / 安灯告警表（待实现）
+-- 安灯管理 / 安灯告警表（上报/受理/处理/关闭/升级）
 CREATE TABLE `andon_alert` (
   `alert_id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '告警ID',
   `alert_no` VARCHAR(64) NOT NULL COMMENT '告警编号（唯一）',
@@ -530,7 +530,7 @@ CREATE TABLE `andon_alert` (
   UNIQUE KEY `uk_andon_alert_alert_no` (`alert_no`),
   INDEX `idx_aa_reporter` (`reporter_user_id`),
   INDEX `idx_aa_handler` (`handler_user_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='安灯告警表（待实现）';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='安灯告警表';
 
 -- ==================================================================
 -- 2.7 仓储管理模块 (wms_*)
@@ -633,7 +633,7 @@ CREATE TABLE `saf_training` (
 -- 2.9 ERP集成模块 (erp_*)
 -- ==================================================================
 
--- ERP集成 / ERP同步日志表（待实现）
+-- ERP集成 / ERP同步日志表（真实ERP接口对接待扩展）
 CREATE TABLE `erp_sync_log` (
   `sync_id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '同步ID',
   `biz_type` VARCHAR(64) NOT NULL COMMENT '业务类型',
@@ -644,7 +644,7 @@ CREATE TABLE `erp_sync_log` (
   `response_data` JSON NULL COMMENT '响应数据',
   `sync_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '同步时间',
   PRIMARY KEY (`sync_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP同步日志表（待实现）';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP同步日志表';
 
 -- ==================== 3. 外键约束 ====================
 

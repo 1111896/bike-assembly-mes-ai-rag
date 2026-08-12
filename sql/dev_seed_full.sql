@@ -14,7 +14,7 @@
 --   场景C：设备维修闭环（待维修→维修中→已完成；设备状态联动）
 --   场景D：权限与角色（已在 init_database.sql 中处理）
 --   场景E：库存和基础资料（物料/仓库/库位/库存/出入库单）
---   场景F：安灯告警（待实现模块，仅历史演示数据）
+--   场景F：安灯告警（已实现模块，保留演示数据）
 -- ============================================================================
 -- 前置条件: 必须先执行 init_database.sql
 -- 执行命令: mysql -u root -p bike_assembly_mes < sql/dev_seed_full.sql
@@ -257,7 +257,7 @@ INSERT INTO `eqm_maintenance` (`maintenance_id`, `equipment_id`, `maintenance_ty
 (3, 6, 'R', '2026-06-15 09:00:00', '2026-06-15 10:30:00', '维修员工五', '2', '定期保养：焊接机器人关节润滑');
 
 -- ==================================================================
--- 14. 安灯告警 (andon_alert) - 2行（场景F：待实现模块）
+-- 14. 安灯告警 (andon_alert) - 2行（场景F：已实现模块）
 -- ==================================================================
 INSERT INTO `andon_alert` (`alert_id`, `alert_no`, `work_order_id`, `unit_id`, `equipment_id`, `alert_type`, `alert_level`, `reporter_user_id`, `handler_user_id`, `status`, `create_time`, `handle_time`) VALUES
 (1, 'ANDON-DEMO-202607-001', 1, 4, 3, '设备异常', '2', 3, 5, '2', '2026-07-12 14:00:00', '2026-07-12 15:30:00'),
