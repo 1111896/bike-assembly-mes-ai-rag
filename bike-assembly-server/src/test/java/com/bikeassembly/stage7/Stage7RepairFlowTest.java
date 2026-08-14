@@ -187,6 +187,7 @@ class Stage7RepairFlowTest {
             try { setF("eqmRepairOrderMapper",rm); setF("baseEquipmentMapper",bm);
                 setF("eqmMaintenanceMapper",mm);
                 setF("permissionService", mock(com.bikeassembly.service.PermissionService.class));
+                setF("webSocketNotifier", mock(com.bikeassembly.ws.WebSocketNotifier.class));
             } catch (Exception e) { throw new RuntimeException(e); }
         }
         void setF(String n, Object v) throws Exception {

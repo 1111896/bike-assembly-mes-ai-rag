@@ -22,6 +22,8 @@ import com.bikeassembly.constant.PermissionConstant;
 import com.bikeassembly.service.IdempotencyService;
 import com.bikeassembly.service.IdempotentResult;
 import com.bikeassembly.service.PermissionService;
+import com.bikeassembly.ws.WebSocketNotifier;
+import com.bikeassembly.ws.WsMessageDTO;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.ProWorkProcessService;
 import com.bikeassembly.service.QmsInspectionService;
@@ -52,6 +54,8 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
     private ProWorkProcessService proWorkProcessService;
     @Autowired
     private PermissionService permissionService;
+    @Autowired
+    private WebSocketNotifier webSocketNotifier;
     @Autowired
     private IdempotencyService idempotencyService;
     @Autowired
@@ -262,6 +266,13 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
         try {
             QmsInspectionVO result = doConfirmInspection(id);
             markInspectionIdempotencySuccess(result);
+            java.util.Map<String, Object> wsData = new java.util.LinkedHashMap<>();
+            wsData.put("inspectionId", result.getInspectionId());
+            wsData.put("inspectionNo", result.getInspectionNo());
+            wsData.put("workOrderId", result.getWorkOrderId());
+            wsData.put("result", result.getResult());
+            wsData.put("status", result.getStatus());
+            webSocketNotifier.pushToAdmin(WsMessageDTO.BIZ_QUALITY, WsMessageDTO.EVENT_CONFIRM, wsData);
             return result;
         } catch (Exception e) {
             markInspectionIdempotencyFailure();

@@ -33,6 +33,7 @@ class Stage5ConcurrencyTest {
         var repairService = new EqmRepairOrderServiceImpl();
         setField(repairService, "eqmRepairOrderMapper", repairMapper);
         setField(repairService, "baseEquipmentMapper", equipMapper);
+        setField(repairService, "webSocketNotifier", mock(com.bikeassembly.ws.WebSocketNotifier.class));
 
         var dto = new com.bikeassembly.dto.EqmRepairOrderDTO();
         dto.setEquipmentId(1L);
@@ -64,6 +65,7 @@ class Stage5ConcurrencyTest {
         setField(andonService, "andonAlertMapper", andonMapper);
         setField(andonService, "baseEquipmentMapper", equipMapper);
         setField(andonService, "baseWorkUnitMapper", unitMapper);
+        setField(andonService, "webSocketNotifier", mock(com.bikeassembly.ws.WebSocketNotifier.class));
 
         var dto = new com.bikeassembly.dto.AndonAlertDTO();
         dto.setAlertType("设备异常");
@@ -95,6 +97,7 @@ class Stage5ConcurrencyTest {
 
         var repairService = new EqmRepairOrderServiceImpl();
         setField(repairService, "eqmRepairOrderMapper", repairMapper);
+        setField(repairService, "webSocketNotifier", mock(com.bikeassembly.ws.WebSocketNotifier.class));
 
         var ex = assertThrows(com.bikeassembly.exception.BaseException.class,
                 () -> repairService.completeEqmRepairOrder(1L));
@@ -114,6 +117,7 @@ class Stage5ConcurrencyTest {
 
         var andonService = new AndonAlertServiceImpl();
         setField(andonService, "andonAlertMapper", andonMapper);
+        setField(andonService, "webSocketNotifier", mock(com.bikeassembly.ws.WebSocketNotifier.class));
 
         var ex = assertThrows(com.bikeassembly.exception.BaseException.class,
                 () -> andonService.closeAndonAlert(1L));

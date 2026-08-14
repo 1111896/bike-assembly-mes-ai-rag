@@ -19,6 +19,8 @@ import com.bikeassembly.mapper.EqmRepairOrderMapper;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.EqmRepairOrderService;
 import com.bikeassembly.service.PermissionService;
+import com.bikeassembly.ws.WebSocketNotifier;
+import com.bikeassembly.ws.WsMessageDTO;
 import com.bikeassembly.utils.ScopeValidator;
 import com.bikeassembly.vo.EqmRepairOrderVO;
 import lombok.extern.slf4j.Slf4j;
@@ -43,6 +45,8 @@ public class EqmRepairOrderServiceImpl extends ServiceImpl<EqmRepairOrderMapper,
     private com.bikeassembly.mapper.EqmMaintenanceMapper eqmMaintenanceMapper;
     @Autowired
     private PermissionService permissionService;
+    @Autowired
+    private WebSocketNotifier webSocketNotifier;
 
     /**
      * 维修状态机：
@@ -164,6 +168,7 @@ public class EqmRepairOrderServiceImpl extends ServiceImpl<EqmRepairOrderMapper,
         log.info("受理维修单成功：repairId={}, handlerUserId={}", id, currentUserId);
 
         EqmRepairOrder updated = eqmRepairOrderMapper.selectById(id);
+        pushRepairWs(updated, WsMessageDTO.EVENT_ACCEPT);
         return toVO(updated);
     }
 
@@ -226,7 +231,27 @@ public class EqmRepairOrderServiceImpl extends ServiceImpl<EqmRepairOrderMapper,
         tryRestoreEquipmentStatus(existing.getEquipmentId());
 
         EqmRepairOrder updated = eqmRepairOrderMapper.selectById(id);
+        pushRepairWs(updated, WsMessageDTO.EVENT_COMPLETE);
         return toVO(updated);
+    }
+
+    /**
+     * 维修状态变更实时推送：管理端全量 + 上报人/处理人（app 端）。
+     */
+    private void pushRepairWs(EqmRepairOrder entity, String eventType) {
+        java.util.Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("repairId", entity.getRepairId());
+        data.put("equipmentId", entity.getEquipmentId());
+        data.put("status", entity.getStatus());
+        data.put("reporterUserId", entity.getReporterUserId());
+        data.put("handlerUserId", entity.getHandlerUserId());
+        webSocketNotifier.pushToAdmin(WsMessageDTO.BIZ_REPAIR, eventType, data);
+        if (entity.getReporterUserId() != null) {
+            webSocketNotifier.pushToUser(entity.getReporterUserId(), WsMessageDTO.BIZ_REPAIR, eventType, data);
+        }
+        if (entity.getHandlerUserId() != null) {
+            webSocketNotifier.pushToUser(entity.getHandlerUserId(), WsMessageDTO.BIZ_REPAIR, eventType, data);
+        }
     }
 
     /**

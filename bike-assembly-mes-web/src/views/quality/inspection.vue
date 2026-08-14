@@ -67,7 +67,8 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, onUnmounted, reactive, ref } from 'vue'
+import { useWebSocket } from '@/utils/useWebSocket'
 import { useRoute } from 'vue-router'
 import PageContainer from '@/components/PageContainer.vue'
 import { getQmsInspectionList } from '@/api/qmsInspection'
@@ -77,6 +78,7 @@ const tableData = ref<QmsInspection[]>([])
 const total = ref(0)
 const loading = ref(false)
 
+let offWs: (() => void) | null = null
 const query = reactive({ page: 1, size: 15 })
 const searchForm = reactive({ inspectionNo: '', itemName: '', inspector: '' })
 
@@ -91,6 +93,13 @@ onMounted(() => {
     searchForm.inspectionNo = q
   }
   fetchList()
+  const ws = useWebSocket()
+  ws.connect()
+  offWs = ws.onWsMessage('QUALITY', () => fetchList())
+})
+
+onUnmounted(() => {
+  offWs?.()
 })
 
 async function fetchList() {

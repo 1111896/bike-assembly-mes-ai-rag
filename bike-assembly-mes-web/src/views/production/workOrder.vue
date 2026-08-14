@@ -213,7 +213,8 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, computed, watch, onMounted } from 'vue'
+import { reactive, ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { useWebSocket } from '@/utils/useWebSocket'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
@@ -287,6 +288,7 @@ const routeOptions = ref<BaseRoute[]>([])
 const routeMap = ref<Map<number, BaseRoute>>(new Map())
 
 // [前端调用] 分页参数：page 和 size 通过 v-model 双向绑定到 el-pagination 组件
+let offWs: (() => void) | null = null
 const query = reactive({
   page: 1,
   size: 15
@@ -324,10 +326,17 @@ const statusLabel = (status: string) => getWoStatusLabel(WORK_ORDER_STATUS_MAP, 
 
 onMounted(() => {
   fetchList()  // 页面挂载时自动加载第一页数据
+  const ws = useWebSocket()
+  ws.connect()
+  offWs = ws.onWsMessage('WORK_ORDER', () => fetchList())
   fetchActiveUsers()
   fetchAllItems()
   fetchWorkUnitOptions()
   fetchRouteOptions()
+})
+
+onUnmounted(() => {
+  offWs?.()
 })
 
 async function fetchActiveUsers() {

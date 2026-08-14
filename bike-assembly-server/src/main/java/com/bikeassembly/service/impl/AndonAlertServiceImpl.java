@@ -11,6 +11,8 @@ import com.bikeassembly.dto.AndonAlertDTO;
 import com.bikeassembly.dto.AndonAlertEscalateDTO;
 import com.bikeassembly.constant.PermissionConstant;
 import com.bikeassembly.service.PermissionService;
+import com.bikeassembly.ws.WebSocketNotifier;
+import com.bikeassembly.ws.WsMessageDTO;
 import com.bikeassembly.dto.message.AndonMessageDTO;
 import com.bikeassembly.entity.AndonAlert;
 import com.bikeassembly.exception.BaseException;
@@ -48,6 +50,8 @@ public class AndonAlertServiceImpl extends ServiceImpl<AndonAlertMapper, AndonAl
     private ObjectProvider<MessageProducerService> messageProducerProvider;
     @Autowired
     private PermissionService permissionService;
+    @Autowired
+    private WebSocketNotifier webSocketNotifier;
 
     /**
      * 告警状态机：
@@ -79,6 +83,7 @@ public class AndonAlertServiceImpl extends ServiceImpl<AndonAlertMapper, AndonAl
         log.info("新增安灯告警成功：alertId={}, status={}", entity.getAlertId(), entity.getStatus());
 
         sendAndonMessageSafely(entity);
+        pushAndonWs(entity, WsMessageDTO.EVENT_CREATE);
 
         return toVO(entity);
     }
@@ -173,6 +178,7 @@ public class AndonAlertServiceImpl extends ServiceImpl<AndonAlertMapper, AndonAl
         log.info("受理告警成功：alertId={}, handlerUserId={}", id, currentUserId);
 
         AndonAlert updated = andonAlertMapper.selectById(id);
+        pushAndonWs(updated, WsMessageDTO.EVENT_ACCEPT);
         return toVO(updated);
     }
 
@@ -212,6 +218,7 @@ public class AndonAlertServiceImpl extends ServiceImpl<AndonAlertMapper, AndonAl
         log.info("关闭告警成功：alertId={}, handlerUserId={}", id, currentUserId);
 
         AndonAlert updated = andonAlertMapper.selectById(id);
+        pushAndonWs(updated, WsMessageDTO.EVENT_CLOSE);
         return toVO(updated);
     }
 
@@ -309,7 +316,33 @@ public class AndonAlertServiceImpl extends ServiceImpl<AndonAlertMapper, AndonAl
         log.info("升级告警成功：alertId={}, escalatedBy={}", id, currentUserId);
 
         AndonAlert updated = andonAlertMapper.selectById(id);
+        pushAndonWs(updated, WsMessageDTO.EVENT_ESCALATE);
         return toVO(updated);
+    }
+
+    /**
+     * 安灯状态变更实时推送：管理端全量 + 上报人/处理人（app 端）。
+     */
+    private void pushAndonWs(AndonAlert entity, String eventType) {
+        java.util.Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("alertId", entity.getAlertId());
+        data.put("alertNo", entity.getAlertNo());
+        data.put("alertType", entity.getAlertType());
+        data.put("alertLevel", entity.getAlertLevel());
+        data.put("status", entity.getStatus());
+        data.put("workOrderId", entity.getWorkOrderId());
+        data.put("unitId", entity.getUnitId());
+        data.put("equipmentId", entity.getEquipmentId());
+        data.put("reporterUserId", entity.getReporterUserId());
+        data.put("handlerUserId", entity.getHandlerUserId());
+        data.put("escalationStatus", entity.getEscalationStatus());
+        webSocketNotifier.pushToAdmin(WsMessageDTO.BIZ_ANDON, eventType, data);
+        if (entity.getReporterUserId() != null) {
+            webSocketNotifier.pushToUser(entity.getReporterUserId(), WsMessageDTO.BIZ_ANDON, eventType, data);
+        }
+        if (entity.getHandlerUserId() != null) {
+            webSocketNotifier.pushToUser(entity.getHandlerUserId(), WsMessageDTO.BIZ_ANDON, eventType, data);
+        }
     }
 
     private void sendAndonMessageSafely(AndonAlert entity) {

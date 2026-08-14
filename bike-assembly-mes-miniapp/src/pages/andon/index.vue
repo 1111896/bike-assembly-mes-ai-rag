@@ -194,10 +194,11 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
+import { onShow, onHide, onUnload, onPullDownRefresh } from '@dcloudio/uni-app'
 import { useUserStore } from '@/stores/user'
 import { hasPermission } from '@/utils/permission'
 import { getAndonListApi, createAndonApi, acceptAndonApi, closeAndonApi, escalateAndonApi } from '@/api/andon'
+import { connectWs, closeWs } from '@/utils/websocket'
 import { getBaseEquipmentListApi } from '@/api/reference'
 import { getWorkOrderListApi } from '@/api/workOrder'
 import {
@@ -299,6 +300,15 @@ onShow(() => {
     return
   }
   fetchData()
+  connectWs(() => fetchData())
+})
+
+onHide(() => {
+  closeWs()
+})
+
+onUnload(() => {
+  closeWs()
 })
 
 onPullDownRefresh(() => {

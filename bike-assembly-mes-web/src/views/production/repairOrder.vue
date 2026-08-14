@@ -129,7 +129,8 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, onMounted } from 'vue'
+import { reactive, ref, onMounted, onUnmounted } from 'vue'
+import { useWebSocket } from '@/utils/useWebSocket'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
@@ -157,6 +158,7 @@ const completeFormRef = ref<FormInstance>()
 const completingId = ref<number>()
 const completeForm = reactive({ resultDesc: '' })
 
+let offWs: (() => void) | null = null
 const query = reactive({ page: 1, size: 15 })
 
 const searchForm = reactive({
@@ -190,6 +192,13 @@ const completeRules: FormRules = {
 
 onMounted(() => {
   fetchList()
+  const ws = useWebSocket()
+  ws.connect()
+  offWs = ws.onWsMessage('REPAIR', () => fetchList())
+})
+
+onUnmounted(() => {
+  offWs?.()
 })
 
 async function fetchList() {

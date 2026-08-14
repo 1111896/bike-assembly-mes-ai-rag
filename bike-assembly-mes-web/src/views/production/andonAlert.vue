@@ -156,7 +156,8 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, onMounted } from 'vue'
+import { reactive, ref, onMounted, onUnmounted } from 'vue'
+import { useWebSocket } from '@/utils/useWebSocket'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
@@ -181,6 +182,7 @@ const isEdit = ref(false)
 const submitting = ref(false)
 const formRef = ref<FormInstance>()
 const editId = ref<number>()
+let offWs: (() => void) | null = null
 const escalateDialogVisible = ref(false)
 const escalating = ref(false)
 const escalateForm = reactive({ remark: '' })
@@ -215,6 +217,13 @@ const rules = ref<FormRules>(getFormRules(true))
 
 onMounted(() => {
   fetchList()
+  const ws = useWebSocket()
+  ws.connect()
+  offWs = ws.onWsMessage('ANDON', () => fetchList())
+})
+
+onUnmounted(() => {
+  offWs?.()
 })
 
 async function fetchList() {

@@ -32,6 +32,8 @@ import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.IdempotencyService;
 import com.bikeassembly.service.IdempotentResult;
 import com.bikeassembly.service.MessageProducerService;
+import com.bikeassembly.ws.WebSocketNotifier;
+import com.bikeassembly.ws.WsMessageDTO;
 import com.bikeassembly.service.ProWorkOrderService;
 import com.bikeassembly.service.StatusTransitionLogService;
 import com.bikeassembly.utils.ScopeValidator;
@@ -77,6 +79,8 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
     private StatusTransitionLogService statusTransitionLogService;
     @Autowired
     private IdempotencyService idempotencyService;
+    @Autowired
+    private WebSocketNotifier webSocketNotifier;
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -470,6 +474,7 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
         try {
             ProWorkOrderVO result = doReleaseWorkOrder(workOrderId);
             markWorkOrderIdempotencySuccess(result);
+            pushWorkOrderWs(workOrderId, WsMessageDTO.EVENT_RELEASE);
             return result;
         } catch (Exception e) {
             markWorkOrderIdempotencyFailure();
@@ -984,6 +989,7 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
                     WorkOrderStatus.RELEASED.getCode(), WorkOrderStatus.IN_PROGRESS.getCode(),
                     "start_production", "首道工序开工自动触发");
             log.info("首道工序开工，工单自动进入生产中：workOrderId={}", workOrderId);
+            pushWorkOrderWs(workOrderId, WsMessageDTO.EVENT_START);
         }
     }
 
@@ -1019,6 +1025,7 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
                     WorkOrderStatus.IN_PROGRESS.getCode(), WorkOrderStatus.COMPLETED.getCode(),
                     "complete", "末道工序完成自动触发");
             log.info("末道工序完成，工单自动完工：workOrderId={}", workOrderId);
+            pushWorkOrderWs(workOrderId, WsMessageDTO.EVENT_COMPLETE);
         } else if (currentStatus == WorkOrderStatus.RELEASED) {
             // 全部工序被跳过，工单从未进入进行中，直接从已下达完工
             LambdaUpdateWrapper<ProWorkOrder> wrapper = new LambdaUpdateWrapper<>();
@@ -1037,7 +1044,23 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
                     WorkOrderStatus.RELEASED.getCode(), WorkOrderStatus.COMPLETED.getCode(),
                     "complete", "全部工序已跳过，工单自动完工");
             log.info("全部工序已跳过，工单自动完工：workOrderId={}", workOrderId);
+            pushWorkOrderWs(workOrderId, WsMessageDTO.EVENT_COMPLETE);
         }
+    }
+
+    /**
+     * 工单状态变更实时推送（管理端生产看板/工单列表）。
+     */
+    private void pushWorkOrderWs(Long workOrderId, String eventType) {
+        ProWorkOrder wo = proWorkOrderMapper.selectById(workOrderId);
+        if (wo == null) {
+            return;
+        }
+        java.util.Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("workOrderId", wo.getWorkOrderId());
+        data.put("workOrderNo", wo.getWorkOrderNo());
+        data.put("status", wo.getStatus());
+        webSocketNotifier.pushToAdmin(WsMessageDTO.BIZ_WORK_ORDER, eventType, data);
     }
 
     // ==================== 私有辅助方法 ====================
