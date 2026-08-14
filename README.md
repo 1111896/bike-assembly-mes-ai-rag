@@ -89,6 +89,8 @@
 | 操作审计 | `@OperLog` AOP 自动记录 + 状态转换日志 |
 | 全局异常处理 | 12类异常分类处理，堆栈不暴露前端 |
 | Caffeine缓存 | 权限信息30分钟本地缓存，事件驱动主动驱逐 |
+| Redis 缓存 | 权限/配置二级缓存 + 登录失败锁定；Redis 不可用时自动降级回源 |
+| WebSocket 实时推送 | 安灯/工单/质检/维修状态变更实时推送（Web + 小程序），心跳 + 断线重连 |
 | 微信登录 | `wx.login` 一键登录 + 账号绑定 |
 
 ### ⚠️ 部分完成
@@ -121,6 +123,8 @@
 | JWT (jjwt) | 0.11.5 | 管理端+App端双通道认证 |
 | Spring AMQP (RabbitMQ) | — | 事件驱动消息队列 |
 | Caffeine | — | 本地缓存（权限信息） |
+| Spring Data Redis | — | 缓存/登录锁定（Lettuce） |
+| WebSocket | — | 实时推送端点 `/ws`（JWT 握手认证） |
 | Spring Security Crypto | — | BCrypt 密码加密 |
 | EasyExcel | 3.3.4 | 报表导出 |
 | Jakarta Validation | — | Bean 参数校验 |
@@ -552,6 +556,8 @@ cd bike-assembly-mes-miniapp && npm run test # 小程序
 | 限制 | 说明 |
 |------|------|
 | RabbitMQ | 5队列+Exchange已配置，Producer/Listener已实现，消费者已接入消费留痕落库；真实通知/ERP 消费待扩展 |
+| Redis | 缓存与登录锁定依赖本地 Redis（默认 localhost:6379），不可用时自动降级并告警 |
+| WebSocket | 实时推送端点 `/ws`，token 走 query 参数；生产环境需配置 wss 与反向代理 |
 | ERP 真实接口 | `erp_sync_log` 表已创建，同步接口已定义，待对接 |
 | Spring AI | DeepSeek 依赖已引入，业务场景待实现 |
 | 演示数据 | 所有演示数据均为虚构，不包含任何真实信息 |
