@@ -269,6 +269,7 @@ HTTP Request
 | Node.js | ≥18 且 <23 | 管理端 + 小程序构建 |
 | npm | 9+ | 随 Node.js 安装 |
 | MySQL | 8.0+ | 数据库（utf8mb4） |
+| Redis | 7+ | 缓存与登录失败锁定（可选，不可用时自动降级） |
 | RabbitMQ | 3.x | 消息队列（可选，开发环境默认关闭） |
 | 微信开发者工具 | 最新版 | 小程序预览调试 |
 
@@ -347,6 +348,9 @@ export MYSQL_PASSWORD=your_password
 ### 启动
 
 ```bash
+# 依赖服务（可选：Redis 用于缓存与登录锁定，不可用时自动降级）
+docker run -d --name mes-redis -p 6379:6379 redis:7-alpine
+
 # 编译
 ./mvnw clean compile
 
