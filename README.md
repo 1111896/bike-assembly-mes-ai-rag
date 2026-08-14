@@ -485,14 +485,19 @@ npm run test
 | 认证安全 | `AuthenticationIntegrationTest`、`AuthenticationSecurityTest` | JWT 校验、Token 刷新、密码安全 |
 | 权限控制 | `ScopeSecurityTest` | RBAC 权限校验 |
 | 生产流程 | `ProductionFlowIntegrationTest`、`QcPassMainFlowIntegrationTest` | 工单→工序→质检完整流程 |
-| 状态机 | `WorkflowStateMachineIntegrationTest`、`StatusTransitionValidatorTest` | 状态转换合法性 |
+| 状态机 | `WorkflowStateMachineIntegrationTest`、`WorkflowStateMachineVerificationTest`、`StatusTransitionValidatorTest` | 状态转换合法性 |
 | 幂等性 | `IdempotencyIntegrationTest` | 重复提交防护 |
 | 并发 | `Stage5ConcurrencyTest` | 乐观锁 + CAS |
-| V3.4 全流程 | `V34FullFlowTest`、`V34MigrationTest`、`V34RabbitMQTest` | 端到端集成测试 |
 
 ```bash
 ./mvnw test    # 运行全部测试
 ```
+
+> 说明：
+> - 集成测试使用 Testcontainers 启动 MySQL 8 容器，需本机可用 Docker；
+> - Docker 29+（最低 API 1.40）需在 `~/.testcontainers.properties` 配置 `api.version=1.44` 兼容旧客户端；
+> - `ProductionFlowIntegrationTest` / `QcPassMainFlowIntegrationTest` 依赖测试种子数据：
+>   `mysql -u root -p123456 bike_assembly_mes < sql/test/seed_production_flow.sql`
 
 ### 前端测试
 

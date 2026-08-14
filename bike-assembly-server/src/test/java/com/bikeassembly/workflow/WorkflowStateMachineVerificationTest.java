@@ -17,6 +17,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -37,6 +38,7 @@ public class WorkflowStateMachineVerificationTest extends AbstractMySqlContainer
     @Autowired private ProWorkOrderMapper proWorkOrderMapper;
     @Autowired private ProWorkProcessMapper proWorkProcessMapper;
     @Autowired private QmsInspectionMapper qmsInspectionMapper;
+    @Autowired private JdbcTemplate jdbcTemplate;
 
     // ==================== 工单完工 ====================
 
@@ -153,10 +155,18 @@ public class WorkflowStateMachineVerificationTest extends AbstractMySqlContainer
     // ==================== 辅助方法 ====================
 
     private ProWorkOrder createTestWorkOrder() {
+        // 容器库仅 init_database.sql 初始化（无演示数据），先补基础物料供外键引用
+        jdbcTemplate.update(
+                "INSERT IGNORE INTO base_item (item_id, item_code, item_name, item_type, unit, status) " +
+                "VALUES (1, 'IT-TEST-001', '测试物料', '1', '台', '0')");
+        jdbcTemplate.update(
+                "INSERT IGNORE INTO base_process (process_id, process_code, process_name, standard_minutes, status) " +
+                "VALUES (1, 'IT-PROC-001', '测试工序', 10, '0')");
         ProWorkOrder order = new ProWorkOrder();
         order.setWorkOrderNo("TEST_AUTO_COMPLETE_" + System.currentTimeMillis());
         order.setItemId(1L);
         order.setPlanQty(BigDecimal.TEN);
+        order.setUnit("台");
         order.setStatus(WorkOrderStatus.IN_PROGRESS.getCode());
         order.setVersion(0);
         proWorkOrderMapper.insert(order);

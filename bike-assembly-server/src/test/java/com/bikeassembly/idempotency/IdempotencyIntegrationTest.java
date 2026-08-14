@@ -233,6 +233,7 @@ class IdempotencyIntegrationTest extends AbstractMySqlContainerIntegrationTest {
         CountDownLatch doneLatch = new CountDownLatch(threadCount);
         AtomicInteger acquiredCount = new AtomicInteger(0);
         AtomicInteger duplicateCount = new AtomicInteger(0);
+        AtomicInteger processingCount = new AtomicInteger(0);
 
         for (int i = 0; i < threadCount; i++) {
             new Thread(() -> {
@@ -246,6 +247,8 @@ class IdempotencyIntegrationTest extends AbstractMySqlContainerIntegrationTest {
                         acquiredCount.incrementAndGet();
                     } else if (r.isDuplicate()) {
                         duplicateCount.incrementAndGet();
+                    } else if (r.isProcessing()) {
+                        processingCount.incrementAndGet();
                     }
                 } catch (Exception e) {
                     // 冲突也算正常
@@ -264,8 +267,8 @@ class IdempotencyIntegrationTest extends AbstractMySqlContainerIntegrationTest {
         doneLatch.await();
 
         assertEquals(1, acquiredCount.get(), "并发请求中只有一个获得执行权");
-        assertEquals(threadCount - 1, duplicateCount.get() + (acquiredCount.get() - 1),
-                "其余请求应返回重复或冲突");
+        assertEquals(threadCount - 1, duplicateCount.get() + processingCount.get() + (acquiredCount.get() - 1),
+                "其余请求应返回重复、处理中或冲突");
     }
 
     // ==================== 7. PROCESSING 超时恢复 ====================

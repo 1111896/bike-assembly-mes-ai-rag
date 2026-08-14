@@ -43,26 +43,34 @@ INSERT IGNORE INTO base_work_unit (unit_id, unit_code, unit_name, unit_type, sta
 (1001, 'WS-001', '组装车间', '1', '0');
 
 -- ============================================================
--- 5. 工序定义（两道）
+-- 5. 质检项（QcPass 主流程：给 process 1「车架组装」挂质检项，使其需质检）
 -- ============================================================
-INSERT IGNORE INTO base_process (process_id, process_code, process_name, standard_minutes, status) VALUES
-(1001, 'PROC-001', '车架组装', 30, '0'),
-(1002, 'PROC-002', '整车检查', 20, '0');
+INSERT INTO qms_inspection_item (inspection_item_id, process_id, item_name, standard, check_method, status) VALUES
+(2001, 1, 'QC外观检查', '无划痕、无变形', '目视', '0'),
+(2002, 1, 'QC功能测试', '刹车、变速正常', '手动测试', '0')
+ON DUPLICATE KEY UPDATE
+    process_id  = VALUES(process_id),
+    item_name   = VALUES(item_name),
+    standard    = VALUES(standard),
+    check_method = VALUES(check_method),
+    status      = VALUES(status);
 
 -- ============================================================
--- 6. 质检项（只关联需要质检的工序 PROC-002）
+-- 6. 工艺路线
+--    route 1001（ProductionFlow）：step1=process 2 车轮安装(无QC), step2=process 6 刹车调试(有QC)
+--    route 2001（QcPass）：step1=process 1 车架组装(需质检), step2=process 2 车轮安装(免检)
 -- ============================================================
-INSERT IGNORE INTO qms_inspection_item (inspection_item_id, process_id, item_name, standard, check_method, status) VALUES
-(1001, 1002, '外观检查', '无划痕、无变形', '目视', '0'),
-(1002, 1002, '功能测试', '刹车、变速正常', '手动测试', '0');
-
--- ============================================================
--- 7. 工艺路线（两步骤：车架组装 → 整车检查）
--- ============================================================
-INSERT IGNORE INTO base_route (route_id, item_id, route_code, version, steps_json, status) VALUES
+INSERT INTO base_route (route_id, item_id, route_code, version, steps_json, status) VALUES
 (1001, 1001, 'ROUTE-001', 'V1.0',
- '[{"processId":1001,"seq":1},{"processId":1002,"seq":2}]',
- '0');
+ '[{"processId":2,"seq":1},{"processId":6,"seq":2}]',
+ '0'),
+(2001, 1001, 'QC-ROUTE-001', 'V1.0',
+ '[{"processId":1,"seq":1},{"processId":2,"seq":2}]',
+ '0')
+ON DUPLICATE KEY UPDATE
+    item_id    = VALUES(item_id),
+    steps_json = VALUES(steps_json),
+    status     = VALUES(status);
 
 -- ============================================================
 -- 8. 工单 TEST-WO-001

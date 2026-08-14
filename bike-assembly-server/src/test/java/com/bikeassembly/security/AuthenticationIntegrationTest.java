@@ -51,7 +51,7 @@ class AuthenticationIntegrationTest extends AbstractMySqlContainerIntegrationTes
     @Order(1)
     @DisplayName("1. 登录成功返回 accessToken + refreshToken")
     void loginReturnsDualToken() throws Exception {
-        String body = "{\"username\":\"admin\",\"password\":\"123456\"}";
+        String body = "{\"username\":\"admin\",\"password\":\"Demo@123456\"}";
 
         MvcResult result = mockMvc.perform(post("/admin/user/login")
                         .contentType(MediaType.APPLICATION_JSON).content(body))
@@ -586,7 +586,7 @@ class AuthenticationIntegrationTest extends AbstractMySqlContainerIntegrationTes
     void appLogoutRevokesValidRefreshToken() throws Exception {
         // 用 adminAccessToken 调用管理端退出（撤销 admin RT）
         mockMvc.perform(post("/admin/user/logout")
-                        .header("token", adminAccessToken))
+                        .header("X-Refresh-Token", adminRefreshToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(1));
 

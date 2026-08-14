@@ -105,8 +105,8 @@ class WorkflowStateMachineIntegrationTest extends AbstractMySqlContainerIntegrat
 
         Integer idxCnt = jdbcTemplate.queryForObject(
             "SELECT COUNT(*) FROM information_schema.STATISTICS " +
-            "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='pro_idempotency_record' AND INDEX_NAME='uk_idm_biz_key'", Integer.class);
-        assertTrue(idxCnt != null && idxCnt > 0, "pro_idempotency_record 缺少唯一索引 uk_idm_biz_key");
+            "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='pro_idempotency_record' AND INDEX_NAME='uk_idm_user_op_key'", Integer.class);
+        assertTrue(idxCnt != null && idxCnt > 0, "pro_idempotency_record 缺少唯一索引 uk_idm_user_op_key");
     }
 
     @Test
@@ -226,6 +226,7 @@ class WorkflowStateMachineIntegrationTest extends AbstractMySqlContainerIntegrat
         String hash = "concurrent";
         java.util.concurrent.atomic.AtomicInteger success = new java.util.concurrent.atomic.AtomicInteger(0);
         java.util.concurrent.atomic.AtomicInteger dup = new java.util.concurrent.atomic.AtomicInteger(0);
+        java.util.concurrent.atomic.AtomicInteger processing = new java.util.concurrent.atomic.AtomicInteger(0);
         java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
         int N = 3;
         java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(N);
@@ -237,6 +238,7 @@ class WorkflowStateMachineIntegrationTest extends AbstractMySqlContainerIntegrat
                     var r = idempotencyService.tryAcquire(key, "WORK_ORDER", "pause", hash, 1L);
                     if (r.isAcquired()) success.incrementAndGet();
                     else if (r.isDuplicate()) dup.incrementAndGet();
+                    else if (r.isProcessing()) processing.incrementAndGet();
                 } catch (Exception e) {
                     // conflict也算冲突
                     dup.incrementAndGet();
@@ -248,7 +250,7 @@ class WorkflowStateMachineIntegrationTest extends AbstractMySqlContainerIntegrat
         done.await(10, java.util.concurrent.TimeUnit.SECONDS);
         exec.shutdown();
         assertEquals(1, success.get(), "only one should acquire");
-        assertEquals(N - 1, dup.get(), "rest should be duplicates");
+        assertEquals(N - 1, dup.get() + processing.get(), "rest should be duplicates or processing");
     }
 
     // ==================== stepSeq 查询 ====================
