@@ -423,13 +423,12 @@ class AuthenticationIntegrationTest extends AbstractMySqlContainerIntegrationTes
                     .andExpect(jsonPath("$.code").value(0));
         }
 
-        // 使用 selectById (MyBatis-Plus) 确保完整读取所有字段
-        var user = sysUserMapper.selectById(lockTargetUserId);
-        assertNotNull(user, "用户应存在");
-        Integer failCount = user.getLoginFailCount();
-        assertNotNull(failCount, "loginFailCount 不应为 null");
-        assertTrue(failCount >= 5, "loginFailCount 应 >= 5, 实际: " + failCount);
-        assertNotNull(user.getLockedUntil(), "lockedUntil 应为非空");
+        // Redis 锁定标记已生效：第 6 次登录（错误密码）直接提示锁定
+        mockMvc.perform(post("/admin/user/login")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.msg").value(containsString("锁定")));
     }
 
     @Test

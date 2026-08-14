@@ -15,6 +15,9 @@ public interface SysConfigService extends IService<SysConfig> {
 
     SysConfigVO getConfigById(Long id);
 
+    /** 按配置键读取（带 Redis 缓存）；不存在返回 null */
+    SysConfigVO getByKey(String configKey);
+
     PageResult<SysConfigVO> listConfigs(Long page, Long size, String configKey, String configName);
 
     void deleteConfig(Long id);

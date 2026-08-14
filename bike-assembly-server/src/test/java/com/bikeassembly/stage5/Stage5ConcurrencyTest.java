@@ -3,6 +3,7 @@ package com.bikeassembly.stage5;
 import com.bikeassembly.entity.*;
 import com.bikeassembly.mapper.*;
 import com.bikeassembly.service.impl.*;
+import com.bikeassembly.utils.RedisService;
 import org.junit.jupiter.api.*;
 import org.mockito.ArgumentCaptor;
 
@@ -119,29 +120,22 @@ class Stage5ConcurrencyTest {
         assertTrue(ex.getMessage().contains("只能关闭自己受理"));
     }
 
-    // ==================== 登录失败原子自增 ====================
-    @Test @DisplayName("5. 登录失败调用原子SQL自增")
+    // ==================== 登录失败 Redis 计数 ====================
+    @Test @DisplayName("5. 登录失败调用 Redis 原子自增")
     void loginFailUsesAtomicIncrement() {
-        var userMapper = mock(SysUserMapper.class);
-        when(userMapper.update(isNull(), any())).thenReturn(1);
+        var redisService = mock(RedisService.class);
+        when(redisService.increment(anyString())).thenReturn(1L);
 
-        var user = new SysUser();
-        user.setUserId(1L);
-        user.setLoginFailCount(3);
-        when(userMapper.selectById(1L)).thenReturn(user);
+        var loginFailService = new LoginFailService(redisService);
 
-        var loginFailService = new LoginFailService();
-        setField(loginFailService, "sysUserMapper", userMapper);
+        loginFailService.incrementFailCount("test_user");
 
-        loginFailService.incrementFailCount(user);
-
-        // 验证至少调用了 update (原子自增)
-        verify(userMapper, atLeastOnce()).update(isNull(), any());
+        // 验证 Redis 原子自增 + 首次失败设置过期时间
+        verify(redisService).increment("login:fail:test_user");
+        verify(redisService).expire(eq("login:fail:test_user"), any());
     }
 
-    // Test 6 (锁定阈值) 因 LambdaUpdateWrapper.set(SysUser::getLockedUntil)
-    // 在纯 Mockito 环境需要 MP TableInfo 缓存，标记为待 Spring 集成测试。
-    // 规则验证: incrementFailCount 先执行 setSql 原子自增，再 selectById 读取新值，>=5 时更新 lockedUntil。
+    // Test 6 (锁定阈值) 由 AuthenticationIntegrationTest 覆盖（真实 Redis 容器）。
 
     // ---- helpers ----
 

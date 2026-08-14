@@ -25,6 +25,7 @@ import com.bikeassembly.result.PageResult;
 import com.bikeassembly.mapper.SysUserMapper;
 import com.bikeassembly.service.PermissionService;
 import com.bikeassembly.service.RefreshTokenService;
+import com.bikeassembly.service.SysConfigService;
 import com.bikeassembly.service.SysUserService;
 import com.bikeassembly.service.WechatService;
 import com.bikeassembly.utils.JwtUtil;
@@ -63,6 +64,8 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     private com.bikeassembly.mapper.SysConfigMapper sysConfigMapper;
     @Autowired
     private LoginFailService loginFailService;
+    @Autowired
+    private SysConfigService sysConfigService;
 
     // ========== 登录逻辑 ==========
 
@@ -96,15 +99,15 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             throw new BaseException(MessageConstant.ACCOUNT_NOT_FOUND);
         }
 
-        // [业务规则] 2. 检查账号是否被锁定：lockedUntil > 当前时间 表示仍在锁定期
-        if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(LocalDateTime.now())) {
+        // [业务规则] 2. 检查账号是否被锁定（Redis 锁定标记）
+        if (loginFailService.isLocked(dto.getUsername())) {
             throw new BaseException("账号已被锁定，请" + LOCK_MINUTES + "分钟后再试");
         }
 
         // [业务规则] 3. BCrypt 密码校验：使用 BCryptPasswordEncoder.matches 比对密文
         if (!ENCODER.matches(dto.getPassword(), user.getPassword())) {
-            // [事务] 登录失败计数使用独立事务（REQUIRES_NEW），确保即使外层事务回滚，失败计数也会被持久化
-            loginFailService.incrementFailCount(user);
+            // [安全] 登录失败计数使用 Redis 原子自增，达到阈值自动锁定
+            loginFailService.incrementFailCount(dto.getUsername());
             throw new BaseException(MessageConstant.PASSWORD_ERROR);
         }
 
@@ -120,6 +123,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         successUpdate.setLockedUntil(null);
         successUpdate.setLastLoginTime(LocalDateTime.now());
         sysUserMapper.updateById(successUpdate);
+        loginFailService.resetFail(dto.getUsername());
 
         // [业务规则] 6. 判断密码是否已过期（根据 passwordExpireAt 字段和 password.expire_days 配置）
         boolean passwordExpired = isPasswordExpired(user);
@@ -168,14 +172,14 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             throw new BaseException(MessageConstant.ACCOUNT_NOT_FOUND);
         }
 
-        // 2. 检查账号是否被锁定
-        if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(LocalDateTime.now())) {
+        // 2. 检查账号是否被锁定（Redis 锁定标记）
+        if (loginFailService.isLocked(dto.getUsername())) {
             throw new BaseException("账号已被锁定，请" + LOCK_MINUTES + "分钟后再试");
         }
 
         // 3. 密码校验
         if (!ENCODER.matches(dto.getPassword(), user.getPassword())) {
-            loginFailService.incrementFailCount(user);
+            loginFailService.incrementFailCount(dto.getUsername());
             throw new BaseException(MessageConstant.PASSWORD_ERROR);
         }
 
@@ -191,6 +195,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         successUpdate.setLockedUntil(null);
         successUpdate.setLastLoginTime(LocalDateTime.now());
         sysUserMapper.updateById(successUpdate);
+        loginFailService.resetFail(dto.getUsername());
 
         // 6. 判断密码过期
         boolean passwordExpired = isPasswordExpired(user);
@@ -249,8 +254,8 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                 throw new BaseException(MessageConstant.ACCOUNT_DISABLED);
             }
 
-            // 检查账号是否被锁定
-            if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(LocalDateTime.now())) {
+            // 检查账号是否被锁定（Redis 锁定标记）
+            if (loginFailService.isLocked(user.getUsername())) {
                 throw new BaseException("账号已被锁定，请" + LOCK_MINUTES + "分钟后再试");
             }
 
@@ -409,15 +414,15 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                 throw new BaseException(MessageConstant.ACCOUNT_DISABLED);
             }
 
-            // 检查账号是否被锁定
-            if (targetUser.getLockedUntil() != null && targetUser.getLockedUntil().isAfter(LocalDateTime.now())) {
+            // 检查账号是否被锁定（Redis 锁定标记）
+            if (loginFailService.isLocked(targetUser.getUsername())) {
                 throw new BaseException("账号已被锁定，请" + LOCK_MINUTES + "分钟后再试");
             }
 
             // 使用 BCrypt 校验密码 — 不调用 PasswordValidator
             if (!ENCODER.matches(dto.getPassword(), targetUser.getPassword())) {
-                // 登录失败计数（独立事务，不回滚）
-                loginFailService.incrementFailCount(targetUser);
+                // 登录失败计数（Redis 原子自增）
+                loginFailService.incrementFailCount(targetUser.getUsername());
                 throw new BaseException(MessageConstant.PASSWORD_ERROR);
             }
 
@@ -446,6 +451,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             loginUpdate.setLockedUntil(null);
             loginUpdate.setLastLoginTime(LocalDateTime.now());
             sysUserMapper.updateById(loginUpdate);
+            loginFailService.resetFail(targetUser.getUsername());
 
             // 判断密码过期
             boolean passwordExpired = isPasswordExpired(targetUser);
@@ -730,6 +736,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                .set(SysUser::getLoginFailCount, 0)
                .set(SysUser::getLockedUntil, null);
         sysUserMapper.update(null, wrapper);
+        loginFailService.resetFail(user.getUsername());
 
         log.info("管理员解锁账号：userId={}", userId);
     }
@@ -815,10 +822,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         }
         // 读取密码过期天数配置
         try {
-            com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.bikeassembly.entity.SysConfig> wrapper =
-                    new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<>();
-            wrapper.eq(com.bikeassembly.entity.SysConfig::getConfigKey, "password.expire_days");
-            com.bikeassembly.entity.SysConfig config = sysConfigMapper.selectOne(wrapper);
+            com.bikeassembly.vo.SysConfigVO config = sysConfigService.getByKey("password.expire_days");
             if (config != null && "0".equals(config.getConfigValue())) {
                 return false; // 密码永不过期
             }

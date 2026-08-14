@@ -12,12 +12,14 @@ import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.mapper.SysConfigMapper;
 import com.bikeassembly.service.SysConfigService;
+import com.bikeassembly.utils.RedisService;
 import com.bikeassembly.vo.SysConfigVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.util.stream.Collectors;
 
 
@@ -27,6 +29,13 @@ public class SysConfigServiceImpl extends ServiceImpl<SysConfigMapper, SysConfig
 
     @Autowired
     private SysConfigMapper sysConfigMapper;
+    @Autowired
+    private RedisService redisService;
+
+    /** 配置缓存 TTL */
+    private static final Duration CACHE_TTL = Duration.ofHours(24);
+    private static final String CONFIG_ID_KEY = "config:byId:";
+    private static final String CONFIG_KEY_KEY = "config:key:";
 
     @Override
     public SysConfigVO saveConfig(SysConfigDTO dto) {
@@ -34,6 +43,7 @@ public class SysConfigServiceImpl extends ServiceImpl<SysConfigMapper, SysConfig
 
         SysConfig entity = toEntity(dto);
         sysConfigMapper.insert(entity);
+        evictConfigCache();
         log.info("新增系统配置成功：configId={}, configKey={}", entity.getConfigId(), entity.getConfigKey());
 
         return toVO(entity);
@@ -51,6 +61,7 @@ public class SysConfigServiceImpl extends ServiceImpl<SysConfigMapper, SysConfig
         SysConfig entity = toEntity(dto);
         entity.setConfigId(id);
         sysConfigMapper.updateById(entity);
+        evictConfigCache();
         log.info("修改系统配置成功：configId={}", id);
 
         SysConfig updated = sysConfigMapper.selectById(id);
@@ -59,11 +70,35 @@ public class SysConfigServiceImpl extends ServiceImpl<SysConfigMapper, SysConfig
 
     @Override
     public SysConfigVO getConfigById(Long id) {
+        SysConfigVO cached = redisService.get(CONFIG_ID_KEY + id, SysConfigVO.class);
+        if (cached != null) {
+            return cached;
+        }
         SysConfig entity = sysConfigMapper.selectById(id);
         if (entity == null) {
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
         }
-        return toVO(entity);
+        SysConfigVO vo = toVO(entity);
+        redisService.set(CONFIG_ID_KEY + id, vo, CACHE_TTL);
+        return vo;
+    }
+
+    @Override
+    public SysConfigVO getByKey(String configKey) {
+        SysConfigVO cached = redisService.get(CONFIG_KEY_KEY + configKey, SysConfigVO.class);
+        if (cached != null) {
+            return cached;
+        }
+        SysConfig entity = sysConfigMapper.selectOne(
+                new LambdaQueryWrapper<SysConfig>()
+                        .eq(SysConfig::getConfigKey, configKey)
+                        .last("LIMIT 1"));
+        if (entity == null) {
+            return null;
+        }
+        SysConfigVO vo = toVO(entity);
+        redisService.set(CONFIG_KEY_KEY + configKey, vo, CACHE_TTL);
+        return vo;
     }
 
     @Override
@@ -86,7 +121,14 @@ public class SysConfigServiceImpl extends ServiceImpl<SysConfigMapper, SysConfig
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
         }
         sysConfigMapper.deleteById(id);
+        evictConfigCache();
         log.info("删除系统配置成功：configId={}", id);
+    }
+
+    /** 配置新增/修改/删除后清除全部配置缓存 */
+    private void evictConfigCache() {
+        redisService.deleteByPrefix(CONFIG_ID_KEY);
+        redisService.deleteByPrefix(CONFIG_KEY_KEY);
     }
 
     private void checkConfigKeyUnique(String configKey, Long excludeId) {

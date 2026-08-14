@@ -6,6 +6,7 @@ import com.bikeassembly.entity.SysUser;
 import com.bikeassembly.event.RoleMenusChangedEvent;
 import com.bikeassembly.mapper.SysRoleMapper;
 import com.bikeassembly.mapper.SysUserMapper;
+import com.bikeassembly.utils.RedisService;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import jakarta.annotation.PostConstruct;
@@ -15,6 +16,8 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 import java.util.Collections;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -35,6 +38,14 @@ public class PermissionService {
     private final SysRoleMenuService sysRoleMenuService;
     private final SysRoleMapper sysRoleMapper;
     private final SysUserMapper sysUserMapper;
+    private final RedisService redisService;
+
+    /** 二级缓存 TTL（与 Caffeine 一致，30 分钟） */
+    private static final Duration CACHE_TTL = Duration.ofMinutes(30);
+    /** Redis 权限缓存 key 前缀 */
+    private static final String PERM_KEY = "perm:";
+    /** Redis 数据范围缓存 key 前缀 */
+    private static final String DATASCOPE_KEY = "datascope:";
 
     /** 用户权限缓存：userId → Set<permissionCode> */
     private Cache<Long, Set<String>> permissionCache;
@@ -78,6 +89,14 @@ public class PermissionService {
         Set<String> cached = permissionCache.getIfPresent(userId);
         if (cached != null) return cached;
 
+        // 二级缓存：Redis（多实例共享），命中后回填本地 Caffeine
+        List<String> redisPerms = redisService.get(PERM_KEY + userId, List.class);
+        if (redisPerms != null) {
+            Set<String> permSet = new HashSet<>(redisPerms);
+            permissionCache.put(userId, permSet);
+            return permSet;
+        }
+
         // 判断是否为管理员
         SysUser user = sysUserMapper.selectById(userId);
         if (user != null && user.getRoleId() != null) {
@@ -86,6 +105,7 @@ public class PermissionService {
                 Set<String> adminPerms = new HashSet<>();
                 adminPerms.add(PermissionConstant.WILDCARD);
                 permissionCache.put(userId, adminPerms);
+                redisService.set(PERM_KEY + userId, new ArrayList<>(adminPerms), CACHE_TTL);
                 return adminPerms;
             }
         }
@@ -94,6 +114,7 @@ public class PermissionService {
         List<String> perms = sysRoleMenuService.getPermsByUserId(userId);
         Set<String> permSet = new HashSet<>(perms);
         permissionCache.put(userId, permSet);
+        redisService.set(PERM_KEY + userId, new ArrayList<>(permSet), CACHE_TTL);
         return permSet;
     }
 
@@ -108,15 +129,24 @@ public class PermissionService {
         String cached = dataScopeCache.getIfPresent(userId);
         if (cached != null) return cached;
 
+        // 二级缓存：Redis（多实例共享）
+        String redisScope = redisService.get(DATASCOPE_KEY + userId, String.class);
+        if (redisScope != null) {
+            dataScopeCache.put(userId, redisScope);
+            return redisScope;
+        }
+
         SysUser user = sysUserMapper.selectById(userId);
         if (user == null || user.getRoleId() == null) {
             dataScopeCache.put(userId, "SELF");
+            redisService.set(DATASCOPE_KEY + userId, "SELF", CACHE_TTL);
             return "SELF";
         }
 
         SysRole role = sysRoleMapper.selectById(user.getRoleId());
         String dataScope = (role != null && role.getDataScope() != null) ? role.getDataScope() : "SELF";
         dataScopeCache.put(userId, dataScope);
+        redisService.set(DATASCOPE_KEY + userId, dataScope, CACHE_TTL);
         return dataScope;
     }
 
@@ -136,6 +166,8 @@ public class PermissionService {
         if (userId != null) {
             permissionCache.invalidate(userId);
             dataScopeCache.invalidate(userId);
+            redisService.delete(PERM_KEY + userId);
+            redisService.delete(DATASCOPE_KEY + userId);
             log.debug("已清除用户权限缓存：userId={}", userId);
         }
     }
@@ -149,6 +181,8 @@ public class PermissionService {
         // 生产环境可优化为精准清除，第一版先全量清除以保证正确性。
         permissionCache.invalidateAll();
         dataScopeCache.invalidateAll();
+        redisService.deleteByPrefix(PERM_KEY);
+        redisService.deleteByPrefix(DATASCOPE_KEY);
         log.info("已清除全部权限缓存（角色变更：roleId={}）", roleId);
     }
 
@@ -169,6 +203,8 @@ public class PermissionService {
     public void evictAllCache() {
         permissionCache.invalidateAll();
         dataScopeCache.invalidateAll();
+        redisService.deleteByPrefix(PERM_KEY);
+        redisService.deleteByPrefix(DATASCOPE_KEY);
         log.info("已清除全部权限缓存");
     }
 }

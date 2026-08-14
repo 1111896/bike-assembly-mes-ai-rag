@@ -5,6 +5,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.utility.MountableFile;
 
 import java.nio.file.Files;
@@ -27,6 +28,7 @@ public abstract class AbstractMySqlContainerIntegrationTest {
 
     /** 共享 MySQL 容器（静态 = 所有测试类共享，避免重复启动） */
     private static final MySQLContainer<?> MYSQL;
+    private static final GenericContainer<?> REDIS;
 
     /** 标记 Schema 是否已初始化（跨测试类只执行一次） */
     private static volatile boolean schemaInitialized = false;
@@ -37,8 +39,12 @@ public abstract class AbstractMySqlContainerIntegrationTest {
                 .withUsername("test")
                 .withPassword("test");
         MYSQL.start();
+        REDIS = new GenericContainer<>("redis:7-alpine")
+                .withExposedPorts(6379);
+        REDIS.start();
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             if (MYSQL.isRunning()) MYSQL.stop();
+            if (REDIS.isRunning()) REDIS.stop();
         }));
     }
 
@@ -49,6 +55,9 @@ public abstract class AbstractMySqlContainerIntegrationTest {
         registry.add("spring.datasource.password", MYSQL::getPassword);
         registry.add("spring.datasource.driver-class-name", () -> "com.mysql.cj.jdbc.Driver");
         registry.add("spring.sql.init.mode", () -> "never");
+        registry.add("spring.data.redis.host", REDIS::getHost);
+        registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
+        registry.add("spring.data.redis.password", () -> "");
     }
 
     @BeforeAll
