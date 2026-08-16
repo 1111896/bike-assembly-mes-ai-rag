@@ -3,6 +3,7 @@ package com.bikeassembly.service.impl;
 import com.bikeassembly.constant.MessageQueueConstant;
 import com.bikeassembly.dto.message.AndonMessageDTO;
 import com.bikeassembly.dto.message.EquipmentMessageDTO;
+import com.bikeassembly.dto.message.ErpSyncMessageDTO;
 import com.bikeassembly.dto.message.InventoryMessageDTO;
 import com.bikeassembly.dto.message.QualityMessageDTO;
 import com.bikeassembly.dto.message.WorkOrderMessageDTO;
@@ -80,6 +81,17 @@ public class MessageProducerServiceImpl implements MessageProducerService {
         rabbitTemplate.convertAndSend(
                 MessageQueueConstant.EXCHANGE,
                 MessageQueueConstant.ANDON_KEY,
+                message
+        );
+    }
+
+    @Override
+    public void sendErpSyncMessage(ErpSyncMessageDTO message) {
+        log.info("发送ERP同步消息 -> exchange={}, key={}, payload={}",
+                MessageQueueConstant.EXCHANGE, MessageQueueConstant.ERP_KEY, message);
+        rabbitTemplate.convertAndSend(
+                MessageQueueConstant.EXCHANGE,
+                MessageQueueConstant.ERP_KEY,
                 message
         );
     }

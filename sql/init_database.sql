@@ -643,7 +643,8 @@ CREATE TABLE `erp_sync_log` (
   `request_data` JSON NULL COMMENT '请求数据',
   `response_data` JSON NULL COMMENT '响应数据',
   `sync_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '同步时间',
-  PRIMARY KEY (`sync_id`)
+  PRIMARY KEY (`sync_id`),
+  UNIQUE KEY `uk_erp_sync_log_biz` (`biz_type`, `biz_id`, `sync_direction`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP同步日志表';
 
 -- ==================== 3. 外键约束 ====================

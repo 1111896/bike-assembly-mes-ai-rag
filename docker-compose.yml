@@ -1,0 +1,101 @@
+# ============================================================
+# 一键部署：MySQL + RabbitMQ + Redis + 后端 + Web 管理端
+# 用法：
+#   docker compose up -d --build
+#   Web 管理端 http://localhost:8081   后端 http://localhost:8080
+# 首次启动会自动执行 sql/init_database.sql 与 sql/dev_seed_full.sql
+# ============================================================
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:-123456}
+      MYSQL_DATABASE: bike_assembly_mes
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./sql/init_database.sql:/docker-entrypoint-initdb.d/01-init_database.sql:ro
+      - ./sql/dev_seed_full.sql:/docker-entrypoint-initdb.d/02-dev_seed_full.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p${MYSQL_PASSWORD:-123456}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    restart: unless-stopped
+    environment:
+      # guest 默认仅允许本机连接，这里创建专用账号供后端跨容器访问
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-mes}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-mes123456}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  backend:
+    build: .
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/bike_assembly_mes?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false&allowMultiQueries=true
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_USERNAME:-root}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-123456}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-mes}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-mes123456}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
+      APP_RABBITMQ_ENABLED: ${APP_RABBITMQ_ENABLED:-true}
+      JWT_ADMIN_SECRET: ${JWT_ADMIN_SECRET:-replace-with-random-secret-0123456789abcdef}
+      JWT_APP_SECRET: ${JWT_APP_SECRET:-replace-with-random-secret-0123456789fedcba}
+      WECHAT_APP_ID: ${WECHAT_APP_ID:-}
+      WECHAT_APP_SECRET: ${WECHAT_APP_SECRET:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      BIKE_CORS_ALLOWED_ORIGINS: ${BIKE_CORS_ALLOWED_ORIGINS:-http://localhost:8081}
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/admin/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+
+  web:
+    build:
+      context: ./bike-assembly-mes-web
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-8081}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  mysql-data:

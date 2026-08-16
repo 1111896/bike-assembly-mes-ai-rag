@@ -11,12 +11,17 @@ import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.mapper.ErpSyncLogMapper;
 import com.bikeassembly.service.ErpSyncLogService;
+import com.bikeassembly.service.erp.ErpSyncClient;
+import com.bikeassembly.service.erp.ErpSyncPayloadService;
 import com.bikeassembly.vo.ErpSyncLogVO;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 
@@ -24,8 +29,14 @@ import java.util.stream.Collectors;
 @Slf4j
 public class ErpSyncLogServiceImpl extends ServiceImpl<ErpSyncLogMapper, ErpSyncLog> implements ErpSyncLogService {
 
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
     @Autowired
     private ErpSyncLogMapper erpSyncLogMapper;
+    @Autowired
+    private ErpSyncClient erpSyncClient;
+    @Autowired
+    private ErpSyncPayloadService erpSyncPayloadService;
 
     @Override
     public ErpSyncLogVO saveSyncLog(ErpSyncLogDTO dto) {
@@ -79,6 +90,44 @@ public class ErpSyncLogServiceImpl extends ServiceImpl<ErpSyncLogMapper, ErpSync
         }
         erpSyncLogMapper.deleteById(id);
         log.info("删除ERP同步日志成功：syncId={}", id);
+    }
+
+    @Override
+    public void recordSync(String bizType, String bizId, String syncDirection,
+                           String syncStatus, String requestData, String responseData) {
+        erpSyncLogMapper.upsertByBiz(bizType, bizId, syncDirection, syncStatus, requestData, responseData);
+        log.info("ERP同步日志已记录：bizType={}, bizId={}, status={}", bizType, bizId, syncStatus);
+    }
+
+    @Override
+    public ErpSyncLogVO retrySync(Long id) {
+        ErpSyncLog existing = erpSyncLogMapper.selectById(id);
+        if (existing == null) {
+            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        }
+
+        String bizType = existing.getBizType();
+        String bizId = existing.getBizId();
+        Map<String, Object> payload = erpSyncPayloadService.buildPayload(bizType, bizId);
+        ErpSyncClient.ErpSyncResult result = erpSyncClient.sync(
+                new ErpSyncClient.ErpSyncRequest(bizType, bizId, payload));
+
+        existing.setSyncStatus(result.success() ? "2" : "3");
+        existing.setRequestData(toJson(payload));
+        existing.setResponseData(result.responseData());
+        existing.setSyncTime(LocalDateTime.now());
+        erpSyncLogMapper.updateById(existing);
+        log.info("ERP同步重试完成：syncId={}, bizType={}, bizId={}, status={}",
+                id, bizType, bizId, existing.getSyncStatus());
+        return toVO(existing);
+    }
+
+    private String toJson(Map<String, Object> payload) {
+        try {
+            return OBJECT_MAPPER.writeValueAsString(payload);
+        } catch (Exception e) {
+            return String.valueOf(payload);
+        }
     }
 
     private ErpSyncLog toEntity(ErpSyncLogDTO dto) {

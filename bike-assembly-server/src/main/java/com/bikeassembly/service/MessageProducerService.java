@@ -2,6 +2,7 @@ package com.bikeassembly.service;
 
 import com.bikeassembly.dto.message.AndonMessageDTO;
 import com.bikeassembly.dto.message.EquipmentMessageDTO;
+import com.bikeassembly.dto.message.ErpSyncMessageDTO;
 import com.bikeassembly.dto.message.InventoryMessageDTO;
 import com.bikeassembly.dto.message.QualityMessageDTO;
 import com.bikeassembly.dto.message.WorkOrderMessageDTO;
@@ -25,4 +26,7 @@ public interface MessageProducerService {
 
     /** 发送安灯告警消息 */
     void sendAndonMessage(AndonMessageDTO message);
+
+    /** 发送 ERP 同步消息 */
+    void sendErpSyncMessage(ErpSyncMessageDTO message);
 }

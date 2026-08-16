@@ -8,6 +8,7 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.dto.QmsInspectionDTO;
+import com.bikeassembly.dto.message.QualityMessageDTO;
 import com.bikeassembly.entity.ProWorkOrder;
 import com.bikeassembly.entity.ProWorkProcess;
 import com.bikeassembly.entity.QmsInspection;
@@ -21,6 +22,7 @@ import com.bikeassembly.mapper.QmsInspectionMapper;
 import com.bikeassembly.constant.PermissionConstant;
 import com.bikeassembly.service.IdempotencyService;
 import com.bikeassembly.service.IdempotentResult;
+import com.bikeassembly.service.MessageProducerService;
 import com.bikeassembly.service.PermissionService;
 import com.bikeassembly.ws.WebSocketNotifier;
 import com.bikeassembly.ws.WsMessageDTO;
@@ -32,6 +34,7 @@ import com.bikeassembly.vo.QmsInspectionVO;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,6 +63,8 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
     private IdempotencyService idempotencyService;
     @Autowired
     private com.bikeassembly.util.UserContextHelper userContextHelper;
+    @Autowired
+    private ObjectProvider<MessageProducerService> messageProducerProvider;
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -266,18 +271,44 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
         try {
             QmsInspectionVO result = doConfirmInspection(id);
             markInspectionIdempotencySuccess(result);
-            java.util.Map<String, Object> wsData = new java.util.LinkedHashMap<>();
-            wsData.put("inspectionId", result.getInspectionId());
-            wsData.put("inspectionNo", result.getInspectionNo());
-            wsData.put("workOrderId", result.getWorkOrderId());
-            wsData.put("result", result.getResult());
-            wsData.put("status", result.getStatus());
-            webSocketNotifier.pushToAdmin(WsMessageDTO.BIZ_QUALITY, WsMessageDTO.EVENT_CONFIRM, wsData);
+            notifyQuality(result, WsMessageDTO.EVENT_CONFIRM);
             return result;
         } catch (Exception e) {
             markInspectionIdempotencyFailure();
             throw e;
         }
+    }
+
+    /**
+     * 质检确认通知：RabbitMQ 启用时发送 MQ（由消费者异步推送 WebSocket），
+     * 未启用时降级为同步推送（管理端质检页）。
+     */
+    private void notifyQuality(QmsInspectionVO vo, String eventType) {
+        MessageProducerService producer = messageProducerProvider == null
+                ? null : messageProducerProvider.getIfAvailable();
+        if (producer != null) {
+            try {
+                QualityMessageDTO message = QualityMessageDTO.builder()
+                        .inspectionId(vo.getInspectionId())
+                        .workOrderId(vo.getWorkOrderId())
+                        .result(vo.getResult())
+                        .eventType(eventType)
+                        .createTime(LocalDateTime.now())
+                        .build();
+                producer.sendQualityMessage(message);
+                return;
+            } catch (Exception e) {
+                log.warn("质检消息发送失败（不影响主业务）：inspectionId={}, error={}",
+                        vo.getInspectionId(), e.getMessage(), e);
+            }
+        }
+        java.util.Map<String, Object> wsData = new java.util.LinkedHashMap<>();
+        wsData.put("inspectionId", vo.getInspectionId());
+        wsData.put("inspectionNo", vo.getInspectionNo());
+        wsData.put("workOrderId", vo.getWorkOrderId());
+        wsData.put("result", vo.getResult());
+        wsData.put("status", vo.getStatus());
+        webSocketNotifier.pushToAdmin(WsMessageDTO.BIZ_QUALITY, eventType, wsData);
     }
 
     private QmsInspectionVO doConfirmInspection(Long id) {

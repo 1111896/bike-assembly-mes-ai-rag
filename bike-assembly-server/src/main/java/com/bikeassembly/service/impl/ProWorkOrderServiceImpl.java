@@ -32,6 +32,7 @@ import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.IdempotencyService;
 import com.bikeassembly.service.IdempotentResult;
 import com.bikeassembly.service.MessageProducerService;
+import com.bikeassembly.service.erp.ErpSyncPublisher;
 import com.bikeassembly.ws.WebSocketNotifier;
 import com.bikeassembly.ws.WsMessageDTO;
 import com.bikeassembly.service.ProWorkOrderService;
@@ -81,6 +82,8 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
     private IdempotencyService idempotencyService;
     @Autowired
     private WebSocketNotifier webSocketNotifier;
+    @Autowired
+    private ErpSyncPublisher erpSyncPublisher;
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -135,8 +138,8 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
         proWorkOrderMapper.insert(entity);
         log.info("新增生产工单成功：workOrderId={}, workOrderNo={}", entity.getWorkOrderId(), entity.getWorkOrderNo());
 
-        //尝试发送 RabbitMQ 工单创建消息
-        sendWorkOrderMessageSafely(entity);
+        // 工单创建通知（MQ 优先，未启用时降级同步 WebSocket）
+        notifyWorkOrder(entity.getWorkOrderId(), WsMessageDTO.EVENT_CREATE);
         return toVO(entity);
     }
 
@@ -474,7 +477,8 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
         try {
             ProWorkOrderVO result = doReleaseWorkOrder(workOrderId);
             markWorkOrderIdempotencySuccess(result);
-            pushWorkOrderWs(workOrderId, WsMessageDTO.EVENT_RELEASE);
+            notifyWorkOrder(workOrderId, WsMessageDTO.EVENT_RELEASE);
+            erpSyncPublisher.publish("WORK_ORDER", workOrderId, "O");
             return result;
         } catch (Exception e) {
             markWorkOrderIdempotencyFailure();
@@ -989,7 +993,7 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
                     WorkOrderStatus.RELEASED.getCode(), WorkOrderStatus.IN_PROGRESS.getCode(),
                     "start_production", "首道工序开工自动触发");
             log.info("首道工序开工，工单自动进入生产中：workOrderId={}", workOrderId);
-            pushWorkOrderWs(workOrderId, WsMessageDTO.EVENT_START);
+            notifyWorkOrder(workOrderId, WsMessageDTO.EVENT_START);
         }
     }
 
@@ -1025,7 +1029,8 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
                     WorkOrderStatus.IN_PROGRESS.getCode(), WorkOrderStatus.COMPLETED.getCode(),
                     "complete", "末道工序完成自动触发");
             log.info("末道工序完成，工单自动完工：workOrderId={}", workOrderId);
-            pushWorkOrderWs(workOrderId, WsMessageDTO.EVENT_COMPLETE);
+            notifyWorkOrder(workOrderId, WsMessageDTO.EVENT_COMPLETE);
+            erpSyncPublisher.publish("WORK_ORDER", workOrderId, "O");
         } else if (currentStatus == WorkOrderStatus.RELEASED) {
             // 全部工序被跳过，工单从未进入进行中，直接从已下达完工
             LambdaUpdateWrapper<ProWorkOrder> wrapper = new LambdaUpdateWrapper<>();
@@ -1044,17 +1049,38 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
                     WorkOrderStatus.RELEASED.getCode(), WorkOrderStatus.COMPLETED.getCode(),
                     "complete", "全部工序已跳过，工单自动完工");
             log.info("全部工序已跳过，工单自动完工：workOrderId={}", workOrderId);
-            pushWorkOrderWs(workOrderId, WsMessageDTO.EVENT_COMPLETE);
+            notifyWorkOrder(workOrderId, WsMessageDTO.EVENT_COMPLETE);
+            erpSyncPublisher.publish("WORK_ORDER", workOrderId, "O");
         }
     }
 
     /**
-     * 工单状态变更实时推送（管理端生产看板/工单列表）。
+     * 工单状态变更通知：RabbitMQ 启用时发送 MQ（由消费者异步推送 WebSocket），
+     * 未启用时降级为同步推送（管理端生产看板/工单列表）。
      */
-    private void pushWorkOrderWs(Long workOrderId, String eventType) {
+    private void notifyWorkOrder(Long workOrderId, String eventType) {
         ProWorkOrder wo = proWorkOrderMapper.selectById(workOrderId);
         if (wo == null) {
             return;
+        }
+        MessageProducerService producer = messageProducerProvider == null
+                ? null : messageProducerProvider.getIfAvailable();
+        if (producer != null) {
+            try {
+                WorkOrderMessageDTO message = WorkOrderMessageDTO.builder()
+                        .workOrderId(wo.getWorkOrderId())
+                        .orderNo(wo.getOrderNo())
+                        .itemId(wo.getItemId())
+                        .planQty(wo.getPlanQty())
+                        .eventType(eventType)
+                        .createTime(wo.getCreateTime())
+                        .build();
+                producer.sendWorkOrderMessage(message);
+                return;
+            } catch (Exception e) {
+                log.warn("工单消息发送失败（不影响主业务）：workOrderId={}, error={}",
+                        wo.getWorkOrderId(), e.getMessage(), e);
+            }
         }
         java.util.Map<String, Object> data = new java.util.LinkedHashMap<>();
         data.put("workOrderId", wo.getWorkOrderId());
@@ -1191,25 +1217,4 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
         }
     }
 
-    private void sendWorkOrderMessageSafely(ProWorkOrder entity) {
-        try {
-            MessageProducerService producer = messageProducerProvider.getIfAvailable();
-            if (producer == null) {
-                log.debug("RabbitMQ 未启用，跳过工单消息发送：workOrderId={}", entity.getWorkOrderId());
-                return;
-            }
-            WorkOrderMessageDTO message = WorkOrderMessageDTO.builder()
-                    .workOrderId(entity.getWorkOrderId())
-                    .orderNo(entity.getOrderNo())
-                    .itemId(entity.getItemId())
-                    .planQty(entity.getPlanQty())
-                    .eventType("WORK_ORDER_CREATED")
-                    .createTime(entity.getCreateTime())
-                    .build();
-            producer.sendWorkOrderMessage(message);
-        } catch (Exception e) {
-            log.warn("工单消息发送失败（不影响主业务）：workOrderId={}, error={}",
-                    entity.getWorkOrderId(), e.getMessage(), e);
-        }
-    }
 }

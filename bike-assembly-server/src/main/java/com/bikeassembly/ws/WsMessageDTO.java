@@ -20,7 +20,7 @@ public class WsMessageDTO implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
-    /** 业务类型：ANDON / WORK_ORDER / QUALITY / REPAIR */
+    /** 业务类型：ANDON / WORK_ORDER / QUALITY / REPAIR / INVENTORY */
     private String bizType;
     /** 事件类型：CREATE / ACCEPT / CLOSE / ESCALATE / RELEASE / CONFIRM / COMPLETE 等 */
     private String eventType;
@@ -44,6 +44,7 @@ public class WsMessageDTO implements Serializable {
     public static final String BIZ_WORK_ORDER = "WORK_ORDER";
     public static final String BIZ_QUALITY = "QUALITY";
     public static final String BIZ_REPAIR = "REPAIR";
+    public static final String BIZ_INVENTORY = "INVENTORY";
 
     // ==================== 事件类型 ====================
 
@@ -56,4 +57,5 @@ public class WsMessageDTO implements Serializable {
     public static final String EVENT_REPORT = "REPORT";
     public static final String EVENT_CONFIRM = "CONFIRM";
     public static final String EVENT_COMPLETE = "COMPLETE";
+    public static final String EVENT_EXECUTE = "EXECUTE";
 }

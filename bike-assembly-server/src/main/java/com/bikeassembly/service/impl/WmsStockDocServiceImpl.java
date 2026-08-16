@@ -18,7 +18,10 @@ import com.bikeassembly.mapper.WmsStockFlowMapper;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.MessageProducerService;
 import com.bikeassembly.service.WmsStockDocService;
+import com.bikeassembly.service.erp.ErpSyncPublisher;
 import com.bikeassembly.vo.WmsStockDocVO;
+import com.bikeassembly.ws.WebSocketNotifier;
+import com.bikeassembly.ws.WsMessageDTO;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -46,6 +49,10 @@ public class WmsStockDocServiceImpl extends ServiceImpl<WmsStockDocMapper, WmsSt
     private WmsInventoryMapper wmsInventoryMapper;
     @Autowired
     private WmsStockFlowMapper wmsStockFlowMapper;
+    @Autowired
+    private WebSocketNotifier webSocketNotifier;
+    @Autowired
+    private ErpSyncPublisher erpSyncPublisher;
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
@@ -56,7 +63,7 @@ public class WmsStockDocServiceImpl extends ServiceImpl<WmsStockDocMapper, WmsSt
         log.info("新增库存单据成功：docId={}, docNo={}", entity.getDocId(), entity.getDocNo());
 
         // 发送 RabbitMQ 库存消息（RabbitMQ 未启用时优雅降级）
-        sendInventoryMessageSafely(entity);
+        notifyInventory(entity, WsMessageDTO.EVENT_CREATE);
 
         return toVO(entity);
     }
@@ -154,6 +161,8 @@ public class WmsStockDocServiceImpl extends ServiceImpl<WmsStockDocMapper, WmsSt
         update.setStatus("2");
         wmsStockDocMapper.updateById(update);
         log.info("执行库存单据成功：docId={}, docNo={}, details={}", id, doc.getDocNo(), details.size());
+        notifyInventory(doc, WsMessageDTO.EVENT_EXECUTE);
+        erpSyncPublisher.publish("INVENTORY", id, "O");
         return toVO(wmsStockDocMapper.selectById(id));
     }
 
@@ -327,33 +336,35 @@ public class WmsStockDocServiceImpl extends ServiceImpl<WmsStockDocMapper, WmsSt
     }
 
     /**
-     * 安全发送库存单据创建消息。
-     * <p>
-     * 当 RabbitMQ 未启用（{@code app.rabbitmq.enabled=false}）时，
-     * {@code MessageProducerService} Bean 不存在，通过 {@code ObjectProvider} 优雅降级。
-     * 发送失败不影响主业务创建结果。
+     * 库存单据变更通知：RabbitMQ 启用时发送 MQ（由消费者异步推送 WebSocket），
+     * 未启用时降级为同步推送（管理端库存/单据页）。发送失败不影响主业务。
      */
-    private void sendInventoryMessageSafely(WmsStockDoc entity) {
-        try {
-            MessageProducerService producer = messageProducerProvider.getIfAvailable();
-            if (producer == null) {
-                log.debug("RabbitMQ 未启用，跳过库存消息发送：docId={}, docNo={}, docType={}",
-                        entity.getDocId(), entity.getDocNo(), entity.getDocType());
+    private void notifyInventory(WmsStockDoc entity, String eventType) {
+        MessageProducerService producer = messageProducerProvider == null
+                ? null : messageProducerProvider.getIfAvailable();
+        if (producer != null) {
+            try {
+                InventoryMessageDTO message = InventoryMessageDTO.builder()
+                        .inventoryId(entity.getDocId())
+                        .itemId(null)
+                        .locationId(null)
+                        .quantity(null)
+                        .eventType(eventType)
+                        .createTime(entity.getCreateTime() != null
+                                ? entity.getCreateTime() : LocalDateTime.now())
+                        .build();
+                producer.sendInventoryMessage(message);
                 return;
+            } catch (Exception e) {
+                log.warn("库存消息发送失败（不影响主业务）：docId={}, error={}",
+                        entity.getDocId(), e.getMessage(), e);
             }
-            InventoryMessageDTO message = InventoryMessageDTO.builder()
-                    .inventoryId(entity.getDocId())
-                    .itemId(null)
-                    .locationId(null)
-                    .quantity(null)
-                    .eventType("STOCK_DOC_CREATED")
-                    .createTime(entity.getCreateTime() != null
-                            ? entity.getCreateTime() : LocalDateTime.now())
-                    .build();
-            producer.sendInventoryMessage(message);
-        } catch (Exception e) {
-            log.warn("库存消息发送失败（不影响主业务）：docId={}, docNo={}, docType={}, error={}",
-                    entity.getDocId(), entity.getDocNo(), entity.getDocType(), e.getMessage(), e);
         }
+        java.util.Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("docId", entity.getDocId());
+        data.put("docNo", entity.getDocNo());
+        data.put("docType", entity.getDocType());
+        data.put("status", entity.getStatus());
+        webSocketNotifier.pushToAdmin(WsMessageDTO.BIZ_INVENTORY, eventType, data);
     }
 }

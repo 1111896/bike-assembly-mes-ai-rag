@@ -9,7 +9,7 @@ interface IdemRequestConfig extends InternalAxiosRequestConfig {
 }
 
 const service = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080',
+  baseURL: import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080',
   timeout: 15000,
   headers: { 'Content-Type': 'application/json' }
 })
@@ -51,7 +51,7 @@ async function doRefreshToken(): Promise<string> {
   const rt = getRefreshToken()
   if (!rt) throw new Error('No refresh token')
 
-  const baseURL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'
+  const baseURL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080'
   // [前端调用] POST /admin/user/refresh-token，Refresh Token 放在请求头 token 中
   const response = await axios.post(`${baseURL}/admin/user/refresh-token`, null, {
     headers: { 'token': rt, 'Content-Type': 'application/json' },

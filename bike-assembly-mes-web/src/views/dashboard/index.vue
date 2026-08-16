@@ -49,7 +49,7 @@
         <div class="stat-info">
           <span class="stat-label">{{ card.label }}</span>
           <strong class="stat-value">{{ card.value }}</strong>
-          <span class="stat-caption">当前系统记录总数</span>
+          <span class="stat-caption">实时聚合统计</span>
         </div>
         <span class="stat-decoration" />
       </article>
@@ -136,19 +136,20 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   ArrowRight,
+  Bell,
   Box,
   Cpu,
   DataLine,
   Document,
+  Finished,
   Grid,
   Monitor,
+  Tickets,
+  Warning,
   User
 } from '@element-plus/icons-vue'
 import PageContainer from '@/components/PageContainer.vue'
-import { getSysUserList } from '@/api/sysUser'
-import { getBaseItemList } from '@/api/baseItem'
-import { getBaseEquipmentList } from '@/api/baseEquipment'
-import { getProWorkOrderList } from '@/api/proWorkOrder'
+import { getDashboardOverview } from '@/api/dashboard'
 import { usePermissionStore } from '@/stores/permission'
 import { useUserStore } from '@/stores/user'
 import type { MenuTreeNode } from '@/types/permission'
@@ -164,11 +165,19 @@ const permissionStore = usePermissionStore()
 const userStore = useUserStore()
 const loading = ref(true)
 
-const stats = reactive({
+const overview = reactive({
   userCount: 0,
   itemCount: 0,
   equipmentCount: 0,
-  orderCount: 0
+  workOrderCount: 0,
+  todayCompletedWorkOrders: 0,
+  todayReportedQty: 0,
+  inProgressWorkOrders: 0,
+  pendingInspections: 0,
+  todayAndonAlerts: 0,
+  pendingAndonAlerts: 0,
+  equipmentRunning: 0,
+  equipmentFault: 0
 })
 
 const nickname = computed(() => userStore.nickname || '管理员')
@@ -189,10 +198,14 @@ const greeting = computed(() => {
 })
 
 const statCards = computed(() => [
-  { key: 'user', label: '用户数量', value: stats.userCount, icon: User, tone: 'blue' },
-  { key: 'item', label: '物料数量', value: stats.itemCount, icon: Box, tone: 'green' },
-  { key: 'equipment', label: '设备数量', value: stats.equipmentCount, icon: Monitor, tone: 'amber' },
-  { key: 'order', label: '工单数量', value: stats.orderCount, icon: Document, tone: 'rose' }
+  { key: 'order', label: '工单总数', value: overview.workOrderCount, icon: Document, tone: 'rose' },
+  { key: 'todayCompleted', label: '今日完工', value: overview.todayCompletedWorkOrders, icon: Finished, tone: 'green' },
+  { key: 'todayQty', label: '今日产量', value: overview.todayReportedQty, icon: DataLine, tone: 'blue' },
+  { key: 'inProgress', label: '在制工单', value: overview.inProgressWorkOrders, icon: Tickets, tone: 'amber' },
+  { key: 'pendingQc', label: '待检质检', value: overview.pendingInspections, icon: Warning, tone: 'rose' },
+  { key: 'pendingAndon', label: '待处理安灯', value: overview.pendingAndonAlerts, icon: Bell, tone: 'amber' },
+  { key: 'equipmentRunning', label: '设备运行中', value: overview.equipmentRunning, icon: Monitor, tone: 'green' },
+  { key: 'user', label: '系统用户', value: overview.userCount, icon: User, tone: 'blue' }
 ])
 
 const allQuickLinks = computed(() => collectPageMenus(permissionStore.sidebarMenus))
@@ -214,25 +227,13 @@ function collectPageMenus(nodes: MenuTreeNode[], parentPath = ''): QuickLink[] {
   })
 }
 
-function extractCount(data: any): number {
-  if (Array.isArray(data)) return data.length
-  if (Array.isArray(data?.records)) return Number(data.total ?? data.records.length)
-  return Number(data?.total ?? 0)
-}
-
 onMounted(async () => {
-  const requests = await Promise.allSettled([
-    getSysUserList(),
-    getBaseItemList(),
-    getBaseEquipmentList(),
-    getProWorkOrderList()
-  ])
-
-  if (requests[0].status === 'fulfilled') stats.userCount = extractCount(requests[0].value)
-  if (requests[1].status === 'fulfilled') stats.itemCount = extractCount(requests[1].value)
-  if (requests[2].status === 'fulfilled') stats.equipmentCount = extractCount(requests[2].value)
-  if (requests[3].status === 'fulfilled') stats.orderCount = extractCount(requests[3].value)
-
+  try {
+    const data = await getDashboardOverview()
+    Object.assign(overview, data)
+  } catch {
+    /* 错误提示由请求拦截器统一处理 */
+  }
   loading.value = false
 })
 </script>

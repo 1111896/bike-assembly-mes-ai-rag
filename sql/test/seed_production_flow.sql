@@ -43,11 +43,21 @@ INSERT IGNORE INTO base_work_unit (unit_id, unit_code, unit_name, unit_type, sta
 (1001, 'WS-001', '组装车间', '1', '0');
 
 -- ============================================================
--- 5. 质检项（QcPass 主流程：给 process 1「车架组装」挂质检项，使其需质检）
+-- 4.5 基础数据 / 工序（route 1001 使用 process 2/6，route 2001 使用 process 1/2）
+--     process 1 车架组装(需质检)、2 车轮安装(免检)、6 刹车调试(需质检)
+-- ============================================================
+INSERT IGNORE INTO base_process (process_id, process_code, process_name, standard_minutes, status, create_time) VALUES
+(1, 'PROC-001', '车架组装', 30, '0', NOW()),
+(2, 'PROC-002', '车轮安装', 20, '0', NOW()),
+(6, 'PROC-006', '刹车调试', 20, '0', NOW());
+
+-- ============================================================
+-- 5. 质检项（process 1「车架组装」与 process 6「刹车调试」挂质检项，使其需质检）
 -- ============================================================
 INSERT INTO qms_inspection_item (inspection_item_id, process_id, item_name, standard, check_method, status) VALUES
 (2001, 1, 'QC外观检查', '无划痕、无变形', '目视', '0'),
-(2002, 1, 'QC功能测试', '刹车、变速正常', '手动测试', '0')
+(2002, 1, 'QC功能测试', '刹车、变速正常', '手动测试', '0'),
+(2003, 6, 'QC刹车调试检查', '制动距离达标、无异常声响', '路试', '0')
 ON DUPLICATE KEY UPDATE
     process_id  = VALUES(process_id),
     item_name   = VALUES(item_name),
@@ -100,7 +110,7 @@ FROM sys_user u LEFT JOIN sys_role r ON u.role_id = r.role_id
 WHERE u.user_id IN (1, 1002, 1003);
 
 SELECT item_id, item_code, item_name FROM base_item WHERE item_id = 1001;
-SELECT process_id, process_code, process_name FROM base_process WHERE process_id IN (1001, 1002);
+SELECT process_id, process_code, process_name FROM base_process WHERE process_id IN (1, 2, 6);
 SELECT route_id, route_code, steps_json FROM base_route WHERE route_id = 1001;
 SELECT work_order_id, work_order_no, status, plan_qty FROM pro_work_order WHERE work_order_id = 1001;
-SELECT COUNT(*) AS inspection_item_count FROM qms_inspection_item WHERE process_id = 1002 AND status = '0';
+SELECT COUNT(*) AS inspection_item_count FROM qms_inspection_item WHERE process_id IN (1, 6) AND status = '0';

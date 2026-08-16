@@ -21,18 +21,15 @@
       <el-table-column prop="bizId" label="业务 ID" width="120" />
       <el-table-column prop="syncDirection" label="同步方向" width="100">
         <template #default="{ row }">
-          <el-tag :type="row.syncDirection === '上行' ? 'warning' : 'success'" size="small">
-            {{ row.syncDirection || '-' }}
+          <el-tag :type="row.syncDirection === 'O' ? 'warning' : 'success'" size="small">
+            {{ directionLabel(row.syncDirection) }}
           </el-tag>
         </template>
       </el-table-column>
       <el-table-column prop="syncStatus" label="同步状态" width="100">
         <template #default="{ row }">
-          <el-tag
-            :type="row.syncStatus === '成功' ? 'success' : row.syncStatus === '失败' ? 'danger' : 'warning'"
-            size="small"
-          >
-            {{ row.syncStatus || '-' }}
+          <el-tag :type="statusTagType(row.syncStatus)" size="small">
+            {{ statusLabel(row.syncStatus) }}
           </el-tag>
         </template>
       </el-table-column>
@@ -53,6 +50,15 @@
       <el-table-column prop="syncTime" label="同步时间" width="180" />
       <el-table-column label="操作" min-width="150" fixed="right">
         <template #default="{ row }">
+          <el-button
+            type="warning"
+            link
+            size="small"
+            :disabled="row.syncStatus !== '3'"
+            @click="handleRetry(row)"
+          >
+            重试
+          </el-button>
           <el-button type="primary" link size="small" @click="handleEdit(row)">编辑</el-button>
           <el-popconfirm title="确定删除该同步日志吗？" @confirm="handleDelete(row.syncId)">
             <template #reference>
@@ -91,15 +97,15 @@
         </el-form-item>
         <el-form-item label="同步方向" prop="syncDirection">
           <el-select v-model="form.syncDirection" placeholder="请选择同步方向" style="width: 100%">
-            <el-option label="上行（MES → ERP）" value="上行" />
-            <el-option label="下行（ERP → MES）" value="下行" />
+            <el-option label="上行（MES → ERP）" value="O" />
+            <el-option label="下行（ERP → MES）" value="I" />
           </el-select>
         </el-form-item>
         <el-form-item label="同步状态" prop="syncStatus">
           <el-select v-model="form.syncStatus" placeholder="请选择同步状态" style="width: 100%">
-            <el-option label="成功" value="成功" />
-            <el-option label="失败" value="失败" />
-            <el-option label="处理中" value="处理中" />
+            <el-option label="待同步" value="0" />
+            <el-option label="成功" value="2" />
+            <el-option label="失败" value="3" />
           </el-select>
         </el-form-item>
         <el-form-item label="请求数据" prop="requestData">
@@ -141,8 +147,22 @@ import { reactive, ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
-import { getErpSyncLogList, createErpSyncLog, updateErpSyncLog, deleteErpSyncLog } from '@/api/erpSyncLog'
+import { getErpSyncLogList, createErpSyncLog, updateErpSyncLog, deleteErpSyncLog, retryErpSyncLog } from '@/api/erpSyncLog'
 import type { ErpSyncLog } from '@/types/api'
+
+const DIRECTION_MAP: Record<string, string> = {
+  O: '上行（MES → ERP）',
+  I: '下行（ERP → MES）'
+}
+const STATUS_MAP: Record<string, string> = {
+  '0': '待同步',
+  '1': '同步中',
+  '2': '成功',
+  '3': '失败'
+}
+const directionLabel = (v?: string) => (v ? DIRECTION_MAP[v] ?? v : '-')
+const statusLabel = (v?: string) => (v ? STATUS_MAP[v] ?? v : '-')
+const statusTagType = (v?: string) => (v === '2' ? 'success' : v === '3' ? 'danger' : 'warning')
 
 const tableData = ref<ErpSyncLog[]>([])
 const loading = ref(false)
@@ -158,6 +178,17 @@ const searchForm = reactive({
 })
 const query = reactive({ page: 1, size: 15 })
 const total = ref(0)
+
+async function handleRetry(row: ErpSyncLog) {
+  if (!row.syncId) return
+  try {
+    await retryErpSyncLog(row.syncId)
+    ElMessage.success('重试成功')
+    fetchList()
+  } catch {
+    /* 错误提示由请求拦截器统一处理 */
+  }
+}
 
 const form = reactive<ErpSyncLog>({
   bizType: '',

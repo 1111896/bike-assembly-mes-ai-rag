@@ -21,8 +21,8 @@ public class MessageConsumeLogServiceImpl implements MessageConsumeLogService {
     private final ProMessageConsumeLogMapper consumeLogMapper;
 
     @Override
-    public void saveConsumeLog(String aggregateType, Long aggregateId, Long workOrderId,
-                               String eventType, LocalDateTime eventTime, Object messageBody) {
+    public boolean tryConsume(String aggregateType, Long aggregateId, Long workOrderId,
+                              String eventType, LocalDateTime eventTime, Object messageBody) {
         LocalDateTime time = eventTime != null ? eventTime : LocalDateTime.now();
         String eventId = buildEventId(aggregateType, aggregateId, eventType, time);
         try {
@@ -36,13 +36,16 @@ public class MessageConsumeLogServiceImpl implements MessageConsumeLogService {
             entity.setStatus(ProMessageConsumeLog.STATUS_HANDLED);
             entity.setConsumeTime(LocalDateTime.now());
             consumeLogMapper.insert(entity);
-            log.debug("消息消费留痕成功: eventId={}", eventId);
+            log.info("消息消费留痕成功（首次消费）: eventId={}", eventId);
+            return true;
         } catch (DuplicateKeyException e) {
             // event_id 唯一键冲突：同一事件重复投递，消费幂等直接跳过
             log.debug("重复消息，跳过消费留痕: eventId={}", eventId);
+            return false;
         } catch (Exception e) {
-            // 消费留痕失败不影响 MQ 消息确认，记录告警日志便于排查
-            log.warn("消息消费留痕失败: eventId={}, error={}", eventId, e.getMessage(), e);
+            // 留痕失败不阻塞业务消费（避免审计组件故障拖垮消息链路），记录告警日志便于排查
+            log.warn("消息消费留痕失败（继续执行业务）: eventId={}, error={}", eventId, e.getMessage(), e);
+            return true;
         }
     }
 

@@ -26,8 +26,17 @@
           <el-tag :type="statusTagType(row.status)" size="small">{{ statusLabel(row.status) }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="100" fixed="right">
+      <el-table-column label="操作" width="200" fixed="right">
         <template #default="{ row }">
+          <el-button
+            type="warning"
+            link
+            size="small"
+            :disabled="row.result !== 'F' && row.result !== '2'"
+            @click="handleAiAnalyze(row)"
+          >
+            AI 分析
+          </el-button>
           <el-button type="info" link size="small" @click="openDetail(row)">详情</el-button>
         </template>
       </el-table-column>
@@ -63,6 +72,43 @@
         <pre>{{ detailJsonText }}</pre>
       </div>
     </el-dialog>
+
+    <!-- AI 质检分析（不合格原因辅助分析） -->
+    <el-dialog v-model="aiDialogVisible" title="AI 质检分析" width="640px" :close-on-click-modal="false">
+      <div v-loading="aiLoading">
+        <el-alert
+          v-if="aiResult && !aiResult.available"
+          :title="aiResult.message || 'AI 不可用'"
+          type="warning"
+          :closable="false"
+          show-icon
+        />
+        <template v-if="aiResult && aiResult.available">
+          <el-descriptions :column="1" border>
+            <el-descriptions-item label="模型">{{ aiResult.model || '-' }}</el-descriptions-item>
+            <el-descriptions-item label="风险等级">
+              <el-tag :type="riskTagType(aiResult.riskLevel)" size="small">
+                {{ aiResult.riskLevel || '-' }}
+              </el-tag>
+            </el-descriptions-item>
+            <el-descriptions-item label="分析摘要">{{ aiResult.summary || '-' }}</el-descriptions-item>
+          </el-descriptions>
+          <h4>可能原因</h4>
+          <ul v-if="aiResult.possibleCauses?.length">
+            <li v-for="(c, i) in aiResult.possibleCauses" :key="i">{{ c }}</li>
+          </ul>
+          <el-empty v-else description="无" :image-size="40" />
+          <h4>建议措施</h4>
+          <ul v-if="aiResult.suggestions?.length">
+            <li v-for="(s, i) in aiResult.suggestions" :key="i">{{ s }}</li>
+          </ul>
+          <el-empty v-else description="无" :image-size="40" />
+        </template>
+      </div>
+      <template #footer>
+        <el-button @click="aiDialogVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </PageContainer>
 </template>
 
@@ -72,6 +118,7 @@ import { useWebSocket } from '@/utils/useWebSocket'
 import { useRoute } from 'vue-router'
 import PageContainer from '@/components/PageContainer.vue'
 import { getQmsInspectionList } from '@/api/qmsInspection'
+import { analyzeDefect } from '@/api/ai'
 import type { QmsInspection } from '@/types/api'
 
 const tableData = ref<QmsInspection[]>([])
@@ -85,6 +132,17 @@ const searchForm = reactive({ inspectionNo: '', itemName: '', inspector: '' })
 const detailDialogVisible = ref(false)
 const currentRow = ref<QmsInspection>()
 const detailJsonText = ref('')
+const aiDialogVisible = ref(false)
+const aiLoading = ref(false)
+const aiResult = ref<{
+  available: boolean
+  model?: string
+  summary?: string
+  possibleCauses?: string[]
+  suggestions?: string[]
+  riskLevel?: string
+  message?: string
+}>()
 const route = useRoute()
 
 onMounted(() => {
@@ -147,6 +205,27 @@ function openDetail(row: QmsInspection) {
     detailJsonText.value = row.detailsJson || '[]'
   }
   detailDialogVisible.value = true
+}
+
+async function handleAiAnalyze(row: QmsInspection) {
+  if (!row.inspectionId) return
+  aiDialogVisible.value = true
+  aiLoading.value = true
+  aiResult.value = undefined
+  try {
+    aiResult.value = await analyzeDefect(row.inspectionId)
+  } catch {
+    /* 错误提示由请求拦截器统一处理 */
+  } finally {
+    aiLoading.value = false
+  }
+}
+
+function riskTagType(level?: string): 'danger' | 'warning' | 'success' | 'info' {
+  if (level === '高') return 'danger'
+  if (level === '中') return 'warning'
+  if (level === '低') return 'success'
+  return 'info'
 }
 
 function statusLabel(status: string): string {

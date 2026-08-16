@@ -97,15 +97,13 @@
 
 | 模块 | 状态 | 说明 |
 |------|:--:|------|
-| RabbitMQ 消息 | 🟡 | 5个队列+Exchange已配置，Producer/Listener已实现，消费者已接入消费留痕落库；开发环境默认关闭（`app.rabbitmq.enabled=false`），真实通知/ERP 消费待扩展 |
+| RabbitMQ 消息 | 🟡 | 5个队列+Exchange已配置，业务状态变更经 MQ 发布，消费者已接入真实业务消费（WebSocket 实时通知 + `event_id` 幂等留痕，重复投递只执行一次）；开发环境默认关闭（`app.rabbitmq.enabled=false`），ERP 同步消费待阶段扩展 |
+| ERP 对接 | 🟡 | 已实现可配置 ERP 同步客户端（配置 `ERP_BASE_URL` 走真实 HTTP，留空走 MOCK）、工单下达/完工与库存单据执行自动发布同步、`erp_sync_log` 幂等闭环与失败重试；接入真实 ERP 系统地址与字段映射待实际对接 |
+| AI 质检分析 | 🟡 | DeepSeek API 直连（OpenAI 兼容协议），质检不合格原因辅助分析（可能原因/建议/风险等级）；配置 `DEEPSEEK_API_KEY` 启用，未配置或调用失败时返回降级提示，不影响主流程 |
+| 生产看板 | 🟡 | 首页看板聚合（今日完工/今日产量/在制工单/待检质检/安灯/设备状态，真实 SQL 聚合）；SPC/OEE/工时效率分析列为后续迭代 |
+| CI/CD | ✅ | Docker Compose 一键部署（MySQL/RabbitMQ/Redis/后端/Web）+ GitHub Actions 构建/测试流水线；Gitee 仓库需 Gitee Go 或镜像仓库启用 |
 
-### ❌ 待实现
-
-| 模块 | 说明 |
-|------|------|
-| ERP 真实接口对接 | `erp_sync_log` 表已创建，同步接口已定义，待对接实际 ERP 系统 |
-| Spring AI + DeepSeek | 依赖已引入，待实现智能排产/质量分析等场景 |
-| CI/CD 自动化流程 | 待搭建自动化构建、测试、部署流水线 |
+> 当前无 ❌ 待实现项：原待实现的 ERP 对接、AI 质检分析、CI/CD 均已落地（见上）。
 
 ---
 
@@ -129,7 +127,7 @@
 | EasyExcel | 3.3.4 | 报表导出 |
 | Jakarta Validation | — | Bean 参数校验 |
 | Lombok | 1.18.32 | 代码简化 |
-| Spring AI (DeepSeek) | — | AI 集成（预留） |
+| DeepSeek API（直连） | — | 质检分析（OpenAI 兼容协议，无额外依赖） |
 | Testcontainers | 1.20.4 | 集成测试（MySQL 8.0 容器） |
 | JUnit 5 | — | 测试框架 |
 
@@ -338,7 +336,7 @@ export MYSQL_PASSWORD=your_password
 | `JWT_APP_SECRET` | 小程序端 JWT 签名密钥（≥32字符） |
 | `WECHAT_APP_ID` | 微信小程序 AppID |
 | `WECHAT_APP_SECRET` | 微信小程序 Secret |
-| `DEEPSEEK_API_KEY` | DeepSeek API Key（可选，当前未启用 AI 功能） |
+| `DEEPSEEK_API_KEY` | DeepSeek API Key（可选，启用 AI 质检分析；未配置时接口降级提示） |
 
 开发环境 JWT 已内置 dev 占位密钥（见 `application-dev.yml`），无需额外配置；
 微信真实凭据与生产 JWT 密钥必须通过环境变量或 `application-local.yml`（已被 gitignore）提供。
@@ -382,6 +380,36 @@ spring:
     username: guest
     password: guest
 ```
+
+### Docker Compose 一键部署
+
+仓库根目录提供 `docker-compose.yml`，一条命令拉起 MySQL 8 + RabbitMQ + Redis + 后端 + Web 管理端：
+
+```bash
+# 可选：复制 .env.example 为 .env 并按需修改（默认值可直接演示）
+cp .env.example .env
+
+# 构建并启动（首次启动会自动执行 sql/init_database.sql 与 sql/dev_seed_full.sql）
+docker compose up -d --build
+
+# 查看状态
+docker compose ps
+```
+
+启动后访问：
+
+| 入口 | 地址 |
+|------|------|
+| Web 管理端 | http://localhost:8081 |
+| 后端 API | http://localhost:8080 |
+| 健康检查 | http://localhost:8080/admin/health |
+
+说明：
+
+- 默认使用 `prod` profile，JWT 密钥通过 `JWT_ADMIN_SECRET` / `JWT_APP_SECRET` 注入（`.env` 中默认值仅供演示，上线前必须替换）；
+- nginx 将 `/admin`、`/app`、`/ws` 反代到后端，Web 端走同源请求，无跨域问题；
+- MySQL 数据持久化在 `mysql-data` 卷，删除卷后重新 `up` 会再次执行初始化脚本；
+- CI 流水线见 `.github/workflows/ci.yml`（后端 `mvn test` + Web 构建/测试 + 小程序 type-check/构建 + Docker 镜像构建）。
 
 ---
 
@@ -563,7 +591,7 @@ cd bike-assembly-mes-miniapp && npm run test # 小程序
 | Redis | 缓存与登录锁定依赖本地 Redis（默认 localhost:6379），不可用时自动降级并告警 |
 | WebSocket | 实时推送端点 `/ws`，token 走 query 参数；生产环境需配置 wss 与反向代理 |
 | ERP 真实接口 | `erp_sync_log` 表已创建，同步接口已定义，待对接 |
-| Spring AI | DeepSeek 依赖已引入，业务场景待实现 |
+| DeepSeek API（直连） | AI 质检分析已实现（质检不合格原因/建议/风险等级） |
 | 演示数据 | 所有演示数据均为虚构，不包含任何真实信息 |
 
 ---

@@ -9,6 +9,7 @@ import com.bikeassembly.constant.MessageConstant;
 import com.bikeassembly.constant.PermissionConstant;
 import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.dto.EqmRepairOrderDTO;
+import com.bikeassembly.dto.message.EquipmentMessageDTO;
 import com.bikeassembly.entity.BaseEquipment;
 import com.bikeassembly.entity.EqmMaintenance;
 import com.bikeassembly.entity.EqmRepairOrder;
@@ -18,6 +19,7 @@ import com.bikeassembly.mapper.BaseEquipmentMapper;
 import com.bikeassembly.mapper.EqmRepairOrderMapper;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.EqmRepairOrderService;
+import com.bikeassembly.service.MessageProducerService;
 import com.bikeassembly.service.PermissionService;
 import com.bikeassembly.ws.WebSocketNotifier;
 import com.bikeassembly.ws.WsMessageDTO;
@@ -25,6 +27,7 @@ import com.bikeassembly.utils.ScopeValidator;
 import com.bikeassembly.vo.EqmRepairOrderVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +50,8 @@ public class EqmRepairOrderServiceImpl extends ServiceImpl<EqmRepairOrderMapper,
     private PermissionService permissionService;
     @Autowired
     private WebSocketNotifier webSocketNotifier;
+    @Autowired
+    private ObjectProvider<MessageProducerService> messageProducerProvider;
 
     /**
      * 维修状态机：
@@ -168,7 +173,7 @@ public class EqmRepairOrderServiceImpl extends ServiceImpl<EqmRepairOrderMapper,
         log.info("受理维修单成功：repairId={}, handlerUserId={}", id, currentUserId);
 
         EqmRepairOrder updated = eqmRepairOrderMapper.selectById(id);
-        pushRepairWs(updated, WsMessageDTO.EVENT_ACCEPT);
+        notifyRepair(updated, WsMessageDTO.EVENT_ACCEPT);
         return toVO(updated);
     }
 
@@ -231,14 +236,33 @@ public class EqmRepairOrderServiceImpl extends ServiceImpl<EqmRepairOrderMapper,
         tryRestoreEquipmentStatus(existing.getEquipmentId());
 
         EqmRepairOrder updated = eqmRepairOrderMapper.selectById(id);
-        pushRepairWs(updated, WsMessageDTO.EVENT_COMPLETE);
+        notifyRepair(updated, WsMessageDTO.EVENT_COMPLETE);
         return toVO(updated);
     }
 
     /**
-     * 维修状态变更实时推送：管理端全量 + 上报人/处理人（app 端）。
+     * 维修状态变更通知：RabbitMQ 启用时发送 MQ（由消费者异步推送 WebSocket），
+     * 未启用时降级为同步推送：管理端全量 + 上报人/处理人（app 端）。
      */
-    private void pushRepairWs(EqmRepairOrder entity, String eventType) {
+    private void notifyRepair(EqmRepairOrder entity, String eventType) {
+        MessageProducerService producer = messageProducerProvider == null
+                ? null : messageProducerProvider.getIfAvailable();
+        if (producer != null) {
+            try {
+                EquipmentMessageDTO message = EquipmentMessageDTO.builder()
+                        .equipmentId(entity.getEquipmentId())
+                        .repairId(entity.getRepairId())
+                        .status(entity.getStatus())
+                        .eventType(eventType)
+                        .createTime(LocalDateTime.now())
+                        .build();
+                producer.sendEquipmentMessage(message);
+                return;
+            } catch (Exception e) {
+                log.warn("维修消息发送失败（不影响主业务）：repairId={}, error={}",
+                        entity.getRepairId(), e.getMessage(), e);
+            }
+        }
         java.util.Map<String, Object> data = new java.util.LinkedHashMap<>();
         data.put("repairId", entity.getRepairId());
         data.put("equipmentId", entity.getEquipmentId());

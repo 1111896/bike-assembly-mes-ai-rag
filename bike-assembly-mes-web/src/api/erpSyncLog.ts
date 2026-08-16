@@ -22,3 +22,7 @@ export function updateErpSyncLog(id: number, data: ErpSyncLog) {
 export function deleteErpSyncLog(id: number) {
   return request.delete(`${BASE}/${id}`)
 }
+
+export function retryErpSyncLog(id: number) {
+  return request.post(`${BASE}/${id}/retry`)
+}

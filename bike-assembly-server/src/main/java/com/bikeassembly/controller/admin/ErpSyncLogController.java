@@ -66,4 +66,14 @@ public class ErpSyncLogController {
         erpSyncLogService.deleteSyncLog(id);
         return Result.success();
     }
+
+    /**
+     * 重试失败的 ERP 同步（会重新读取业务快照并调用 ERP）。
+     */
+    @RequirePermission(PermissionConstant.ADMIN_ERP_SYNC_LOG_MANAGE)
+    @PostMapping("/{id}/retry")
+    public Result<ErpSyncLogVO> retry(@PathVariable Long id) {
+        ErpSyncLogVO vo = erpSyncLogService.retrySync(id);
+        return Result.success(vo);
+    }
 }

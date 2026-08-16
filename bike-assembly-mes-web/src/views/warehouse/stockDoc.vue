@@ -258,7 +258,8 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, onMounted } from 'vue'
+import { reactive, ref, onMounted, onUnmounted } from 'vue'
+import { useWebSocket } from '@/utils/useWebSocket'
 import { ElMessage } from 'element-plus'
 import { Delete } from '@element-plus/icons-vue'
 import type { FormInstance, FormRules } from 'element-plus'
@@ -474,7 +475,16 @@ onMounted(() => {
   fetchList()
   loadMaterialOptions()
   loadLocationOptions()
+  const ws = useWebSocket()
+  ws.connect()
+  offWs = ws.onWsMessage('INVENTORY', () => fetchList())
 })
+
+onUnmounted(() => {
+  offWs?.()
+})
+
+let offWs: (() => void) | undefined
 
 // ==================== 数据获取 ====================
 

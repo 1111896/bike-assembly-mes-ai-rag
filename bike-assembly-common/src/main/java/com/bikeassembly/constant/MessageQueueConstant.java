@@ -19,6 +19,8 @@ public class MessageQueueConstant {
     public static final String EQUIPMENT_QUEUE = "bike.mes.equipment.queue";
     /** 安灯告警队列 */
     public static final String ANDON_QUEUE = "bike.mes.andon.queue";
+    /** ERP 同步队列 */
+    public static final String ERP_QUEUE = "bike.mes.erp.queue";
 
     // ========== RoutingKey ==========
     public static final String WORK_ORDER_KEY = "bike.mes.work.order";
@@ -26,6 +28,7 @@ public class MessageQueueConstant {
     public static final String QUALITY_KEY = "bike.mes.quality";
     public static final String EQUIPMENT_KEY = "bike.mes.equipment";
     public static final String ANDON_KEY = "bike.mes.andon";
+    public static final String ERP_KEY = "bike.mes.erp.sync";
 
     private MessageQueueConstant() {
     }

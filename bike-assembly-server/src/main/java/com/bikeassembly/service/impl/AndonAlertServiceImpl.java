@@ -82,8 +82,7 @@ public class AndonAlertServiceImpl extends ServiceImpl<AndonAlertMapper, AndonAl
         andonAlertMapper.insert(entity);
         log.info("新增安灯告警成功：alertId={}, status={}", entity.getAlertId(), entity.getStatus());
 
-        sendAndonMessageSafely(entity);
-        pushAndonWs(entity, WsMessageDTO.EVENT_CREATE);
+        notifyAndon(entity, WsMessageDTO.EVENT_CREATE);
 
         return toVO(entity);
     }
@@ -178,7 +177,7 @@ public class AndonAlertServiceImpl extends ServiceImpl<AndonAlertMapper, AndonAl
         log.info("受理告警成功：alertId={}, handlerUserId={}", id, currentUserId);
 
         AndonAlert updated = andonAlertMapper.selectById(id);
-        pushAndonWs(updated, WsMessageDTO.EVENT_ACCEPT);
+        notifyAndon(updated, WsMessageDTO.EVENT_ACCEPT);
         return toVO(updated);
     }
 
@@ -218,7 +217,7 @@ public class AndonAlertServiceImpl extends ServiceImpl<AndonAlertMapper, AndonAl
         log.info("关闭告警成功：alertId={}, handlerUserId={}", id, currentUserId);
 
         AndonAlert updated = andonAlertMapper.selectById(id);
-        pushAndonWs(updated, WsMessageDTO.EVENT_CLOSE);
+        notifyAndon(updated, WsMessageDTO.EVENT_CLOSE);
         return toVO(updated);
     }
 
@@ -316,14 +315,33 @@ public class AndonAlertServiceImpl extends ServiceImpl<AndonAlertMapper, AndonAl
         log.info("升级告警成功：alertId={}, escalatedBy={}", id, currentUserId);
 
         AndonAlert updated = andonAlertMapper.selectById(id);
-        pushAndonWs(updated, WsMessageDTO.EVENT_ESCALATE);
+        notifyAndon(updated, WsMessageDTO.EVENT_ESCALATE);
         return toVO(updated);
     }
 
     /**
-     * 安灯状态变更实时推送：管理端全量 + 上报人/处理人（app 端）。
+     * 安灯状态变更通知：RabbitMQ 启用时发送 MQ（由消费者异步推送 WebSocket），
+     * 未启用时降级为同步推送：管理端全量 + 上报人/处理人（app 端）。
      */
-    private void pushAndonWs(AndonAlert entity, String eventType) {
+    private void notifyAndon(AndonAlert entity, String eventType) {
+        MessageProducerService producer = messageProducerProvider == null
+                ? null : messageProducerProvider.getIfAvailable();
+        if (producer != null) {
+            try {
+                AndonMessageDTO message = AndonMessageDTO.builder()
+                        .alertId(entity.getAlertId())
+                        .alertType(entity.getAlertType())
+                        .level(entity.getAlertLevel())
+                        .eventType(eventType)
+                        .createTime(entity.getCreateTime())
+                        .build();
+                producer.sendAndonMessage(message);
+                return;
+            } catch (Exception e) {
+                log.warn("安灯消息发送失败（不影响主业务）：alertId={}, error={}",
+                        entity.getAlertId(), e.getMessage(), e);
+            }
+        }
         java.util.Map<String, Object> data = new java.util.LinkedHashMap<>();
         data.put("alertId", entity.getAlertId());
         data.put("alertNo", entity.getAlertNo());
@@ -342,27 +360,6 @@ public class AndonAlertServiceImpl extends ServiceImpl<AndonAlertMapper, AndonAl
         }
         if (entity.getHandlerUserId() != null) {
             webSocketNotifier.pushToUser(entity.getHandlerUserId(), WsMessageDTO.BIZ_ANDON, eventType, data);
-        }
-    }
-
-    private void sendAndonMessageSafely(AndonAlert entity) {
-        try {
-            MessageProducerService producer = messageProducerProvider.getIfAvailable();
-            if (producer == null) {
-                log.debug("RabbitMQ 未启用，跳过安灯消息发送：alertId={}", entity.getAlertId());
-                return;
-            }
-            AndonMessageDTO message = AndonMessageDTO.builder()
-                    .alertId(entity.getAlertId())
-                    .alertType(entity.getAlertType())
-                    .level(entity.getAlertLevel())
-                    .eventType("ALERT_CREATED")
-                    .createTime(entity.getCreateTime())
-                    .build();
-            producer.sendAndonMessage(message);
-        } catch (Exception e) {
-            log.warn("安灯消息发送失败（不影响主业务）：alertId={}, error={}",
-                    entity.getAlertId(), e.getMessage(), e);
         }
     }
 

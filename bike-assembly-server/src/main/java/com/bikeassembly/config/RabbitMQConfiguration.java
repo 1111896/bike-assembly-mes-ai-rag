@@ -60,6 +60,12 @@ public class RabbitMQConfiguration {
         return new Queue(MessageQueueConstant.ANDON_QUEUE, true);
     }
 
+    /** ERP 同步队列 */
+    @Bean
+    public Queue erpQueue() {
+        return new Queue(MessageQueueConstant.ERP_QUEUE, true);
+    }
+
     // ==================== 绑定关系 ====================
 
     @Bean
@@ -95,6 +101,13 @@ public class RabbitMQConfiguration {
         return BindingBuilder.bind(andonQueue())
                 .to(bikeMesExchange())
                 .with(MessageQueueConstant.ANDON_KEY);
+    }
+
+    @Bean
+    public Binding erpBinding() {
+        return BindingBuilder.bind(erpQueue())
+                .to(bikeMesExchange())
+                .with(MessageQueueConstant.ERP_KEY);
     }
 
     // ==================== 消息转换器 ====================

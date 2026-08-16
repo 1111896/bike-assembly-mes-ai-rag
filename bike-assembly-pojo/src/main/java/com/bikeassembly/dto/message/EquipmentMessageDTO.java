@@ -23,6 +23,10 @@ public class EquipmentMessageDTO implements Serializable {
     private Long equipmentId;
     /** 设备编码 */
     private String equipmentCode;
+    /** 维修单ID（维修状态变更消息携带，纯设备消息为空） */
+    private Long repairId;
+    /** 维修单状态（0=待维修 1=维修中 2=已完成） */
+    private String status;
     /** 事件类型：FAULT / REPAIR / MAINTAIN */
     private String eventType;
     /** 事件时间 */
