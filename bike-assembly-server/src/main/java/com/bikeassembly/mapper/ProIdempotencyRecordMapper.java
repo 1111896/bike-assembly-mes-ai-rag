@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.bikeassembly.entity.ProIdempotencyRecord;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import java.time.LocalDateTime;
 
 @Mapper
 public interface ProIdempotencyRecordMapper extends BaseMapper<ProIdempotencyRecord> {
@@ -13,6 +14,11 @@ public interface ProIdempotencyRecordMapper extends BaseMapper<ProIdempotencyRec
      * 受影响行数 = 1 表示成功占位，= 0 表示 key 已存在。
      */
     int insertIfAbsent(@Param("record") ProIdempotencyRecord record);
+
+    ProIdempotencyRecord selectByIdForUpdate(@Param("id") long id);
+
+    int reacquire(@Param("id") long id, @Param("expectedStatus") String expectedStatus,
+                  @Param("cutoff") LocalDateTime cutoff);
 
     /**
      * 更新处理结果（成功或失败）。

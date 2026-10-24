@@ -45,7 +45,10 @@ const staticRoutes: RouteRecordRaw[] = [
   // 全局兜底
   {
     path: '/:pathMatch(.*)*',
-    redirect: '/404'
+    name: 'NotFoundFallback',
+    // Do not redirect before the guard loads authenticated dynamic menu routes.
+    component: () => import('@/views/error/404.vue'),
+    meta: { title: '404' }
   }
 ]
 

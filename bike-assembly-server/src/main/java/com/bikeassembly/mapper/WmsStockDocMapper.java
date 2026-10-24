@@ -10,6 +10,8 @@ import org.apache.ibatis.annotations.Param;
 @Mapper
 public interface WmsStockDocMapper extends BaseMapper<WmsStockDoc> {
 
+    WmsStockDoc selectByIdForUpdate(@Param("docId") Long docId);
+
     IPage<WmsStockDoc> selectPageByCondition(Page<WmsStockDoc> page,
                                               @Param("docNo") String docNo,
                                               @Param("docType") String docType,

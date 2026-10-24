@@ -4,6 +4,10 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.bikeassembly.mapper.WmsStockDocMapper">
 
+    <select id="selectByIdForUpdate" resultType="com.bikeassembly.entity.WmsStockDoc">
+        SELECT * FROM wms_stock_doc WHERE doc_id = #{docId} FOR UPDATE
+    </select>
+
     <!-- 基础 CRUD 已由 MyBatis-Plus BaseMapper 提供，此处只写自定义查询 -->
 
     <!-- V3：动态条件分页查询出入库单 -->

@@ -1,53 +1,25 @@
 # 数据库脚本说明
 
-> 更新日期：2026-08-03
+更新：2026-10-24。支持全新环境初始化，以及保留现有身份配置的业务演示数据替换。演示数据是合成场景，不是真实生产记录。
 
-本目录只保留**新环境一键初始化**所需的脚本，旧的增量迁移脚本（migration_*.sql）与废弃初始化脚本已删除：
-本项目当前没有存量生产数据，不需要"旧库升级"路径；如需从旧版本数据库升级，请从 Git 历史中恢复当时的 migration 脚本。
+| 文件 | 用途 |
+| --- | --- |
+| `init_database.sql` | 全量重建 32 张应用表及系统种子数据；会重置用户权限，只用于新环境 |
+| `dev_seed_full.sql` | 保留七张身份配置表，事务清理基础与业务资料后重建一致性演示数据 |
+| `verify_database.sql` | 41 项结构与业务关系校验；非零违规数会抛 SQL 错误 |
+| `demo-seed-manifest.json` | 生成后的逐表数据量、保留范围及校验数量 |
+| `test/` | 独立测试场景脚本，不属于正常业务初始化链 |
 
-## 脚本清单
+## 已有环境保留账号替换
 
-| 文件 | 用途 | 前置条件 |
-|---|---|---|
-| `init_database.sql` | 创建全部 31 张表（DDL）+ 系统种子数据（角色/菜单/权限/演示账号，密码统一 `Demo@123456`） | 数据库已创建 |
-| `dev_seed_full.sql` | 插入全量开发/答辩演示业务数据 | `init_database.sql` 已执行 |
-| `verify_database.sql` | 验证数据库结构和数据完整性 | 以上两个脚本已执行 |
-| `test/reset_test_database.sql` | 重置测试库数据（保留结构） | 测试环境 |
-| `test/reset_test_database.sh` | 重置测试库（Shell 版） | Linux + mysql 客户端 |
-| `test/seed_production_flow.sql` | 插入最小化生产流程测试数据（集成测试用） | `reset_test_database.sh` 已执行 |
+先备份并停止后端写入，执行 `dev_seed_full.sql` → `verify_database.sql` 后恢复后端。不要运行 `init_database.sql`，也不要使用 mysql 的 `--force` 忽略失败。数据事务失败须回滚；待检时间字段的结构调整在数据事务前执行。
 
-## 新环境一键初始化
+保留 `sys_user`、`sys_role`、`sys_menu`、`sys_role_menu`、`sys_config`、`sys_user_password_history`、`user_refresh_token`；账号查找依据启用角色，不依赖固定用户 ID，不重置密码。后台任务、MQ、ERP 和旧幂等记录不预造成功数据。
 
-```bash
-# 1. 创建数据库
-mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS bike_assembly_mes DEFAULT CHARACTER SET utf8mb4 DEFAULT COLLATE utf8mb4_unicode_ci;"
+## 全新环境
 
-# 2. 初始化表结构 + 系统种子数据
-mysql -u root -p bike_assembly_mes < sql/init_database.sql
+先创建数据库，再依次执行 `init_database.sql` → `dev_seed_full.sql` → `verify_database.sql`。默认开发账号仍由初始化文件创建，既有环境的替换不会覆盖这些账号的自定义信息。
 
-# 3. 插入演示数据
-mysql -u root -p bike_assembly_mes < sql/dev_seed_full.sql
+## 维护与测试
 
-# 4. 验证
-mysql -u root -p bike_assembly_mes < sql/verify_database.sql
-```
-
-## 演示账号
-
-`init_database.sql` 已内置 6 个账号（密码均为 `Demo@123456`）：
-
-| 用户名 | 角色 | 说明 |
-|---|---|---|
-| admin | admin | 系统管理员（全部权限） |
-| planner | planner | 生产计划员 |
-| operator01 | operator | 车间操作员（小程序） |
-| inspector01 | inspector | 质检员（小程序） |
-| maintainer01 | maintainer | 设备维修员 |
-| viewer01 | viewer | 只读用户 |
-
-## 重要说明
-
-1. `init_database.sql` 是唯一权威 schema；新增字段时先修改该文件，并在 `verify_database.sql` 增加字段校验。
-2. `dev_seed_full.sql` 依赖 `init_database.sql` 中已存在的角色/菜单/用户 ID，二者必须成对升级。
-3. 集成测试（Testcontainers）直接加载 `sql/init_database.sql`，不再执行任何 migration。
-4. 修改任何表结构后，请先本地验证：初始化 → 种子 → `verify_database.sql` 全部 exists_flag=1。
+使用 `node scripts/data/generate-demo-data.cjs` 重新生成业务种子 SQL、校验 SQL 和数据量清单，修改后运行 `DemoSeedIntegrationTest`。测试默认使用 Testcontainers；本地 MySQL 回退方案自动创建、销毁独立测试库。完整命令见 [重置与验证指南](../docs/数据库重置与验证指南.md)，场景入口见 [演示数据说明](../docs/演示数据说明.md)。

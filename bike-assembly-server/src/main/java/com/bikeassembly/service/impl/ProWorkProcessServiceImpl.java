@@ -73,7 +73,8 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
     @Autowired
     private com.bikeassembly.service.PermissionService permissionService;
 
-    private static final ObjectMapper objectMapper = new ObjectMapper();
+    @Autowired
+    private ObjectMapper objectMapper;
 
     // ==================== 基础 CRUD ====================
 
@@ -494,24 +495,7 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
     @Transactional(rollbackFor = Exception.class)
     @Deprecated
     public ProWorkProcessVO qcPass(Long id, String qcNote) {
-        // [幂等保护]
-        java.util.LinkedHashMap<String, Object> idmParams = new java.util.LinkedHashMap<>();
-        idmParams.put("processRecordId", id);
-        idmParams.put("qcNote", qcNote);
-        ProWorkProcessVO cachedVo = checkIdempotencyAndProceed(
-                IdempotencyService.ACTION_QC_PASS, idmParams, id);
-        if (cachedVo != null) {
-            return cachedVo;
-        }
-
-        try {
-            ProWorkProcessVO result = doQcPass(id, qcNote);
-            markIdempotencySuccess(result);
-            return result;
-        } catch (Exception e) {
-            markIdempotencyFailure();
-            throw e;
-        }
+        return doQcPass(id, qcNote);
     }
 
     private ProWorkProcessVO doQcPass(Long id, String qcNote) {
@@ -562,24 +546,7 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
     @Transactional(rollbackFor = Exception.class)
     @Deprecated
     public ProWorkProcessVO qcFail(Long id, String qcNote) {
-        // [幂等保护]
-        java.util.LinkedHashMap<String, Object> idmParams = new java.util.LinkedHashMap<>();
-        idmParams.put("processRecordId", id);
-        idmParams.put("qcNote", qcNote);
-        ProWorkProcessVO cachedVo = checkIdempotencyAndProceed(
-                IdempotencyService.ACTION_QC_FAIL, idmParams, id);
-        if (cachedVo != null) {
-            return cachedVo;
-        }
-
-        try {
-            ProWorkProcessVO result = doQcFail(id, qcNote);
-            markIdempotencySuccess(result);
-            return result;
-        } catch (Exception e) {
-            markIdempotencyFailure();
-            throw e;
-        }
+        return doQcFail(id, qcNote);
     }
 
     private ProWorkProcessVO doQcFail(Long id, String qcNote) {
@@ -1345,7 +1312,7 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
 
     /**
      * 检查并执行幂等保护。仅当 BaseContext 中存在 Idempotency-Key 时生效。
-     * 内部调用（如 confirmInspection → qcPass）没有 Idempotency-Key，跳过幂等校验。
+     * 内部质检回调由父质检请求保护，不重复申请执行权。
      *
      * @return null 表示需要继续执行业务；否则返回缓存的结果
      */
@@ -1353,7 +1320,7 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
                                                          java.util.Map<String, Object> requestParams,
                                                          Long businessId) {
         String idempotencyKey = BaseContext.getIdempotencyKey();
-        if (idempotencyKey == null) {
+        if (idempotencyKey == null || BaseContext.getIdempotencyRecordId() != null) {
             // 内部调用，跳过幂等
             return null;
         }
@@ -1377,7 +1344,8 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
         }
 
         // ACQUIRED：暂存 recordId 用于后续标记成功/失败
-        BaseContext.setIdempotencyKey(idempotencyKey + "::" + result.getRecordId());
+        idempotencyService.lockExecution(result.getRecordId());
+        BaseContext.setIdempotencyRecordId(result.getRecordId());
         return null;
     }
 
@@ -1385,32 +1353,19 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
      * 标记幂等记录成功。
      */
     private void markIdempotencySuccess(ProWorkProcessVO vo) {
-        String keyWithId = BaseContext.getIdempotencyKey();
-        if (keyWithId == null || !keyWithId.contains("::")) return;
-
+        Long recordId = BaseContext.getIdempotencyRecordId();
+        if (recordId == null) return;
         try {
-            String[] parts = keyWithId.split("::", 2);
-            long recordId = Long.parseLong(parts[1]);
             String responseJson = objectMapper.writeValueAsString(vo);
             idempotencyService.markSuccess(recordId, vo.getProcessRecordId(), responseJson);
-        } catch (Exception e) {
-            log.error("标记幂等成功失败（不影响业务）：processRecordId={}", vo.getProcessRecordId(), e);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            log.error("保存幂等响应失败：recordId={}", recordId, e);
+            throw new BaseException("无法保存请求结果，请稍后重试");
         }
     }
 
-    /**
-     * 标记幂等记录失败。
-     */
     private void markIdempotencyFailure() {
-        String keyWithId = BaseContext.getIdempotencyKey();
-        if (keyWithId == null || !keyWithId.contains("::")) return;
-
-        try {
-            String[] parts = keyWithId.split("::", 2);
-            long recordId = Long.parseLong(parts[1]);
-            idempotencyService.markFailure(recordId, 0, "business_error");
-        } catch (Exception e) {
-            log.error("标记幂等失败异常", e);
-        }
+        Long recordId = BaseContext.getIdempotencyRecordId();
+        if (recordId != null) idempotencyService.markFailure(recordId, 0, "business_error");
     }
 }

@@ -41,13 +41,16 @@ public interface IdempotencyService {
 
     /**
      * 标记幂等记录为成功并保存业务结果。
-     * 使用 REQUIRES_NEW 事务，确保即使业务事务回滚，幂等记录也能正确保存状态。
+     * 与业务事务一起提交，业务回滚时成功快照也回滚。
      */
     void markSuccess(long recordId, Long businessId, String responseData);
 
+    /** Lock the acquired record until business commit; rollback permits a retry. */
+    void lockExecution(long recordId);
+
     /**
      * 标记幂等记录为失败。
-     * 使用 REQUIRES_NEW 事务，失败后允许同 Key 重试。
+     * 活动业务事务由 lockExecution 注册的回滚回调处理；无业务事务时独立保存。
      */
     void markFailure(long recordId, int responseCode, String responseData);
 

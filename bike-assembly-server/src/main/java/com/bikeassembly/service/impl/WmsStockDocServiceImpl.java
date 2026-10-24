@@ -58,7 +58,10 @@ public class WmsStockDocServiceImpl extends ServiceImpl<WmsStockDocMapper, WmsSt
 
     @Override
     public WmsStockDocVO saveWmsStockDoc(WmsStockDocDTO dto) {
+        validateEditableStatus(dto.getStatus());
         WmsStockDoc entity = toEntity(dto);
+        entity.setDocId(null);
+        entity.setStatus(dto.getStatus() == null ? "0" : dto.getStatus());
         wmsStockDocMapper.insert(entity);
         log.info("新增库存单据成功：docId={}, docNo={}", entity.getDocId(), entity.getDocNo());
 
@@ -69,14 +72,18 @@ public class WmsStockDocServiceImpl extends ServiceImpl<WmsStockDocMapper, WmsSt
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public WmsStockDocVO updateWmsStockDoc(Long id, WmsStockDocDTO dto) {
-        WmsStockDoc existing = wmsStockDocMapper.selectById(id);
+        WmsStockDoc existing = wmsStockDocMapper.selectByIdForUpdate(id);
         if (existing == null) {
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
         }
 
+        requireEditable(existing);
+        validateEditableStatus(dto.getStatus());
         WmsStockDoc entity = toEntity(dto);
         entity.setDocId(id);
+        entity.setCreateTime(existing.getCreateTime());
         wmsStockDocMapper.updateById(entity);
         log.info("修改库存单据成功：docId={}", id);
 
@@ -107,11 +114,13 @@ public class WmsStockDocServiceImpl extends ServiceImpl<WmsStockDocMapper, WmsSt
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void deleteWmsStockDoc(Long id) {
-        WmsStockDoc existing = wmsStockDocMapper.selectById(id);
+        WmsStockDoc existing = wmsStockDocMapper.selectByIdForUpdate(id);
         if (existing == null) {
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
         }
+        requireEditable(existing);
         wmsStockDocMapper.deleteById(id);
         log.info("删除库存单据成功：docId={}", id);
     }
@@ -119,7 +128,7 @@ public class WmsStockDocServiceImpl extends ServiceImpl<WmsStockDocMapper, WmsSt
     @Override
     @Transactional(rollbackFor = Exception.class)
     public WmsStockDocVO executeStockDoc(Long id) {
-        WmsStockDoc doc = wmsStockDocMapper.selectById(id);
+        WmsStockDoc doc = wmsStockDocMapper.selectByIdForUpdate(id);
         if (doc == null) {
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
         }
@@ -159,11 +168,26 @@ public class WmsStockDocServiceImpl extends ServiceImpl<WmsStockDocMapper, WmsSt
         WmsStockDoc update = new WmsStockDoc();
         update.setDocId(id);
         update.setStatus("2");
-        wmsStockDocMapper.updateById(update);
+        if (wmsStockDocMapper.updateById(update) != 1) {
+            throw new BaseException(MessageConstant.DATA_CONCURRENT_MODIFIED);
+        }
+        doc.setStatus("2");
         log.info("执行库存单据成功：docId={}, docNo={}, details={}", id, doc.getDocNo(), details.size());
         notifyInventory(doc, WsMessageDTO.EVENT_EXECUTE);
         erpSyncPublisher.publish("INVENTORY", id, "O");
         return toVO(wmsStockDocMapper.selectById(id));
+    }
+
+    private void requireEditable(WmsStockDoc doc) {
+        if (!"0".equals(doc.getStatus()) && !"1".equals(doc.getStatus())) {
+            throw new BaseException("已执行或已关闭的库存单据不可修改或删除");
+        }
+    }
+
+    private void validateEditableStatus(String status) {
+        if (status != null && !"0".equals(status) && !"1".equals(status)) {
+            throw new BaseException("普通编辑仅允许草稿或已提交状态，请使用执行操作完成单据");
+        }
     }
 
     private void inbound(WmsStockDoc doc, StockDocDetail d, Long operatorId) {

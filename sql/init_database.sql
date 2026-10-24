@@ -1,8 +1,8 @@
 -- ============================================================================
 -- Bike Assembly MES — 数据库全量初始化脚本
 -- File: sql/init_database.sql
--- Version: 3.0 (全量重建)
--- Date: 2026-07-18
+-- Version: 3.1 (全量重建；业务数据另执行 dev_seed_full.sql)
+-- Date: 2026-10-24
 -- ============================================================================
 -- ⚠️  警告：本脚本会删除现有表和数据，仅适用于开发、测试和答辩演示环境！
 -- ⚠️  禁止直接用于有真实数据的生产数据库！
@@ -331,8 +331,8 @@ CREATE TABLE `pro_work_process` (
   `start_time` DATETIME NULL COMMENT '开始时间',
   `end_time` DATETIME NULL COMMENT '结束时间',
   `report_qty` DECIMAL(18,4) NOT NULL DEFAULT 0 COMMENT '报工数量',
-  `qc_result` CHAR(1) NULL COMMENT '质检结果: P=合格 F=不合格 N=未检',
-  `status` CHAR(1) NOT NULL DEFAULT '0' COMMENT '工序状态: 0=待执行 1=就绪 2=执行中 3=已完成(待检) 4=已报工 5=质检驳回 6=已跳过 7=已取消',
+  `qc_result` CHAR(1) NULL COMMENT '工序质检结果: 0=待检 1=合格 2=不合格；未送检为空',
+  `status` CHAR(1) NOT NULL DEFAULT '0' COMMENT '工序状态: 0=待开始 9=可开工 1=进行中 2=已完成 3=待检 4=检验合格 5=不合格 6=返工中 7=跳过 8=取消',
   `request_id` VARCHAR(64) NULL COMMENT '请求追踪ID（审计用）',
   `version` INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本号',
   `step_seq` INT NOT NULL DEFAULT 0 COMMENT '工序顺序号（从1开始，根据工艺路线steps_json确定）',
@@ -434,8 +434,8 @@ CREATE TABLE `qms_inspection` (
   `details_json` JSON NOT NULL COMMENT '质检明细JSON',
   `inspector` VARCHAR(64) NULL COMMENT '检验人姓名',
   `inspector_user_id` BIGINT NULL COMMENT '检验人ID',
-  `inspection_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '检验时间',
-  `status` CHAR(1) NOT NULL DEFAULT '0' COMMENT '质检状态: 0=待检验 1=检验中 2=已确认',
+  `inspection_time` DATETIME NULL DEFAULT NULL COMMENT '实际检验时间；待检为空',
+  `status` CHAR(1) NOT NULL DEFAULT '0' COMMENT '质检状态: 0=待检验 1=已录入 2=已确认',
   `inspection_round` INT NOT NULL DEFAULT 1 COMMENT '质检轮次（从1开始，初检=1，复检递增）',
   `parent_inspection_id` BIGINT NULL COMMENT '上一张质检单ID（复检时关联初检/上一次质检单）',
   `confirmed_by` VARCHAR(64) NULL COMMENT '确认人',
@@ -569,7 +569,7 @@ CREATE TABLE `wms_stock_doc` (
   `doc_no` VARCHAR(64) NOT NULL COMMENT '单据编号（唯一）',
   `doc_type` CHAR(1) NOT NULL COMMENT '单据类型: I=入库 O=出库 T=移库',
   `related_order_no` VARCHAR(64) NULL COMMENT '关联单号',
-  `status` CHAR(1) NOT NULL DEFAULT '0' COMMENT '单据状态: 0=待审核 1=已审核 2=已执行',
+  `status` CHAR(1) NOT NULL DEFAULT '0' COMMENT '单据状态: 0=草稿 1=已提交 2=已执行',
   `details_json` JSON NOT NULL COMMENT '明细JSON',
   `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   PRIMARY KEY (`doc_id`),
@@ -1122,7 +1122,7 @@ COMMIT;
 
 -- ============================================================================
 -- DONE: 数据库初始化完成
--- 创建了 31 张表
+-- 创建了 32 张表
 -- 插入了角色、菜单、权限、用户、系统配置种子数据
 -- ============================================================================
 -- 验证 SQL:

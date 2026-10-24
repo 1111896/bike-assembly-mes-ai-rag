@@ -1,5 +1,5 @@
 <template>
-  <div class="layout-container" :class="{ 'is-sidebar-collapsed': collapsed }">
+  <div class="layout-container" :class="{ 'is-sidebar-collapsed': collapsed, 'is-production-screen': route.path === '/dashboard' }">
     <aside class="layout-aside">
       <button class="brand" type="button" aria-label="返回系统首页" @click="goHome">
         <span class="brand-mark">🚲</span>
@@ -566,6 +566,11 @@ async function handleLogout() {
   background:
     linear-gradient(180deg, rgb(240 245 252 / 72%) 0, transparent 180px),
     var(--mes-bg-page);
+}
+
+/* Keep the original blue-white shell; only the dashboard owns its inner spacing. */
+.is-production-screen {
+  .layout-main { padding: 0; background: var(--mes-bg-page); }
 }
 
 .is-sidebar-collapsed {

@@ -1,355 +1,48 @@
--- ============================================================================
--- Bike Assembly MES — 数据库验证脚本
--- File: sql/verify_database.sql
--- Version: 1.0
--- Date: 2026-07-18
--- ============================================================================
--- 用途: 验证数据库结构和演示数据的完整性和正确性
--- 执行: mysql -u root -p bike_assembly_mes < sql/verify_database.sql
--- ============================================================================
-
-SELECT '========================================' AS '';
-SELECT '   Bike Assembly MES 数据库验证报告' AS '';
-SELECT '========================================' AS '';
-SELECT CONCAT('验证时间: ', NOW()) AS '';
-SELECT '' AS '';
-
--- ==================================================================
--- Part 1: 结构检查
--- ==================================================================
-SELECT '>>> Part 1: 结构检查' AS '';
-
--- 1.1 表数量
-SELECT '1.1 数据库表数量（预期: 31）' AS '';
-SELECT COUNT(*) AS table_count FROM information_schema.TABLES
-WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE';
-
--- 1.2 关键字段存在性
-SELECT '1.2 关键字段检查' AS '';
-
-SELECT 'base_equipment.running_status' AS field_check,
-  COUNT(*) AS exists_flag
-FROM information_schema.COLUMNS
-WHERE table_schema = DATABASE() AND table_name = 'base_equipment' AND column_name = 'running_status';
-
-SELECT 'qms_inspection.process_record_id' AS field_check,
-  COUNT(*) AS exists_flag
-FROM information_schema.COLUMNS
-WHERE table_schema = DATABASE() AND table_name = 'qms_inspection' AND column_name = 'process_record_id';
-
-SELECT 'qms_inspection.active_task_key (生成列)' AS field_check,
-  COUNT(*) AS exists_flag
-FROM information_schema.COLUMNS
-WHERE table_schema = DATABASE() AND table_name = 'qms_inspection' AND column_name = 'active_task_key'
-  AND generation_expression IS NOT NULL;
-
-SELECT 'pro_work_order.version' AS field_check,
-  COUNT(*) AS exists_flag
-FROM information_schema.COLUMNS
-WHERE table_schema = DATABASE() AND table_name = 'pro_work_order' AND column_name = 'version';
-
-SELECT 'pro_work_process.version' AS field_check,
-  COUNT(*) AS exists_flag
-FROM information_schema.COLUMNS
-WHERE table_schema = DATABASE() AND table_name = 'pro_work_process' AND column_name = 'version';
-
-SELECT 'pro_work_process.step_seq' AS field_check,
-  COUNT(*) AS exists_flag
-FROM information_schema.COLUMNS
-WHERE table_schema = DATABASE() AND table_name = 'pro_work_process' AND column_name = 'step_seq';
-
-SELECT 'pro_work_process.rework_count' AS field_check,
-  COUNT(*) AS exists_flag
-FROM information_schema.COLUMNS
-WHERE table_schema = DATABASE() AND table_name = 'pro_work_process' AND column_name = 'rework_count';
-
-SELECT 'qms_inspection.version' AS field_check,
-  COUNT(*) AS exists_flag
-FROM information_schema.COLUMNS
-WHERE table_schema = DATABASE() AND table_name = 'qms_inspection' AND column_name = 'version';
-
-SELECT 'qms_inspection.inspection_round' AS field_check,
-  COUNT(*) AS exists_flag
-FROM information_schema.COLUMNS
-WHERE table_schema = DATABASE() AND table_name = 'qms_inspection' AND column_name = 'inspection_round';
-
-SELECT 'qms_inspection.parent_inspection_id' AS field_check,
-  COUNT(*) AS exists_flag
-FROM information_schema.COLUMNS
-WHERE table_schema = DATABASE() AND table_name = 'qms_inspection' AND column_name = 'parent_inspection_id';
-
-SELECT 'qms_inspection.confirmed_by' AS field_check,
-  COUNT(*) AS exists_flag
-FROM information_schema.COLUMNS
-WHERE table_schema = DATABASE() AND table_name = 'qms_inspection' AND column_name = 'confirmed_by';
-
-SELECT 'qms_inspection.confirmed_user_id' AS field_check,
-  COUNT(*) AS exists_flag
-FROM information_schema.COLUMNS
-WHERE table_schema = DATABASE() AND table_name = 'qms_inspection' AND column_name = 'confirmed_user_id';
-
-SELECT 'qms_inspection.confirm_time' AS field_check,
-  COUNT(*) AS exists_flag
-FROM information_schema.COLUMNS
-WHERE table_schema = DATABASE() AND table_name = 'qms_inspection' AND column_name = 'confirm_time';
-
-SELECT 'qms_inspection.create_time' AS field_check,
-  COUNT(*) AS exists_flag
-FROM information_schema.COLUMNS
-WHERE table_schema = DATABASE() AND table_name = 'qms_inspection' AND column_name = 'create_time';
-
--- 1.3 关键索引存在性
-SELECT '1.3 关键索引检查' AS '';
-
-SELECT 'uk_wp_wo_step (pro_work_process)' AS index_check,
-  COUNT(*) AS exists_flag
-FROM information_schema.STATISTICS
-WHERE table_schema = DATABASE() AND table_name = 'pro_work_process' AND index_name = 'uk_wp_wo_step';
-
-SELECT 'uk_qms_active_by_record (qms_inspection)' AS index_check,
-  COUNT(*) AS exists_flag
-FROM information_schema.STATISTICS
-WHERE table_schema = DATABASE() AND table_name = 'qms_inspection' AND index_name = 'uk_qms_active_by_record';
-
-SELECT 'uk_role_menu (sys_role_menu)' AS index_check,
-  COUNT(*) AS exists_flag
-FROM information_schema.STATISTICS
-WHERE table_schema = DATABASE() AND table_name = 'sys_role_menu' AND index_name = 'uk_role_menu';
-
-SELECT 'uk_token_jti (user_refresh_token)' AS index_check,
-  COUNT(*) AS exists_flag
-FROM information_schema.STATISTICS
-WHERE table_schema = DATABASE() AND table_name = 'user_refresh_token' AND index_name = 'uk_token_jti';
-
--- 1.4 字段默认值检查
-SELECT '1.4 字段默认值检查' AS '';
-SELECT 'base_equipment.running_status DEFAULT' AS default_check,
-  COLUMN_DEFAULT
-FROM information_schema.COLUMNS
-WHERE table_schema = DATABASE() AND table_name = 'base_equipment' AND column_name = 'running_status';
-
-SELECT 'base_equipment.running_status NULLABLE' AS nullable_check,
-  IS_NULLABLE
-FROM information_schema.COLUMNS
-WHERE table_schema = DATABASE() AND table_name = 'base_equipment' AND column_name = 'running_status';
-
--- ==================================================================
--- Part 2: 数据完整性检查
--- ==================================================================
-SELECT '' AS '';
-SELECT '>>> Part 2: 数据完整性检查' AS '';
-
--- 2.1 孤立外键检查
-SELECT '2.1 孤立外键检查' AS '';
-
-SELECT 'pro_work_process → 不存在的work_order_id' AS orphan_check,
-  COUNT(*) AS orphan_count
-FROM pro_work_process pwp
-LEFT JOIN pro_work_order pwo ON pwp.work_order_id = pwo.work_order_id
-WHERE pwo.work_order_id IS NULL;
-
-SELECT 'pro_work_process → 不存在的process_id' AS orphan_check,
-  COUNT(*) AS orphan_count
-FROM pro_work_process pwp
-LEFT JOIN base_process bp ON pwp.process_id = bp.process_id
-WHERE bp.process_id IS NULL;
-
-SELECT 'qms_inspection → 不存在的work_order_id' AS orphan_check,
-  COUNT(*) AS orphan_count
-FROM qms_inspection qi
-LEFT JOIN pro_work_order pwo ON qi.work_order_id = pwo.work_order_id
-WHERE pwo.work_order_id IS NULL AND qi.work_order_id IS NOT NULL;
-
-SELECT 'eqm_repair_order → 不存在的equipment_id' AS orphan_check,
-  COUNT(*) AS orphan_count
-FROM eqm_repair_order ero
-LEFT JOIN base_equipment be ON ero.equipment_id = be.equipment_id
-WHERE be.equipment_id IS NULL;
-
-SELECT 'wms_inventory → 不存在的item_id' AS orphan_check,
-  COUNT(*) AS orphan_count
-FROM wms_inventory wi
-LEFT JOIN base_item bi ON wi.item_id = bi.item_id
-WHERE bi.item_id IS NULL;
-
-SELECT 'wms_inventory → 不存在的location_id' AS orphan_check,
-  COUNT(*) AS orphan_count
-FROM wms_inventory wi
-LEFT JOIN wms_location wl ON wi.location_id = wl.location_id
-WHERE wl.location_id IS NULL;
-
-SELECT 'sys_user → 不存在的role_id' AS orphan_check,
-  COUNT(*) AS orphan_count
-FROM sys_user su
-LEFT JOIN sys_role sr ON su.role_id = sr.role_id
-WHERE sr.role_id IS NULL AND su.role_id IS NOT NULL;
-
--- 2.2 重复唯一键检查
-SELECT '2.2 重复键检查' AS '';
-
-SELECT 'pro_work_process 重复(work_order_id, step_seq)' AS dup_check,
-  COUNT(*) AS dup_count
-FROM (
-  SELECT work_order_id, step_seq, COUNT(*) AS cnt
-  FROM pro_work_process
-  WHERE step_seq > 0
-  GROUP BY work_order_id, step_seq
-  HAVING cnt > 1
-) AS duplicates;
-
-SELECT 'pro_work_order 重复work_order_no' AS dup_check,
-  COUNT(*) AS dup_count
-FROM (
-  SELECT work_order_no, COUNT(*) AS cnt
-  FROM pro_work_order
-  GROUP BY work_order_no
-  HAVING cnt > 1
-) AS duplicates;
-
-SELECT 'qms_inspection 重复inspection_no' AS dup_check,
-  COUNT(*) AS dup_count
-FROM (
-  SELECT inspection_no, COUNT(*) AS cnt
-  FROM qms_inspection
-  GROUP BY inspection_no
-  HAVING cnt > 1
-) AS duplicates;
-
--- 2.3 活动质检任务唯一性
-SELECT '2.3 活动质检任务唯一性检查' AS '';
-
-SELECT 'status=0/1时同一process_record_id多条记录' AS dup_check,
-  COUNT(*) AS dup_count
-FROM (
-  SELECT process_record_id, COUNT(*) AS cnt
-  FROM qms_inspection
-  WHERE status IN ('0', '1') AND process_record_id IS NOT NULL
-  GROUP BY process_record_id
-  HAVING cnt > 1
-) AS duplicates;
-
-SELECT '活动质检process_record_id为空的记录' AS null_check,
-  COUNT(*) AS null_count
-FROM qms_inspection
-WHERE status IN ('0', '1') AND process_record_id IS NULL;
-
--- 2.4 状态值合法性
-SELECT '2.4 状态值合法性检查' AS '';
-
-SELECT 'pro_work_order 非法status' AS status_check,
-  COUNT(*) AS illegal_count
-FROM pro_work_order
-WHERE status NOT IN ('0','1','2','3','4','5','6');
-
-SELECT 'pro_work_process 非法status' AS status_check,
-  COUNT(*) AS illegal_count
-FROM pro_work_process
-WHERE status NOT IN ('0','1','2','3','4','5','6','7');
-
-SELECT 'qms_inspection 非法status' AS status_check,
-  COUNT(*) AS illegal_count
-FROM qms_inspection
-WHERE status NOT IN ('0','1','2');
-
-SELECT 'base_equipment 非法running_status' AS status_check,
-  COUNT(*) AS illegal_count
-FROM base_equipment
-WHERE running_status NOT IN ('0','1');
-
-SELECT 'eqm_repair_order 非法status' AS status_check,
-  COUNT(*) AS illegal_count
-FROM eqm_repair_order
-WHERE status NOT IN ('0','1','2');
-
-SELECT 'sys_user 非法status' AS status_check,
-  COUNT(*) AS illegal_count
-FROM sys_user
-WHERE status NOT IN ('0','1');
-
--- 2.5 业务逻辑一致性
-SELECT '2.5 业务逻辑一致性检查' AS '';
-
--- 工单工序数应与路线步骤数一致
-SELECT '工单1(route_id=1,7步)工序数检查' AS biz_check,
-  (SELECT COUNT(*) FROM pro_work_process WHERE work_order_id = 1) AS actual,
-  (SELECT JSON_LENGTH(steps_json) FROM base_route WHERE route_id = 1) AS expected;
-
-SELECT '工单2(route_id=1,7步)工序数检查' AS biz_check,
-  (SELECT COUNT(*) FROM pro_work_process WHERE work_order_id = 2) AS actual,
-  (SELECT JSON_LENGTH(steps_json) FROM base_route WHERE route_id = 1) AS expected;
-
-SELECT '工单3(route_id=2,5步)工序数检查' AS biz_check,
-  (SELECT COUNT(*) FROM pro_work_process WHERE work_order_id = 3) AS actual,
-  (SELECT JSON_LENGTH(steps_json) FROM base_route WHERE route_id = 2) AS expected;
-
--- ==================================================================
--- Part 3: 演示数据检查
--- ==================================================================
-SELECT '' AS '';
-SELECT '>>> Part 3: 演示数据检查' AS '';
-
--- 3.1 演示账号
-SELECT '3.1 演示账号' AS '';
-SELECT user_id, username, nickname, role_id, status FROM sys_user ORDER BY user_id;
-
--- 3.2 角色
-SELECT '3.2 角色' AS '';
-SELECT role_id, role_key, role_name, data_scope FROM sys_role ORDER BY role_id;
-
--- 3.3 各表演示数据行数
-SELECT '3.3 各表演示数据行数' AS '';
-SELECT 'base_item' AS table_name, COUNT(*) AS row_count FROM base_item
-UNION ALL SELECT 'base_work_unit', COUNT(*) FROM base_work_unit
-UNION ALL SELECT 'base_process', COUNT(*) FROM base_process
-UNION ALL SELECT 'base_bom', COUNT(*) FROM base_bom
-UNION ALL SELECT 'base_route', COUNT(*) FROM base_route
-UNION ALL SELECT 'base_equipment', COUNT(*) FROM base_equipment
-UNION ALL SELECT 'pro_work_order', COUNT(*) FROM pro_work_order
-UNION ALL SELECT 'pro_work_process', COUNT(*) FROM pro_work_process
-UNION ALL SELECT 'qms_inspection_item', COUNT(*) FROM qms_inspection_item
-UNION ALL SELECT 'qms_inspection', COUNT(*) FROM qms_inspection
-UNION ALL SELECT 'qms_defect', COUNT(*) FROM qms_defect
-UNION ALL SELECT 'eqm_repair_order', COUNT(*) FROM eqm_repair_order
-UNION ALL SELECT 'eqm_maintenance', COUNT(*) FROM eqm_maintenance
-UNION ALL SELECT 'andon_alert', COUNT(*) FROM andon_alert
-UNION ALL SELECT 'wms_location', COUNT(*) FROM wms_location
-UNION ALL SELECT 'wms_inventory', COUNT(*) FROM wms_inventory
-UNION ALL SELECT 'wms_stock_doc', COUNT(*) FROM wms_stock_doc
-UNION ALL SELECT 'saf_safety_event', COUNT(*) FROM saf_safety_event
-UNION ALL SELECT 'saf_training', COUNT(*) FROM saf_training
-UNION ALL SELECT 'sys_config', COUNT(*) FROM sys_config
-UNION ALL SELECT 'sys_menu', COUNT(*) FROM sys_menu
-UNION ALL SELECT 'sys_role_menu', COUNT(*) FROM sys_role_menu;
-
--- 3.4 场景验证
-SELECT '3.4 演示场景验证' AS '';
-
--- 场景A: 正常生产工单
-SELECT '场景A: 已完工工单(WO-DEMO-202607-001)' AS scene_check,
-  status, COUNT(*) AS cnt
-FROM pro_work_order WHERE work_order_no = 'WO-DEMO-202607-001'
-GROUP BY status;
-
--- 场景B: 返工复检
-SELECT '场景B: 返工复检工单(WO-DEMO-202607-003)' AS scene_check,
-  pwp.process_record_id, pwp.step_seq, pwp.rework_count, pwp.qc_result_note
-FROM pro_work_process pwp
-JOIN pro_work_order pwo ON pwp.work_order_id = pwo.work_order_id
-WHERE pwo.work_order_no = 'WO-DEMO-202607-003' AND pwp.rework_count > 0;
-
--- 场景C: 维修闭环
-SELECT '场景C: 维修单状态分布' AS scene_check,
-  status, COUNT(*) AS cnt
-FROM eqm_repair_order GROUP BY status;
-
--- ==================================================================
--- Part 4: 验证结果汇总
--- ==================================================================
-SELECT '' AS '';
-SELECT '========================================' AS '';
-SELECT '   验证完成' AS '';
-SELECT '========================================' AS '';
-SELECT '如果以上所有检查项均未出现大于0的异常计数，' AS '';
-SELECT '则数据库结构和演示数据验证通过。' AS '';
-SELECT '' AS '';
-SELECT '如有异常，请检查对应的表和数据。' AS '';
+-- MySQL 8.0.16+: a nonzero violation count raises CHECK constraint failure.
+-- Works after initialization and during normal workflow use; checks relationships, not fixed row counts.
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
+DROP TEMPORARY TABLE IF EXISTS demo_validation_result;
+CREATE TEMPORARY TABLE demo_validation_result (check_name VARCHAR(80) PRIMARY KEY, violations BIGINT NOT NULL CHECK (violations=0));
+INSERT INTO demo_validation_result SELECT 'table_structure', (SELECT 32-COUNT(*) FROM information_schema.TABLES WHERE table_schema=DATABASE() AND table_name IN ('sys_user','sys_role','sys_menu','sys_role_menu','sys_config','sys_user_password_history','user_refresh_token','qms_defect','qms_inspection','pro_status_transition_log','pro_message_consume_log','pro_idempotency_record','erp_sync_log','andon_alert','eqm_maintenance','eqm_repair_order','wms_stock_flow','wms_stock_doc','wms_inventory','saf_training','saf_safety_event','pro_work_process','pro_work_order','base_bom','base_route','base_equipment','qms_inspection_item','base_process','base_work_unit','wms_location','base_item','sys_oper_log'));
+INSERT INTO demo_validation_result SELECT 'inspection_time_nullable', (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE table_schema=DATABASE() AND table_name='qms_inspection' AND column_name='inspection_time' AND is_nullable<>'YES');
+INSERT INTO demo_validation_result SELECT 'bom_parts', (SELECT COUNT(*) FROM base_bom b JOIN JSON_TABLE(b.details_json,'$[*]' COLUMNS(item_id BIGINT PATH '$.itemId',qty DECIMAL(18,4) PATH '$.qty',unit VARCHAR(16) PATH '$.unit')) j LEFT JOIN base_item i ON i.item_id=j.item_id WHERE i.item_id IS NULL OR j.qty<=0 OR j.unit<>i.unit);
+INSERT INTO demo_validation_result SELECT 'route_steps', (SELECT COUNT(*) FROM base_route r JOIN JSON_TABLE(r.steps_json,'$[*]' COLUMNS(seq FOR ORDINALITY,step_seq INT PATH '$.seq',process_id BIGINT PATH '$.processId')) j LEFT JOIN base_process p ON p.process_id=j.process_id WHERE p.process_id IS NULL OR j.seq<>j.step_seq);
+INSERT INTO demo_validation_result SELECT 'order_route_product', (SELECT COUNT(*) FROM pro_work_order w LEFT JOIN base_route r ON r.route_id=w.route_id WHERE r.route_id IS NULL OR r.item_id<>w.item_id OR w.plan_qty<=0);
+INSERT INTO demo_validation_result SELECT 'order_process_count', (SELECT COUNT(*) FROM pro_work_order w WHERE (w.status='0' AND EXISTS(SELECT 1 FROM pro_work_process p WHERE p.work_order_id=w.work_order_id)) OR (w.status<>'0' AND (SELECT COUNT(*) FROM pro_work_process p WHERE p.work_order_id=w.work_order_id)<>(SELECT JSON_LENGTH(r.steps_json) FROM base_route r WHERE r.route_id=w.route_id)));
+INSERT INTO demo_validation_result SELECT 'process_route_match', (SELECT COUNT(*) FROM pro_work_process p JOIN pro_work_order w ON w.work_order_id=p.work_order_id JOIN base_route r ON r.route_id=w.route_id LEFT JOIN JSON_TABLE(r.steps_json,'$[*]' COLUMNS(seq INT PATH '$.seq',process_id BIGINT PATH '$.processId')) j ON j.seq=p.step_seq WHERE j.process_id IS NULL OR j.process_id<>p.process_id);
+INSERT INTO demo_validation_result SELECT 'process_qty', (SELECT COUNT(*) FROM pro_work_process p JOIN pro_work_order w ON w.work_order_id=p.work_order_id WHERE p.report_qty<0 OR p.report_qty>w.plan_qty OR (p.status IN ('2','3','5','6') AND p.report_qty<>w.plan_qty) OR (p.status IN ('0','9') AND p.report_qty<>0));
+INSERT INTO demo_validation_result SELECT 'process_status', (SELECT COUNT(*) FROM pro_work_process WHERE status NOT IN ('0','1','2','3','4','5','6','7','8','9'));
+INSERT INTO demo_validation_result SELECT 'order_status', (SELECT COUNT(*) FROM pro_work_order WHERE status NOT IN ('0','1','2','3','4','5','6'));
+INSERT INTO demo_validation_result SELECT 'predecessor_completed', (SELECT COUNT(*) FROM pro_work_process p WHERE p.status IN ('1','3','4','5','6','9') AND EXISTS(SELECT 1 FROM pro_work_process x WHERE x.work_order_id=p.work_order_id AND x.step_seq<p.step_seq AND x.status NOT IN ('2','7')));
+INSERT INTO demo_validation_result SELECT 'completed_order_steps', (SELECT COUNT(*) FROM pro_work_order w WHERE w.status IN ('2','3') AND (w.actual_start_time IS NULL OR w.actual_end_time IS NULL OR EXISTS(SELECT 1 FROM pro_work_process p WHERE p.work_order_id=w.work_order_id AND p.status NOT IN ('2','7'))));
+INSERT INTO demo_validation_result SELECT 'active_order_frontier', (SELECT COUNT(*) FROM pro_work_order w WHERE w.status IN ('1','4','5') AND (SELECT COUNT(*) FROM pro_work_process p WHERE p.work_order_id=w.work_order_id AND p.status IN ('1','3','4','5','6','9'))<>1);
+INSERT INTO demo_validation_result SELECT 'cancelled_order_steps', (SELECT COUNT(*) FROM pro_work_order w JOIN pro_work_process p ON p.work_order_id=w.work_order_id WHERE w.status='6' AND p.status<>'8');
+INSERT INTO demo_validation_result SELECT 'process_times', (SELECT COUNT(*) FROM pro_work_process WHERE (status IN ('1','2','3','5','6') AND start_time IS NULL) OR (status='1' AND end_time IS NOT NULL) OR (end_time IS NOT NULL AND end_time<start_time) OR start_time>NOW() OR end_time>NOW());
+INSERT INTO demo_validation_result SELECT 'order_times', (SELECT COUNT(*) FROM pro_work_order WHERE plan_end_time<plan_start_time OR actual_end_time<actual_start_time OR actual_start_time>NOW() OR actual_end_time>NOW() OR create_time>NOW());
+INSERT INTO demo_validation_result SELECT 'quality_link', (SELECT COUNT(*) FROM qms_inspection q LEFT JOIN pro_work_process p ON p.process_record_id=q.process_record_id WHERE p.process_record_id IS NULL OR p.work_order_id<>q.work_order_id OR p.process_id<>q.process_id);
+INSERT INTO demo_validation_result SELECT 'active_quality_status', (SELECT COUNT(*) FROM qms_inspection q JOIN pro_work_process p ON p.process_record_id=q.process_record_id WHERE q.status IN ('0','1') AND p.status<>'3');
+INSERT INTO demo_validation_result SELECT 'waiting_quality_unique', (SELECT COUNT(*) FROM pro_work_process p WHERE p.status='3' AND (SELECT COUNT(*) FROM qms_inspection q WHERE q.process_record_id=p.process_record_id AND q.status IN ('0','1'))<>1);
+INSERT INTO demo_validation_result SELECT 'quality_fields', (SELECT COUNT(*) FROM qms_inspection WHERE status NOT IN ('0','1','2') OR (status='0' AND (result<>'0' OR inspection_time IS NOT NULL OR inspector_user_id IS NOT NULL OR confirm_time IS NOT NULL)) OR (status IN ('1','2') AND (result NOT IN ('P','F') OR inspection_time IS NULL OR inspector_user_id IS NULL)) OR (status='1' AND confirm_time IS NOT NULL) OR (status='2' AND (confirm_time IS NULL OR confirmed_user_id IS NULL OR confirm_time<inspection_time)) OR inspection_time>NOW() OR confirm_time>NOW());
+INSERT INTO demo_validation_result SELECT 'quality_round_chain', (SELECT COUNT(*) FROM qms_inspection q LEFT JOIN qms_inspection p ON p.inspection_id=q.parent_inspection_id WHERE (q.inspection_round=1 AND q.parent_inspection_id IS NOT NULL) OR (q.inspection_round>1 AND (p.inspection_id IS NULL OR p.process_record_id<>q.process_record_id OR p.inspection_round+1<>q.inspection_round OR p.result<>'F' OR p.confirm_time>q.inspection_time)));
+INSERT INTO demo_validation_result SELECT 'duplicate_quality_round', (SELECT COUNT(*) FROM (SELECT process_record_id,inspection_round FROM qms_inspection GROUP BY process_record_id,inspection_round HAVING COUNT(*)>1) x);
+INSERT INTO demo_validation_result SELECT 'completed_quality_pass', (SELECT COUNT(*) FROM pro_work_process p WHERE p.status='2' AND EXISTS(SELECT 1 FROM qms_inspection_item i WHERE i.process_id=p.process_id AND i.status='0') AND (COALESCE(p.qc_result,'')<>'1' OR NOT EXISTS(SELECT 1 FROM qms_inspection q WHERE q.process_record_id=p.process_record_id AND q.status='2' AND q.result='P' AND q.inspection_round=(SELECT MAX(x.inspection_round) FROM qms_inspection x WHERE x.process_record_id=p.process_record_id))));
+INSERT INTO demo_validation_result SELECT 'rejected_quality_fail', (SELECT COUNT(*) FROM pro_work_process p WHERE p.status IN ('5','6') AND (COALESCE(p.qc_result,'')<>'2' OR NOT EXISTS(SELECT 1 FROM qms_inspection q WHERE q.process_record_id=p.process_record_id AND q.status='2' AND q.result='F')));
+INSERT INTO demo_validation_result SELECT 'defect_source', (SELECT COUNT(*) FROM qms_defect d LEFT JOIN qms_inspection q ON q.inspection_id=d.inspection_id WHERE q.inspection_id IS NULL OR q.result<>'F' OR q.status<>'2' OR d.work_order_id<>q.work_order_id OR d.process_id<>q.process_id OR d.qty<=0 OR (d.status='1' AND COALESCE(d.handle_result,'')=''));
+INSERT INTO demo_validation_result SELECT 'equipment_active_repair', (SELECT COUNT(*) FROM base_equipment e WHERE e.running_status<>'1' AND (EXISTS(SELECT 1 FROM eqm_repair_order r WHERE r.equipment_id=e.equipment_id AND r.status IN ('0','1')) OR EXISTS(SELECT 1 FROM eqm_maintenance m WHERE m.equipment_id=e.equipment_id AND m.status='1')));
+INSERT INTO demo_validation_result SELECT 'running_equipment_available', (SELECT COUNT(*) FROM pro_work_process p JOIN base_equipment e ON e.equipment_id=p.equipment_id WHERE p.status IN ('1','6') AND (e.status<>'0' OR e.running_status<>'0'));
+INSERT INTO demo_validation_result SELECT 'repair_fields', (SELECT COUNT(*) FROM eqm_repair_order WHERE (status='0' AND (handler_user_id IS NOT NULL OR finish_time IS NOT NULL)) OR (status='1' AND (handler_user_id IS NULL OR finish_time IS NOT NULL)) OR (status='2' AND (handler_user_id IS NULL OR finish_time IS NULL OR finish_time<report_time)) OR report_time>NOW() OR finish_time>NOW());
+INSERT INTO demo_validation_result SELECT 'stock_details', (SELECT COUNT(*) FROM wms_stock_doc d JOIN JSON_TABLE(d.details_json,'$[*]' COLUMNS(item_id BIGINT PATH '$.itemId',location_id BIGINT PATH '$.locationId',target_id BIGINT PATH '$.targetLocationId' NULL ON EMPTY,qty DECIMAL(18,4) PATH '$.qty')) j LEFT JOIN base_item i ON i.item_id=j.item_id LEFT JOIN wms_location l ON l.location_id=j.location_id LEFT JOIN wms_location t ON t.location_id=j.target_id WHERE i.item_id IS NULL OR l.location_id IS NULL OR l.location_type<>'L' OR j.qty<=0 OR (d.doc_type='T' AND (t.location_id IS NULL OR t.location_type<>'L' OR j.target_id=j.location_id)));
+INSERT INTO demo_validation_result SELECT 'stock_flow_arithmetic', (SELECT COUNT(*) FROM wms_stock_flow WHERE before_qty+change_qty<>after_qty OR before_qty<0 OR after_qty<0 OR create_time>NOW());
+INSERT INTO demo_validation_result SELECT 'stock_flow_chain', (SELECT COUNT(*) FROM (SELECT before_qty,COALESCE(LAG(after_qty) OVER(PARTITION BY inventory_id ORDER BY create_time,flow_id),0) previous_qty FROM wms_stock_flow) x WHERE before_qty<>previous_qty);
+INSERT INTO demo_validation_result SELECT 'stock_balances', (SELECT COUNT(*) FROM wms_inventory i LEFT JOIN (SELECT inventory_id,SUM(change_qty) qty FROM wms_stock_flow GROUP BY inventory_id) f ON f.inventory_id=i.inventory_id WHERE i.qty<>COALESCE(f.qty,0) OR i.qty<0 OR i.locked_qty<0 OR i.locked_qty>i.qty);
+INSERT INTO demo_validation_result SELECT 'stock_flow_doc', (SELECT COUNT(*) FROM wms_stock_flow f LEFT JOIN wms_stock_doc d ON d.doc_id=f.doc_id LEFT JOIN wms_inventory i ON i.inventory_id=f.inventory_id WHERE d.doc_id IS NULL OR d.status<>'2' OR i.inventory_id IS NULL OR i.item_id<>f.item_id OR i.location_id<>f.location_id OR NOT(i.batch_no<=>f.batch_no) OR d.doc_type<>f.flow_type OR f.doc_no<>d.doc_no);
+INSERT INTO demo_validation_result SELECT 'stock_doc_flow_count', (SELECT COUNT(*) FROM wms_stock_doc d WHERE (SELECT COUNT(*) FROM wms_stock_flow f WHERE f.doc_id=d.doc_id)<>IF(d.status='2',JSON_LENGTH(d.details_json)*IF(d.doc_type='T',2,1),0));
+INSERT INTO demo_validation_result SELECT 'stock_transfer_conservation', (SELECT COUNT(*) FROM (SELECT doc_id,item_id,SUM(change_qty) delta FROM wms_stock_flow WHERE flow_type='T' GROUP BY doc_id,item_id HAVING SUM(change_qty)<>0) x);
+INSERT INTO demo_validation_result SELECT 'inventory_unique_lot', (SELECT COUNT(*) FROM (SELECT item_id,location_id,COALESCE(batch_no,'') batch FROM wms_inventory GROUP BY item_id,location_id,COALESCE(batch_no,'') HAVING COUNT(*)>1) x);
+INSERT INTO demo_validation_result SELECT 'work_order_assignee', (SELECT COUNT(*) FROM pro_work_order w LEFT JOIN sys_user u ON u.user_id=w.assignee_user_id WHERE w.status NOT IN ('0','6') AND (u.user_id IS NULL OR u.status<>'0'));
+INSERT INTO demo_validation_result SELECT 'inspection_actor', (SELECT COUNT(*) FROM qms_inspection q LEFT JOIN sys_user u ON u.user_id=q.inspector_user_id LEFT JOIN sys_user c ON c.user_id=q.confirmed_user_id WHERE (q.status IN ('1','2') AND u.user_id IS NULL) OR (q.status='2' AND c.user_id IS NULL));
+INSERT INTO demo_validation_result SELECT 'alert_fields', (SELECT COUNT(*) FROM andon_alert WHERE (status='0' AND (handler_user_id IS NOT NULL OR handle_time IS NOT NULL)) OR (status='1' AND (handler_user_id IS NULL OR handle_time IS NOT NULL)) OR (status='2' AND (handler_user_id IS NULL OR handle_time IS NULL OR handle_time<create_time)) OR create_time>NOW() OR handle_time>NOW());
+INSERT INTO demo_validation_result SELECT 'safety_closure', (SELECT COUNT(*) FROM saf_safety_event WHERE (status='2' AND (close_time IS NULL OR close_time<event_time)) OR (status<>'2' AND close_time IS NOT NULL) OR event_time>NOW() OR close_time>NOW());
+INSERT INTO demo_validation_result SELECT 'training_times', (SELECT COUNT(*) FROM saf_training WHERE end_time<start_time OR (status='2' AND end_time>NOW()) OR JSON_TYPE(users_json)<>'ARRAY');
+SELECT check_name,violations FROM demo_validation_result ORDER BY check_name;
+DROP TEMPORARY TABLE demo_validation_result;

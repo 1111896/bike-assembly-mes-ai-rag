@@ -3,6 +3,19 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.bikeassembly.mapper.ProIdempotencyRecordMapper">
 
+    <select id="selectByIdForUpdate" resultType="com.bikeassembly.entity.ProIdempotencyRecord">
+        SELECT * FROM pro_idempotency_record WHERE id = #{id} FOR UPDATE
+    </select>
+
+    <update id="reacquire">
+        UPDATE pro_idempotency_record
+        SET process_status = '0', updated_at = NOW(),
+            response_code = NULL, response_data = NULL, business_id = NULL
+        WHERE id = #{id} AND process_status = #{expectedStatus}
+          AND (process_status = '2' OR
+               (process_status = '0' AND COALESCE(updated_at, create_time) &lt; #{cutoff}))
+    </update>
+
     <!--
       原子占位：key 不存在时插入（INSERT IGNORE），已存在时返回 0。
       [并发控制] 依赖数据库唯一索引 uk_idm_user_op_key (operator_id, business_type, action, idempotency_key)

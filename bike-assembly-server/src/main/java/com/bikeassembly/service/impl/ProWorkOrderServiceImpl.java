@@ -85,7 +85,8 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
     @Autowired
     private ErpSyncPublisher erpSyncPublisher;
 
-    private static final ObjectMapper objectMapper = new ObjectMapper();
+    @Autowired
+    private ObjectMapper objectMapper;
 
     // ==================== 基础 CRUD ====================
 
@@ -1166,7 +1167,7 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
                                                       java.util.Map<String, Object> requestParams,
                                                       Long businessId) {
         String idempotencyKey = BaseContext.getIdempotencyKey();
-        if (idempotencyKey == null) {
+        if (idempotencyKey == null || BaseContext.getIdempotencyRecordId() != null) {
             return null; // 内部调用，跳过
         }
 
@@ -1188,33 +1189,26 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
             throw new BaseException(result.getExistingResponse());
         }
 
-        BaseContext.setIdempotencyKey(idempotencyKey + "::" + result.getRecordId());
+        idempotencyService.lockExecution(result.getRecordId());
+        BaseContext.setIdempotencyRecordId(result.getRecordId());
         return null;
     }
 
     private void markWorkOrderIdempotencySuccess(ProWorkOrderVO vo) {
-        String keyWithId = BaseContext.getIdempotencyKey();
-        if (keyWithId == null || !keyWithId.contains("::")) return;
+        Long recordId = BaseContext.getIdempotencyRecordId();
+        if (recordId == null) return;
         try {
-            String[] parts = keyWithId.split("::", 2);
-            long recordId = Long.parseLong(parts[1]);
             String responseJson = objectMapper.writeValueAsString(vo);
             idempotencyService.markSuccess(recordId, vo.getWorkOrderId(), responseJson);
-        } catch (Exception e) {
-            log.error("标记工单幂等成功失败（不影响业务）：workOrderId={}", vo.getWorkOrderId(), e);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            log.error("保存幂等响应失败：recordId={}", recordId, e);
+            throw new BaseException("无法保存请求结果，请稍后重试");
         }
     }
 
     private void markWorkOrderIdempotencyFailure() {
-        String keyWithId = BaseContext.getIdempotencyKey();
-        if (keyWithId == null || !keyWithId.contains("::")) return;
-        try {
-            String[] parts = keyWithId.split("::", 2);
-            long recordId = Long.parseLong(parts[1]);
-            idempotencyService.markFailure(recordId, 0, "business_error");
-        } catch (Exception e) {
-            log.error("标记工单幂等失败异常", e);
-        }
+        Long recordId = BaseContext.getIdempotencyRecordId();
+        if (recordId != null) idempotencyService.markFailure(recordId, 0, "business_error");
     }
 
 }

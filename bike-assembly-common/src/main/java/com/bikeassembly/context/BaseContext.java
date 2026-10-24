@@ -24,6 +24,7 @@ public class BaseContext {
     private static final ThreadLocal<String> clientTypeLocal = new ThreadLocal<>();
     private static final ThreadLocal<String> tokenJtiLocal = new ThreadLocal<>();
     private static final ThreadLocal<String> idempotencyKeyLocal = new ThreadLocal<>();
+    private static final ThreadLocal<Long> idempotencyRecordIdLocal = new ThreadLocal<>();
 
     // ========== 用户 ID ==========
 
@@ -107,6 +108,16 @@ public class BaseContext {
 
     public static void removeIdempotencyKey() {
         idempotencyKeyLocal.remove();
+        idempotencyRecordIdLocal.remove();
+    }
+
+    /** Acquired record ID is server state, never appended to the client key. */
+    public static Long getIdempotencyRecordId() {
+        return idempotencyRecordIdLocal.get();
+    }
+
+    public static void setIdempotencyRecordId(Long recordId) {
+        idempotencyRecordIdLocal.set(recordId);
     }
 
     // ========== 全部清理 ==========

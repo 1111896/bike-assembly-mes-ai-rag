@@ -279,7 +279,11 @@ HTTP Request
 
 `init_database.sql` 会**删除现有表和数据**，仅适用于开发、测试和答辩演示环境。**禁止直接用于有真实数据的生产数据库**。
 
-### 从零初始化（推荐）
+### 保留账号替换演示数据
+
+先备份并暂停后端写入，仅执行 `sql/dev_seed_full.sql` 和 `sql/verify_database.sql`。这会替换基础资料及业务数据，保留账号、密码、权限、菜单、配置和登录会话。详见 [数据库重置与验证指南](docs/数据库重置与验证指南.md)。
+
+### 全新环境初始化
 
 ```bash
 # 1. 创建数据库
@@ -299,9 +303,9 @@ mysql -u root -p bike_assembly_mes < sql/verify_database.sql
 
 | 脚本 | 用途 |
 |------|------|
-| `sql/init_database.sql` | **全量初始化DDL**：删除全部表→创建30张表→外键→索引→系统种子数据 |
-| `sql/dev_seed_full.sql` | **全表演示数据**：覆盖6大演示场景 |
-| `sql/verify_database.sql` | **数据库验证**：结构检查+数据完整性+演示数据验证 |
+| `sql/init_database.sql` | **全量初始化DDL**：删除全部表→创建32张表→外键→索引→系统种子数据 |
+| `sql/dev_seed_full.sql` | **业务演示数据替换**：48张工单及关联记录，保留现有账号权限和配置 |
+| `sql/verify_database.sql` | **数据库验证**：41项结构、状态、关联和库存守恒检查，不一致时报错 |
 | `sql/README.md` | **脚本说明**：初始化步骤、演示账号、维护约定 |
 
 ---
