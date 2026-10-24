@@ -1,0 +1,12 @@
+.git
+.idea
+*.iml
+node_modules
+**/node_modules
+**/target
+**/dist
+apifox-reports
+docs
+learning
+.env
+**/.env

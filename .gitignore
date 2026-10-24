@@ -1,3 +1,73 @@
+target/
+.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+### Frontend ###
+node_modules/
+bike-assembly-mes-web/dist/
+*.log
+
+### Environment ###
+.env
+application-local.yml
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### VS Code ###
+.vscode/
+
+## claude
+.claude
+
+## apifox
+.apifox
+apifox-reports
+skills-lock.json
+
+### npm (only used for YAML parsing utilities; not a Node.js project) ###
+package.json
+package-lock.json
+
+# uni-app miniapp
+bike-assembly-mes-miniapp/node_modules/
+bike-assembly-mes-miniapp/dist/
+bike-assembly-mes-miniapp/unpackage/
+
+# local environment
+bike-assembly-mes-miniapp/.env.local
+bike-assembly-mes-miniapp/.env.*.local
+
+bike-assembly-server/src/main/resources/application.yml
+
+.agents/
+
+AGENTS.md
+
+# Gitee initial repository rules
 # Compiled class file
 *.class
 
