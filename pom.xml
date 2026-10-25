@@ -76,4 +76,31 @@
 
         </dependencies>
     </dependencyManagement>
+
+    <!-- Course quality exercises: no database or external API is required. -->
+    <profiles>
+        <profile>
+            <id>quality-unit</id>
+            <properties>
+                <quality.excludedGroups>known-defect</quality.excludedGroups>
+                <surefire.failIfNoSpecifiedTests>false</surefire.failIfNoSpecifiedTests>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.jacoco</groupId>
+                        <artifactId>jacoco-maven-plugin</artifactId>
+                        <version>0.8.13</version>
+                        <executions>
+                            <execution>
+                                <id>quality-coverage-agent</id>
+                                <goals><goal>prepare-agent</goal></goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

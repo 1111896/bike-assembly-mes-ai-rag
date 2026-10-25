@@ -49,8 +49,8 @@ apifox-reports
 skills-lock.json
 
 ### npm (only used for YAML parsing utilities; not a Node.js project) ###
-package.json
-package-lock.json
+/package.json
+/package-lock.json
 
 # uni-app miniapp
 bike-assembly-mes-miniapp/node_modules/
@@ -91,3 +91,6 @@ AGENTS.md
 
 # virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
 hs_err_pid*
+
+# Local document rendering workspace
+.codex-doc-work/
