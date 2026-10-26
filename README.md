@@ -99,7 +99,7 @@
 |------|:--:|------|
 | RabbitMQ 消息 | 🟡 | 5个队列+Exchange已配置，业务状态变更经 MQ 发布，消费者已接入真实业务消费（WebSocket 实时通知 + `event_id` 幂等留痕，重复投递只执行一次）；开发环境默认关闭（`app.rabbitmq.enabled=false`），ERP 同步消费待阶段扩展 |
 | ERP 对接 | 🟡 | 已实现可配置 ERP 同步客户端（配置 `ERP_BASE_URL` 走真实 HTTP，留空走 MOCK）、工单下达/完工与库存单据执行自动发布同步、`erp_sync_log` 幂等闭环与失败重试；接入真实 ERP 系统地址与字段映射待实际对接 |
-| AI 质检分析 | 🟡 | DeepSeek API 直连（OpenAI 兼容协议），质检不合格原因辅助分析（可能原因/建议/风险等级）；配置 `DEEPSEEK_API_KEY` 启用，未配置或调用失败时返回降级提示，不影响主流程 |
+| AI 质检分析与 MES 助手 | 🟡 | Spring AI + OpenAI 兼容协议，支持质检分析、结构化 MES 问答和 WebSocket 流式输出；配置 `AI_OPENAI_API_KEY` 启用 |
 | 生产看板 | 🟡 | 首页看板聚合（今日完工/今日产量/在制工单/待检质检/安灯/设备状态，真实 SQL 聚合）；SPC/OEE/工时效率分析列为后续迭代 |
 | CI/CD | ✅ | Docker Compose 一键部署（MySQL/RabbitMQ/Redis/后端/Web）+ GitHub Actions 构建/测试流水线；Gitee 仓库需 Gitee Go 或镜像仓库启用 |
 
@@ -340,7 +340,105 @@ export MYSQL_PASSWORD=your_password
 | `JWT_APP_SECRET` | 小程序端 JWT 签名密钥（≥32字符） |
 | `WECHAT_APP_ID` | 微信小程序 AppID |
 | `WECHAT_APP_SECRET` | 微信小程序 Secret |
-| `DEEPSEEK_API_KEY` | DeepSeek API Key（可选，启用 AI 质检分析；未配置时接口降级提示） |
+| `AI_OPENAI_BASE_URL` | OpenAI 兼容接口地址，默认 `https://max2.jojocode.com/v1` |
+| `AI_OPENAI_API_KEY` | OpenAI 兼容接口 Key（可选，未配置时 AI 接口降级） |
+| `AI_CHAT_MODEL` | Chat 模型名，必须由部署环境提供 |
+| `AI_TEMPERATURE` | AI 温度，默认 `0.3` |
+| `AI_MAX_TOKENS` | 单次 AI 最大 token 数，默认 `2048` |
+| `AI_TIMEOUT_SECONDS` | AI 流式请求超时秒数，默认 `120` |
+| `AI_REASONING_EFFORT` | 兼容模型的推理强度提示，默认 `medium` |
+| `AI_CONTEXT_MAX_CHARS` | 单次问答最大上下文字符数，默认 `12000` |
+| `AI_RAG_MIN_SIMILARITY` | RAG 最低相似度阈值，默认 `0.70` |
+| `AI_EMBEDDING_MODEL` | Embedding 模型名；启用 PGVector 时必须由部署环境提供 |
+| `AI_PGVECTOR_ENABLED` | PGVector 开关，默认关闭；启用后使用独立 PostgreSQL 数据源，不影响 MySQL MES |
+| `AI_PGVECTOR_URL` | PGVector PostgreSQL JDBC 地址 |
+| `AI_PGVECTOR_USERNAME` / `AI_PGVECTOR_PASSWORD` | PGVector 数据库账号 |
+| `AI_PGVECTOR_INITIALIZE_SCHEMA` | 首次连接空库时自动创建向量表；Compose 示例默认 `true`，本地配置可设为 `false` |
+| `AI_PGVECTOR_DIMENSIONS` | Embedding 向量维度，必须与实际 Embedding 模型输出一致 |
+| `AI_KNOWLEDGE_PATH` | RAG 文档目录，默认 `docs` |
+
+配置方式取决于启动方式：
+
+- 本地 IDE/`mvn spring-boot:run` 使用 `dev` profile 时，可在 `application-dev.yml` 中引用环境变量；该文件里的 `${AI_OPENAI_API_KEY:...}` 和 `${AI_CHAT_MODEL:}` 是占位符，不会自动提供真实值。
+- 使用本仓库的 Docker Compose（包括 WSL Docker）时，Compose 默认启用 `prod` profile，且不会读取 `application-dev.yml`。请在项目根目录 `.env` 设置模型及 Key；不要把 `.env` 提交到 Git。修改 `.env` 后需重建后端容器使变量生效。
+
+PGVector 为可选能力，默认关闭，不会影响只使用 MySQL 的 MES 启动。启用时先准备向量库：
+
+```bash
+# 先启动带 pgvector 扩展的 PostgreSQL
+docker compose --profile pgvector up -d pgvector
+
+# 先确认供应商提供且可用的 Embedding 模型名和输出维度，再在 .env 设置：
+AI_PGVECTOR_ENABLED=true
+AI_EMBEDDING_MODEL=实际可用的embedding模型
+AI_PGVECTOR_DIMENSIONS=与模型输出一致的维度
+AI_PGVECTOR_INITIALIZE_SCHEMA=true
+
+# 再启动后端和 Web
+docker compose up -d --build backend web
+```
+
+启动后登录管理端，在“AI 助手”页面点击“索引知识库”，或调用：
+
+```text
+POST /admin/ai/knowledge/index?maxChars=1200&overlapChars=160
+GET  /admin/ai/knowledge/status
+GET  /admin/ai/knowledge/tasks/{taskId}
+```
+
+索引接口异步返回 `taskId`，任务状态持久化在 MySQL；Redis 可用时使用分布式锁，避免多
+实例重复索引。索引器只读取 `AI_KNOWLEDGE_PATH` 下的 `.md`/`.txt` 文件，按文件 SHA-256
+增量更新，忽略 `target`、`node_modules`、`dist`、`build` 和 `.git` 目录；文档变化时会
+先删除同一 source 的旧 chunk，再写入新向量，删除文件时也会清理旧向量。服务重启后会从
+`ai_knowledge_document` 清单恢复状态，不依赖内存 Map。
+
+`GET /admin/ai/knowledge/status` 返回文档统计、最近任务、失败原因和 `vectorStoreStatus`。
+没有 Embedding 模型、维度或 PGVector 配置时状态为 `NOT_CONFIGURED`，只做文档清单扫描，
+不会在索引阶段隐式写入失败。问答返回的 `sources` 会包含文件、chunk 和更新时间，模型
+回答被要求使用 `[来源1]` 形式引用，服务端会清理未提供的引用。PGVector 使用独立数据源，
+避免把 MySQL 主数据源用于向量表。Docker 镜像会默认携带仓库根目录 `docs/`；额外工艺
+文档可通过 `AI_KNOWLEDGE_PATH` 指向挂载目录。
+
+“已索引文档/chunk”统计的是 MySQL 中的知识库文件清单和文本分块，不代表已写入向量。
+当 `AI_PGVECTOR_ENABLED=false` 时这些文档不会参与语义向量检索，因此界面同时显示
+“未配置向量库”是预期状态。启用前必须先验证 Embedding API 可用，并确认返回向量维度；
+Chat 模型不能代替 Embedding 模型，不能仅凭默认的 `1536` 猜测维度。
+
+AI 查询和排产草稿统一使用当前用户的数据范围：
+
+- `ALL`：可查询全部工单、质量、设备、安灯和库存数据；
+- `DEPT`：查询本人生产单元及其下属车间、产线、工位；
+- `SELF`：只查询本人负责、上报或处理的数据；库存没有人员归属，因此不会返回库存全量；
+- 未登录、数据范围缺失或部门未绑定生产单元时返回 `DENIED`，不会退化成全量查询。
+
+排产接口只生成可审计草稿，不自动修改业务数据：
+
+```text
+POST /admin/ai/query
+POST /admin/ai/stream
+GET  /admin/ai/stream/{requestId}
+DELETE /admin/ai/stream/{requestId}
+POST /admin/ai/plans
+POST /admin/ai/plans/{planId}/confirm
+```
+
+流式状态按 `requestId + seq` 持久化，支持重复 delta 去重、断线恢复、超时和取消。排产
+草稿会保存影响工单、建议顺序、设备/工位约束、物料约束、风险依据、数据时间范围、来源、
+模型和输入摘要；确认接口要求 `Idempotency-Key`，只把草稿状态改为已确认，不执行工单、
+库存或设备变更。
+
+### 已有数据库升级
+
+如果数据库已经存在，Docker 的 `init_database.sql` 不会再次执行。请在停写并备份后按顺序执行：
+
+```bash
+mysql -u root -p bike_assembly_mes < sql/patch_ai_reliability_v1.sql
+mysql -u root -p bike_assembly_mes < sql/patch_ai_permissions_v1.sql
+```
+
+这两个 patch 会增加 `sys_user.work_unit_id`、AI 审计表、知识库清单/任务表、排产草稿字段
+和新的 `admin:ai:knowledge-manage`、`admin:ai:plan-confirm` 权限。给 DEPT 用户配置
+`sys_user.work_unit_id` 后，数据范围才会包含部门及下属生产单元。
 
 开发环境 JWT 已内置 dev 占位密钥（见 `application-dev.yml`），无需额外配置；
 微信真实凭据与生产 JWT 密钥必须通过环境变量或 `application-local.yml`（已被 gitignore）提供。
