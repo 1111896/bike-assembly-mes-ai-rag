@@ -22,11 +22,12 @@ export function wxLoginApi(data: WxLoginRequest): Promise<WxLoginResponse> {
 }
 
 /**
- * 微信账号绑定 / 注册。
+ * 验证并绑定已有系统账号；使用独立的临时凭据。
  * POST /app/user/wx-bind
  */
-export function wxBindApi(data: WxBindRequest): Promise<WxBindResponse> {
+export function wxBindApi(data: WxBindRequest, tempToken: string): Promise<WxBindResponse> {
   return http.post<WxBindResponse>('/app/user/wx-bind', data as unknown as Record<string, unknown>, {
+    header: { token: tempToken },
     showLoading: true,
     loadingText: '绑定中...',
   })

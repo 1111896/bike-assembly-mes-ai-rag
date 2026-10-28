@@ -9,8 +9,10 @@ import type { WorkProcessVO } from '@/types/workProcess'
  * 获取全部工序流转记录（非分页，返回纯数组）。
  * scope=mine 返回当前用户的记录，scope=all 返回全部（需权限）。
  */
-export function getWorkProcessListApi(scope: string = 'mine'): Promise<WorkProcessVO[]> {
-  return http.get<WorkProcessVO[]>(`/app/pro-work-process/list?scope=${encodeURIComponent(scope)}`, { showLoading: false })
+export function getWorkProcessListApi(scope: string = 'mine', workOrderId?: number): Promise<WorkProcessVO[]> {
+  let url = `/app/pro-work-process/list?scope=${encodeURIComponent(scope)}`
+  if (workOrderId !== undefined) url += `&workOrderId=${encodeURIComponent(workOrderId)}`
+  return http.get<WorkProcessVO[]>(url, { showLoading: false })
 }
 
 /**

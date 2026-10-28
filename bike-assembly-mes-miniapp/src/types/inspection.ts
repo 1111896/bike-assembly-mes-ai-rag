@@ -9,6 +9,8 @@ export interface QmsInspectionVO {
   inspectionId: number
   inspectionNo: string
   workOrderId: number
+  /** 质检任务关联的工单编号，无需生产工单查询权限。 */
+  workOrderNo?: string
   processId: number | null
   /** P=合格, F=不合格, 0=尚未录入 */
   result: string

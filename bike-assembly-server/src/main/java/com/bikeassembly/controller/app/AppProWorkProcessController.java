@@ -52,17 +52,9 @@ public class AppProWorkProcessController {
      */
     @GetMapping("/list")
     @RequirePermission(PermissionConstant.APP_WORK_PROCESS_VIEW)
-    public Result<List<ProWorkProcessVO>> list(@RequestParam(defaultValue = "mine") String scope) {
-        // Controller 层严格校验 scope 合法值，拒绝未知值、空字符串、空格、大小写变体
-        scope = ScopeValidator.requireValid(scope, ScopeValidator.MINE_OR_ALL);
-        if ("all".equals(scope)) {
-            if (!permissionService.hasPermission(BaseContext.getCurrentId(),
-                    PermissionConstant.APP_WORK_PROCESS_VIEW_ALL)) {
-                throw new ForbiddenException(MessageConstant.PERMISSION_DENIED);
-            }
-        }
-        PageResult<ProWorkProcessVO> pageResult = proWorkProcessService.listProWorkProcesses(1L, 9999L, scope);
-        return Result.success(pageResult.getRecords());
+    public Result<List<ProWorkProcessVO>> list(@RequestParam(defaultValue = "mine") String scope,
+                                               @RequestParam(required = false) Long workOrderId) {
+        return Result.success(proWorkProcessService.listAppProWorkProcesses(scope, workOrderId).getRecords());
     }
 
     /**

@@ -15,7 +15,7 @@ public class WxBindDTO implements Serializable {
     /**
      * 绑定类型：
      * "existing" — 绑定已有数据库账号（需提供 username + password）
-     * "new"      — 注册新账号（需提供 nickname + roleId）
+     * 不再支持自行注册或选择角色，身份沿用已有系统账号
      */
     private String bindType;
 

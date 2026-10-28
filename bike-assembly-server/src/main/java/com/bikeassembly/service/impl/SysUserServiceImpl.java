@@ -11,7 +11,6 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bikeassembly.constant.MessageConstant;
-import com.bikeassembly.dto.RoleOption;
 import com.bikeassembly.dto.SysUserDTO;
 import com.bikeassembly.dto.UserLoginDTO;
 import com.bikeassembly.dto.WxBindDTO;
@@ -231,318 +230,167 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                 .build();
     }
 
-    // ========== 微信登录逻辑 ==========
-
-    /** 微信小程序默认角色编码 */
-    private static final String DEFAULT_APP_ROLE_KEY = "operator";
+    // ========== 微信登录与已有账号绑定 ==========
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public WxLoginVO wxLogin(WxLoginDTO dto) {
-        // 1. 调用微信 code2Session 换取 openid
         String openid = wechatService.code2Session(dto.getCode());
-
-        // 2. 查询该 openid 是否已绑定用户
         SysUser user = sysUserMapper.findByOpenid(openid);
-
-        // 3. 获取可用角色列表
-        List<RoleOption> availableRoles = getAvailableRoles();
-
-        if (user != null) {
-            // 账号状态检查
-            if ("1".equals(user.getStatus())) {
-                throw new BaseException(MessageConstant.ACCOUNT_DISABLED);
-            }
-
-            // 检查账号是否被锁定（Redis 锁定标记）
-            if (loginFailService.isLocked(user.getUsername())) {
-                throw new BaseException("账号已被锁定，请" + LOCK_MINUTES + "分钟后再试");
-            }
-
-            // 已有用户无角色：自动分配默认小程序角色
-            if (user.getRoleId() == null) {
-                SysRole defaultRole = getDefaultAppRole();
-                if (defaultRole != null) {
-                    user.setRoleId(defaultRole.getRoleId());
-                    sysUserMapper.updateById(user);
-                    log.info("微信用户 {} 自动分配默认角色：roleId={}, roleKey={}",
-                            user.getUserId(), defaultRole.getRoleId(), defaultRole.getRoleKey());
-                }
-            }
-
-            // 更新登录信息
-            SysUser loginUpdate = new SysUser();
-            loginUpdate.setUserId(user.getUserId());
-            loginUpdate.setLoginFailCount(0);
-            loginUpdate.setLockedUntil(null);
-            loginUpdate.setLastLoginTime(LocalDateTime.now());
-            sysUserMapper.updateById(loginUpdate);
-
-            // 判断密码过期
-            boolean passwordExpired = isPasswordExpired(user);
-
-            // 完整登录：签发双 Token
-            String accessToken = jwtUtil.createAppAccessToken(user.getUserId(), user.getUsername());
-            String refreshToken = jwtUtil.createAppRefreshToken(user.getUserId(), user.getUsername());
-
-            // 持久化 Refresh Token
-            refreshTokenService.saveRefreshToken(user.getUserId(), JwtUtil.CLIENT_TYPE_APP,
-                    jwtUtil.getTokenJti(refreshToken), refreshToken,
-                    jwtUtil.getAppRefreshTtl(), null, null);
-
-            // 加载权限
-            List<String> permissions = new ArrayList<>(permissionService.getUserPermissions(user.getUserId()));
-            String dataScope = permissionService.getUserDataScope(user.getUserId());
-
-            WxLoginVO.UserInfo userInfo = WxLoginVO.UserInfo.builder()
-                    .userId(user.getUserId())
-                    .username(user.getUsername())
-                    .nickname(user.getNickname())
-                    .roleId(user.getRoleId())
-                    .permissions(permissions)
-                    .dataScope(dataScope)
-                    .build();
-
-            return WxLoginVO.builder()
-                    .status(1)
-                    .userId(user.getUserId())
-                    .username(user.getUsername())
-                    .nickname(user.getNickname())
-                    .roleId(user.getRoleId())
-                    .token(accessToken)
-                    .accessToken(accessToken)
-                    .refreshToken(refreshToken)
-                    .tokenType("Bearer")
-                    .expiresIn(jwtUtil.getAppAccessTtl() / 1000)
-                    .refreshExpiresIn(jwtUtil.getAppRefreshTtl() / 1000)
-                    .mustChangePassword(user.getMustChangePassword())
-                    .passwordExpired(passwordExpired)
-                    .needBind(false)
-                    .userInfo(userInfo)
-                    .availableRoles(availableRoles)
-                    .build();
+        if (user == null) {
+            // 仅创建无角色、无业务会话的绑定占位记录，完成绑定后删除。
+            user = new SysUser();
+            user.setUsername("wx_" + UUID.randomUUID().toString().replace("-", ""));
+            user.setOpenid(openid);
+            user.setNickname("待绑定微信");
+            user.setPassword(ENCODER.encode(UUID.randomUUID().toString()));
+            user.setStatus("0");
+            user.setMustChangePassword(0);
+            sysUserMapper.insert(user);
         }
 
-        // 4. 新用户：自动创建记录并分配默认小程序角色
-        SysRole defaultRole = getDefaultAppRole();
-        SysUser newUser = new SysUser();
-        newUser.setUsername("wx_" + openid.substring(0, Math.min(openid.length(), 12)));
-        newUser.setOpenid(openid);
-        newUser.setNickname(dto.getNickname() != null ? dto.getNickname() : "微信用户");
-        newUser.setAvatar(dto.getAvatar());
-        // 随机密码，该账号无法通过用户名密码登录（除非后续绑定）
-        newUser.setPassword(ENCODER.encode(UUID.randomUUID().toString()));
-        newUser.setRoleId(defaultRole != null ? defaultRole.getRoleId() : null);
-        newUser.setStatus("0");
-        newUser.setMustChangePassword(0); // 微信自动创建的用户不需要强制改密
+        if ("1".equals(user.getStatus())) {
+            throw new BaseException(MessageConstant.ACCOUNT_DISABLED);
+        }
+        if (isWechatPlaceholder(user)) {
+            return WxLoginVO.builder()
+                    .status(3)
+                    .userId(user.getUserId())
+                    .needBind(true)
+                    .tempToken(jwtUtil.createTempToken(user.getUserId()))
+                    .availableRoles(List.of())
+                    .build();
+        }
+        if (loginFailService.isLocked(user.getUsername())) {
+            throw new BaseException("账号已被锁定，请" + LOCK_MINUTES + "分钟后再试");
+        }
+        requireWechatAccountRole(user);
 
-        sysUserMapper.insert(newUser);
-        log.info("微信新用户自动创建成功：userId={}, openid={}***, roleId={}",
-                newUser.getUserId(), openid.substring(0, 6), newUser.getRoleId());
+        SysUser loginUpdate = new SysUser();
+        loginUpdate.setUserId(user.getUserId());
+        loginUpdate.setLoginFailCount(0);
+        loginUpdate.setLastLoginTime(LocalDateTime.now());
+        sysUserMapper.updateById(loginUpdate);
+        loginFailService.resetFail(user.getUsername());
 
-        // 新用户也签发双 Token
-        String accessToken = jwtUtil.createAppAccessToken(newUser.getUserId(), newUser.getUsername());
-        String refreshToken = jwtUtil.createAppRefreshToken(newUser.getUserId(), newUser.getUsername());
-
-        refreshTokenService.saveRefreshToken(newUser.getUserId(), JwtUtil.CLIENT_TYPE_APP,
-                jwtUtil.getTokenJti(refreshToken), refreshToken,
-                jwtUtil.getAppRefreshTtl(), null, null);
-
-        List<String> permissions = new ArrayList<>(permissionService.getUserPermissions(newUser.getUserId()));
-        String dataScope = permissionService.getUserDataScope(newUser.getUserId());
-
-        WxLoginVO.UserInfo userInfo = WxLoginVO.UserInfo.builder()
-                .userId(newUser.getUserId())
-                .username(newUser.getUsername())
-                .nickname(newUser.getNickname())
-                .roleId(newUser.getRoleId())
-                .permissions(permissions)
-                .dataScope(dataScope)
-                .build();
-
+        String accessToken = jwtUtil.createAppAccessToken(user.getUserId(), user.getUsername());
+        String refreshToken = jwtUtil.createAppRefreshToken(user.getUserId(), user.getUsername());
+        refreshTokenService.saveRefreshToken(user.getUserId(), JwtUtil.CLIENT_TYPE_APP,
+                jwtUtil.getTokenJti(refreshToken), refreshToken, jwtUtil.getAppRefreshTtl(), null, null);
+        List<String> permissions = new ArrayList<>(permissionService.getUserPermissions(user.getUserId()));
+        String dataScope = permissionService.getUserDataScope(user.getUserId());
         return WxLoginVO.builder()
                 .status(1)
-                .userId(newUser.getUserId())
-                .username(newUser.getUsername())
-                .nickname(newUser.getNickname())
-                .roleId(newUser.getRoleId())
+                .needBind(false)
+                .userId(user.getUserId())
+                .username(user.getUsername())
+                .nickname(user.getNickname())
+                .roleId(user.getRoleId())
                 .token(accessToken)
                 .accessToken(accessToken)
                 .refreshToken(refreshToken)
                 .tokenType("Bearer")
                 .expiresIn(jwtUtil.getAppAccessTtl() / 1000)
                 .refreshExpiresIn(jwtUtil.getAppRefreshTtl() / 1000)
-                .mustChangePassword(0)
-                .passwordExpired(false)
-                .needBind(false)
-                .userInfo(userInfo)
-                .availableRoles(availableRoles)
+                .mustChangePassword(user.getMustChangePassword())
+                .passwordExpired(isPasswordExpired(user))
+                .userInfo(WxLoginVO.UserInfo.builder()
+                        .userId(user.getUserId()).username(user.getUsername())
+                        .nickname(user.getNickname()).roleId(user.getRoleId())
+                        .permissions(permissions).dataScope(dataScope).build())
+                .availableRoles(List.of())
                 .build();
     }
 
-    /**
-     * 获取微信小程序默认角色（按 role_key 查询，不硬编码 ID）。
-     */
-    private SysRole getDefaultAppRole() {
-        LambdaQueryWrapper<SysRole> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(SysRole::getRoleKey, DEFAULT_APP_ROLE_KEY)
-               .eq(SysRole::getStatus, "0");
-        return sysRoleMapper.selectOne(wrapper);
+    private boolean isWechatPlaceholder(SysUser user) {
+        return user.getRoleId() == null && "待绑定微信".equals(user.getNickname())
+                && user.getUsername() != null && user.getUsername().matches("wx_[0-9a-f]{32}");
+    }
+
+    private void requireWechatAccountRole(SysUser user) {
+        SysRole role = user.getRoleId() == null ? null : sysRoleMapper.selectById(user.getRoleId());
+        if (role == null || !"0".equals(role.getStatus())) {
+            throw new BaseException("该系统账号尚未配置有效身份，请联系管理员");
+        }
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public WxBindVO bindUser(Long userId, WxBindDTO dto) {
-        SysUser currentUser = sysUserMapper.selectById(userId);
-        if (currentUser == null) {
-            throw new BaseException(MessageConstant.DATA_NOT_FOUND);
+        if (!"existing".equals(dto.getBindType())) {
+            throw new BaseException("请绑定已有系统账号，账号身份由管理员分配");
         }
-
-        if ("existing".equals(dto.getBindType())) {
-            // ========== 绑定已有账号 ==========
-            if (dto.getUsername() == null || dto.getUsername().isBlank()
-                    || dto.getPassword() == null || dto.getPassword().isBlank()) {
-                throw new BaseException("请输入用户名和密码");
-            }
-
-            // 验证目标账号
-            SysUser targetUser = sysUserMapper.getByUsername(dto.getUsername());
-            if (targetUser == null) {
-                throw new BaseException("账号不存在");
-            }
-            if ("1".equals(targetUser.getStatus())) {
-                throw new BaseException(MessageConstant.ACCOUNT_DISABLED);
-            }
-
-            // 检查账号是否被锁定（Redis 锁定标记）
-            if (loginFailService.isLocked(targetUser.getUsername())) {
-                throw new BaseException("账号已被锁定，请" + LOCK_MINUTES + "分钟后再试");
-            }
-
-            // 使用 BCrypt 校验密码 — 不调用 PasswordValidator
-            if (!ENCODER.matches(dto.getPassword(), targetUser.getPassword())) {
-                // 登录失败计数（Redis 原子自增）
-                loginFailService.incrementFailCount(targetUser.getUsername());
-                throw new BaseException(MessageConstant.PASSWORD_ERROR);
-            }
-
-            // 将微信信息绑定到已有账号
-            targetUser.setOpenid(currentUser.getOpenid());
-            if (currentUser.getAvatar() != null && !currentUser.getAvatar().isBlank()) {
-                targetUser.setAvatar(currentUser.getAvatar());
-            }
-            if (currentUser.getNickname() != null && !currentUser.getNickname().isBlank()
-                    && !currentUser.getNickname().startsWith("微信用户")) {
-                targetUser.setNickname(currentUser.getNickname());
-            }
-            sysUserMapper.updateById(targetUser);
-
-            // 删除自动创建的临时用户
-            sysUserMapper.deleteById(userId);
-            log.info("微信用户绑定已有账号成功：targetUserId={}, openid={}***, 已删除临时用户 userId={}",
-                    targetUser.getUserId(),
-                    currentUser.getOpenid() != null ? currentUser.getOpenid().substring(0, 6) : "******",
-                    userId);
-
-            // 更新登录信息（重置失败计数）
-            SysUser loginUpdate = new SysUser();
-            loginUpdate.setUserId(targetUser.getUserId());
-            loginUpdate.setLoginFailCount(0);
-            loginUpdate.setLockedUntil(null);
-            loginUpdate.setLastLoginTime(LocalDateTime.now());
-            sysUserMapper.updateById(loginUpdate);
-            loginFailService.resetFail(targetUser.getUsername());
-
-            // 判断密码过期
-            boolean passwordExpired = isPasswordExpired(targetUser);
-
-            // 签发双 Token
-            String accessToken = jwtUtil.createAppAccessToken(targetUser.getUserId(), targetUser.getUsername());
-            String refreshToken = jwtUtil.createAppRefreshToken(targetUser.getUserId(), targetUser.getUsername());
-
-            refreshTokenService.saveRefreshToken(targetUser.getUserId(), JwtUtil.CLIENT_TYPE_APP,
-                    jwtUtil.getTokenJti(refreshToken), refreshToken,
-                    jwtUtil.getAppRefreshTtl(), null, null);
-
-            List<String> permissions = new ArrayList<>(permissionService.getUserPermissions(targetUser.getUserId()));
-            String dataScope = permissionService.getUserDataScope(targetUser.getUserId());
-
-            return WxBindVO.builder()
-                    .userId(targetUser.getUserId())
-                    .username(targetUser.getUsername())
-                    .nickname(targetUser.getNickname())
-                    .roleId(targetUser.getRoleId())
-                    .token(accessToken)
-                    .accessToken(accessToken)
-                    .refreshToken(refreshToken)
-                    .tokenType("Bearer")
-                    .expiresIn(jwtUtil.getAppAccessTtl() / 1000)
-                    .refreshExpiresIn(jwtUtil.getAppRefreshTtl() / 1000)
-                    .mustChangePassword(targetUser.getMustChangePassword())
-                    .passwordExpired(passwordExpired)
-                    .permissions(permissions)
-                    .dataScope(dataScope)
-                    .build();
-        } else {
-            // ========== 注册新账号 ==========
-            if (dto.getNickname() == null || dto.getNickname().isBlank()) {
-                throw new BaseException("请输入昵称");
-            }
-            if (dto.getRoleId() == null) {
-                throw new BaseException("请选择角色");
-            }
-
-            currentUser.setNickname(dto.getNickname());
-            currentUser.setRoleId(dto.getRoleId());
-            sysUserMapper.updateById(currentUser);
-            log.info("微信用户注册成功：userId={}, nickname={}, roleId={}",
-                    userId, dto.getNickname(), dto.getRoleId());
-
-            // 签发双 Token
-            String accessToken = jwtUtil.createAppAccessToken(userId, currentUser.getUsername());
-            String refreshToken = jwtUtil.createAppRefreshToken(userId, currentUser.getUsername());
-
-            refreshTokenService.saveRefreshToken(userId, JwtUtil.CLIENT_TYPE_APP,
-                    jwtUtil.getTokenJti(refreshToken), refreshToken,
-                    jwtUtil.getAppRefreshTtl(), null, null);
-
-            List<String> permissions = new ArrayList<>(permissionService.getUserPermissions(userId));
-            String dataScope = permissionService.getUserDataScope(userId);
-
-            return WxBindVO.builder()
-                    .userId(userId)
-                    .username(currentUser.getUsername())
-                    .nickname(dto.getNickname())
-                    .roleId(dto.getRoleId())
-                    .token(accessToken)
-                    .accessToken(accessToken)
-                    .refreshToken(refreshToken)
-                    .tokenType("Bearer")
-                    .expiresIn(jwtUtil.getAppAccessTtl() / 1000)
-                    .refreshExpiresIn(jwtUtil.getAppRefreshTtl() / 1000)
-                    .mustChangePassword(currentUser.getMustChangePassword())
-                    .passwordExpired(false)
-                    .permissions(permissions)
-                    .dataScope(dataScope)
-                    .build();
+        SysUser pending = sysUserMapper.selectById(userId);
+        if (pending == null || !isWechatPlaceholder(pending) || pending.getRoleId() != null
+                || pending.getOpenid() == null || pending.getOpenid().isBlank()) {
+            throw new BaseException("微信绑定已失效，请重新微信登录");
         }
-    }
-
-    // ========== 私有辅助方法 ==========
-
-    /**
-     * 获取当前所有活跃角色列表。
-     */
-    private List<RoleOption> getAvailableRoles() {
-        LambdaQueryWrapper<SysRole> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(SysRole::getStatus, "0");
-        List<SysRole> roles = sysRoleMapper.selectList(wrapper);
-        if (roles.isEmpty()) {
-            return new ArrayList<>();
+        if (dto.getUsername() == null || dto.getUsername().isBlank()
+                || dto.getPassword() == null || dto.getPassword().isBlank()) {
+            throw new BaseException("请输入用户名和密码");
         }
-        return roles.stream()
-                .map(r -> new RoleOption(r.getRoleId(), r.getRoleName()))
-                .collect(Collectors.toList());
+        SysUser target = sysUserMapper.getByUsername(dto.getUsername().trim());
+        if (target == null || isWechatPlaceholder(target)) {
+            throw new BaseException("系统账号不存在");
+        }
+        if ("1".equals(target.getStatus())) {
+            throw new BaseException(MessageConstant.ACCOUNT_DISABLED);
+        }
+        if (loginFailService.isLocked(target.getUsername())) {
+            throw new BaseException("账号已被锁定，请" + LOCK_MINUTES + "分钟后再试");
+        }
+        if (!ENCODER.matches(dto.getPassword(), target.getPassword())) {
+            loginFailService.incrementFailCount(target.getUsername());
+            throw new BaseException(MessageConstant.PASSWORD_ERROR);
+        }
+        requireWechatAccountRole(target);
+
+        // 先释放占位记录的唯一 openid；后续任一操作失败都会回滚。
+        com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<SysUser> release =
+                new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<>();
+        release.eq(SysUser::getUserId, userId).eq(SysUser::getOpenid, pending.getOpenid())
+                .isNull(SysUser::getRoleId).set(SysUser::getOpenid, null);
+        if (sysUserMapper.update(null, release) != 1) {
+            throw new BaseException("微信绑定状态已变化，请重新微信登录");
+        }
+        com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<SysUser> bind =
+                new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<>();
+        bind.eq(SysUser::getUserId, target.getUserId());
+        if (target.getOpenid() == null) bind.isNull(SysUser::getOpenid);
+        else bind.eq(SysUser::getOpenid, target.getOpenid());
+        bind.set(SysUser::getOpenid, pending.getOpenid())
+                .set(SysUser::getLoginFailCount, 0)
+                .set(SysUser::getLockedUntil, null)
+                .set(SysUser::getLastLoginTime, LocalDateTime.now());
+        if (sysUserMapper.update(null, bind) != 1) {
+            throw new BaseException("系统账号绑定状态已变化，请重试");
+        }
+        refreshTokenService.remove(new LambdaQueryWrapper<com.bikeassembly.entity.UserRefreshToken>()
+                .eq(com.bikeassembly.entity.UserRefreshToken::getUserId, userId));
+        passwordHistoryMapper.delete(new LambdaQueryWrapper<SysUserPasswordHistory>()
+                .eq(SysUserPasswordHistory::getUserId, userId));
+        if (sysUserMapper.deleteById(userId) != 1) {
+            throw new BaseException("微信绑定状态已变化，请重试");
+        }
+        loginFailService.resetFail(target.getUsername());
+        permissionService.evictUserCache(userId);
+
+        String accessToken = jwtUtil.createAppAccessToken(target.getUserId(), target.getUsername());
+        String refreshToken = jwtUtil.createAppRefreshToken(target.getUserId(), target.getUsername());
+        refreshTokenService.saveRefreshToken(target.getUserId(), JwtUtil.CLIENT_TYPE_APP,
+                jwtUtil.getTokenJti(refreshToken), refreshToken, jwtUtil.getAppRefreshTtl(), null, null);
+        return WxBindVO.builder()
+                .userId(target.getUserId()).username(target.getUsername())
+                .nickname(target.getNickname()).roleId(target.getRoleId())
+                .token(accessToken).accessToken(accessToken).refreshToken(refreshToken)
+                .tokenType("Bearer")
+                .expiresIn(jwtUtil.getAppAccessTtl() / 1000)
+                .refreshExpiresIn(jwtUtil.getAppRefreshTtl() / 1000)
+                .mustChangePassword(target.getMustChangePassword())
+                .passwordExpired(isPasswordExpired(target))
+                .permissions(new ArrayList<>(permissionService.getUserPermissions(target.getUserId())))
+                .dataScope(permissionService.getUserDataScope(target.getUserId()))
+                .build();
     }
 
     // ========== CRUD 方法 ==========

@@ -4,6 +4,37 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.bikeassembly.mapper.QmsInspectionMapper">
 
+    <!-- 列表与扫码计数共用同一读取权限范围，且绝不从客户端接收这些授权参数。 -->
+    <sql id="appReadScope">
+        <if test="!viewAll">
+            AND (qi.inspector_user_id = #{userId}
+                 OR (wo.assignee_user_id = #{userId} AND qi.inspector_user_id IS NULL)
+                 <if test="includePending">
+                     OR (qi.status = '0' AND qi.inspector_user_id IS NULL)
+                 </if>)
+        </if>
+    </sql>
+
+    <select id="selectAppPageByCondition" resultType="com.bikeassembly.entity.QmsInspection">
+        SELECT qi.* FROM qms_inspection qi
+        INNER JOIN pro_work_order wo ON wo.work_order_id = qi.work_order_id
+        <where>
+            <include refid="appReadScope"/>
+            <if test="pendingOnly">AND qi.status = '0' AND qi.inspector_user_id IS NULL</if>
+            <if test="workOrderId != null">AND qi.work_order_id = #{workOrderId}</if>
+            <if test="processId != null">AND qi.process_id = #{processId}</if>
+            <if test="status != null">AND qi.status = #{status}</if>
+        </where>
+        ORDER BY qi.inspection_time DESC, qi.inspection_id DESC
+    </select>
+
+    <select id="countAppPending" resultType="long">
+        SELECT COUNT(*) FROM qms_inspection qi
+        INNER JOIN pro_work_order wo ON wo.work_order_id = qi.work_order_id
+        WHERE qi.work_order_id = #{workOrderId} AND qi.status = '0'
+        <include refid="appReadScope"/>
+    </select>
+
     <!-- 基础 CRUD 已由 MyBatis-Plus BaseMapper 提供，此处只写自定义查询 -->
 
     <select id="countReferences" resultType="int">

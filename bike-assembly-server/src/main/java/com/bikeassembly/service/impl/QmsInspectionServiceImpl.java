@@ -480,7 +480,8 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
             Long inspectorUserId = isMine ? BaseContext.getCurrentId() : null;
             Boolean isPendingFilter = isPending ? Boolean.TRUE : null;
             pageResult = qmsInspectionMapper.selectPageByCondition(
-                    pageParam, inspectionNo, itemName, inspector, inspectorUserId, isPendingFilter, isMine, processRecordId);
+                    pageParam, inspectionNo, itemName, inspector, inspectorUserId, isPendingFilter,
+                    isMine && permissionService.hasPermission(BaseContext.getCurrentId(), PermissionConstant.APP_INSPECTION_VIEW_PENDING), processRecordId);
         } else {
             // scope=all 且无其他筛选条件：查询全部（Controller 已校验 all 权限）
             pageResult = qmsInspectionMapper.selectPage(pageParam, null);
@@ -488,7 +489,72 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
         List<QmsInspectionVO> records = pageResult.getRecords().stream()
                 .map(this::toVO)
                 .collect(Collectors.toList());
+        fillWorkOrderNumbers(records);
         return PageResult.of(records, pageResult.getTotal(), pageResult.getCurrent(), pageResult.getSize());
+    }
+
+    @Override
+    public PageResult<QmsInspectionVO> listAppQmsInspections(String scope, Long workOrderId, Long processId, String status) {
+        AppReadAccess access = appReadAccess(scope);
+        requirePositiveFilter(workOrderId);
+        requirePositiveFilter(processId);
+        if (status != null && !java.util.Set.of("0", "1", "2").contains(status)) {
+            throw new BaseException(400, "质检状态只能为0、1或2");
+        }
+        IPage<QmsInspection> page = qmsInspectionMapper.selectAppPageByCondition(new Page<>(1, 9999),
+                access.userId(), access.viewAll(), access.includePending(), access.pendingOnly(),
+                workOrderId, processId, status);
+        List<QmsInspectionVO> records = page.getRecords().stream().map(this::toVO).collect(Collectors.toList());
+        fillWorkOrderNumbers(records);
+        return PageResult.of(records, page.getTotal(), page.getCurrent(), page.getSize());
+    }
+
+    @Override
+    public long countAccessiblePending(Long workOrderId) {
+        requirePositiveFilter(workOrderId);
+        String scope = permissionService.hasPermission(BaseContext.getCurrentId(), PermissionConstant.APP_INSPECTION_VIEW_ALL)
+                ? "all" : "mine";
+        AppReadAccess access = appReadAccess(scope);
+        return qmsInspectionMapper.countAppPending(workOrderId, access.userId(), access.viewAll(), access.includePending());
+    }
+
+    private record AppReadAccess(Long userId, boolean viewAll, boolean includePending, boolean pendingOnly) {}
+
+    private AppReadAccess appReadAccess(String scope) {
+        ScopeValidator.requireValid(scope, ScopeValidator.MINE_PENDING_ALL);
+        Long userId = BaseContext.getCurrentId();
+        if (userId == null) throw new com.bikeassembly.exception.UnauthorizedException("请先登录");
+        if (!permissionService.hasPermission(userId, PermissionConstant.APP_INSPECTION_VIEW)) {
+            throw new com.bikeassembly.exception.ForbiddenException("您没有查看质检任务的权限");
+        }
+        boolean viewAll = "all".equals(scope);
+        boolean pendingOnly = "pending".equals(scope);
+        boolean includePending = permissionService.hasPermission(userId, PermissionConstant.APP_INSPECTION_VIEW_PENDING);
+        if ((viewAll && !permissionService.hasPermission(userId, PermissionConstant.APP_INSPECTION_VIEW_ALL))
+                || (pendingOnly && !includePending)) {
+            throw new com.bikeassembly.exception.ForbiddenException(MessageConstant.PERMISSION_DENIED);
+        }
+        return new AppReadAccess(userId, viewAll, includePending, pendingOnly);
+    }
+
+    private void requirePositiveFilter(Long id) {
+        if (id != null && id <= 0) throw new BaseException(400, "工单或工序ID必须为正整数");
+    }
+
+    private void fillWorkOrderNumbers(List<QmsInspectionVO> records) {
+        // 只补充当前可见质检任务的工单编号，批量查询避免 N+1；不要求生产工单查看权限。
+        List<Long> workOrderIds = records.stream()
+                .map(QmsInspectionVO::getWorkOrderId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+        if (!workOrderIds.isEmpty()) {
+            java.util.Map<Long, String> workOrderNumbers = proWorkOrderMapper.selectBatchIds(workOrderIds)
+                    .stream()
+                    .filter(order -> order.getWorkOrderNo() != null)
+                    .collect(Collectors.toMap(ProWorkOrder::getWorkOrderId, ProWorkOrder::getWorkOrderNo));
+            records.forEach(record -> record.setWorkOrderNo(workOrderNumbers.get(record.getWorkOrderId())));
+        }
     }
 
     private QmsInspectionVO toVO(QmsInspection entity) {

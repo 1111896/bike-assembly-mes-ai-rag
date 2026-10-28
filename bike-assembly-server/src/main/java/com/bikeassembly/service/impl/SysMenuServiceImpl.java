@@ -267,10 +267,9 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
         if (user != null && user.getRoleId() != null) {
             SysRole role = sysRoleMapper.selectById(user.getRoleId());
             if (role != null && "admin".equals(role.getRoleKey())) {
-                // 返回所有非空的按钮权限码
+                // 页面查看权限同样是权限码，不能只返回按钮(F)，否则前端与后端授权不一致。
                 LambdaQueryWrapper<SysMenu> wrapper = new LambdaQueryWrapper<>();
-                wrapper.eq(SysMenu::getMenuType, "F")
-                       .eq(SysMenu::getStatus, "0")
+                wrapper.eq(SysMenu::getStatus, "0")
                        .isNotNull(SysMenu::getPerms)
                        .ne(SysMenu::getPerms, "");
                 List<SysMenu> allPerms = sysMenuMapper.selectList(wrapper);
@@ -285,7 +284,7 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
         // 普通用户从角色关联查询
         List<SysMenu> menus = sysMenuMapper.selectMenusByUserId(userId);
         return menus.stream()
-                .filter(m -> "F".equals(m.getMenuType()))
+                .filter(m -> "0".equals(m.getStatus()))
                 .map(SysMenu::getPerms)
                 .filter(p -> p != null && !p.isBlank())
                 .distinct()

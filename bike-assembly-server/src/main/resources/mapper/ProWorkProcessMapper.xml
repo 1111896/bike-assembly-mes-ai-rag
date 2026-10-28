@@ -4,6 +4,18 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.bikeassembly.mapper.ProWorkProcessMapper">
 
+    <select id="selectAppPageByCondition" resultType="com.bikeassembly.entity.ProWorkProcess">
+        SELECT pp.*, COALESCE(su.nickname, su.username, pp.operator) AS operator
+        FROM pro_work_process pp
+        INNER JOIN pro_work_order wo ON wo.work_order_id = pp.work_order_id
+        LEFT JOIN sys_user su ON su.user_id = pp.operator_user_id
+        <where>
+            <if test="assigneeUserId != null">AND wo.assignee_user_id = #{assigneeUserId}</if>
+            <if test="workOrderId != null">AND pp.work_order_id = #{workOrderId}</if>
+        </where>
+        ORDER BY pp.create_time DESC, pp.process_record_id DESC
+    </select>
+
     <!--
       工序记录分页查询（含操作员姓名）。
       assigneeUserId 不为 null 时按工单指派执行人过滤。

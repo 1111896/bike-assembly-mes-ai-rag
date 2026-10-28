@@ -16,6 +16,8 @@ public interface ProWorkProcessService extends IService<ProWorkProcess> {
 
     PageResult<ProWorkProcessVO> listProWorkProcesses(Long page, Long size, String scope);
 
+    PageResult<ProWorkProcessVO> listAppProWorkProcesses(String scope, Long workOrderId);
+
     void deleteProWorkProcess(Long id);
 
     /** 开始工序：READY → IN_PROGRESS */
