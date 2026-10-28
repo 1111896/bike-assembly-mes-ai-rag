@@ -36,6 +36,15 @@ public class ProWorkOrderController {
     @Autowired
     private ProWorkOrderService proWorkOrderService;
 
+    @Autowired
+    private com.bikeassembly.service.WorkOrderScanService workOrderScanService;
+
+    @GetMapping("/{id}/qr-code")
+    @RequirePermission(PermissionConstant.ADMIN_WORK_ORDER_VIEW)
+    public Result<com.bikeassembly.vo.WorkOrderQrCodeVO> qrCode(@PathVariable Long id) {
+        return Result.success(workOrderScanService.getQrCode(id));
+    }
+
     /**
      * [答辩入口] 工单分页查询接口。
      * 完整路径：GET /admin/pro-work-order/list

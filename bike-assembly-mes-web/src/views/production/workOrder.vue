@@ -47,8 +47,9 @@
       <el-table-column prop="planStartTime" label="计划开始" width="180" />
       <el-table-column prop="planEndTime" label="计划结束" width="180" />
       <el-table-column prop="createTime" label="创建时间" width="180" />
-      <el-table-column label="操作" min-width="250" fixed="right">
+      <el-table-column label="操作" min-width="330" fixed="right">
         <template #default="{ row }">
+          <el-button v-permission="'admin:work-order:view'" type="primary" link size="small" @click="handleQrCode(row.workOrderId)">工单二维码</el-button>
           <!-- 状态依赖操作按钮 -->
           <el-button v-if="row.status === '0'" type="success" link size="small" @click="handleRelease(row.workOrderId!)">下达</el-button>
           <el-button v-if="row.status === '1'" type="warning" link size="small" @click="handlePause(row.workOrderId!)">暂停</el-button>
@@ -82,6 +83,8 @@
         @size-change="fetchList"
       />
     </div>
+
+    <WorkOrderQrDialog v-model="qrDialogVisible" :work-order-id="qrWorkOrderId" />
 
     <!-- 新增/编辑对话框 -->
     <el-dialog
@@ -218,6 +221,7 @@ import { useWebSocket } from '@/utils/useWebSocket'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
+import WorkOrderQrDialog from '@/components/WorkOrderQrDialog.vue'
 import {
   getProWorkOrderList, createProWorkOrder, updateProWorkOrder, deleteProWorkOrder,
   releaseWorkOrder, pauseWorkOrder, resumeWorkOrder, closeWorkOrder, cancelWorkOrder,
@@ -245,6 +249,13 @@ const isEdit = ref(false)
 const submitting = ref(false)
 const formRef = ref<FormInstance>()
 const editId = ref<number>()
+const qrDialogVisible = ref(false)
+const qrWorkOrderId = ref<number>()
+
+function handleQrCode(id: number | undefined) {
+  qrWorkOrderId.value = id
+  qrDialogVisible.value = true
+}
 
 // 指派相关
 const assignDialogVisible = ref(false)

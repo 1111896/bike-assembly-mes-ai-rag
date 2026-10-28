@@ -287,7 +287,7 @@ function request<T = unknown>(options: RequestOptions): Promise<T> {
     'Content-Type': 'application/json',
     ...header,
   }
-  if (token) {
+  if (token && !finalHeader['token']) {
     finalHeader['token'] = token
   }
 

@@ -1,5 +1,6 @@
 import request from './request'
 import type { PageResult, ProWorkOrder } from '@/types/api'
+import type { WorkOrderQrCodeVO } from '@/types/scan'
 
 /** [前端调用] 管理端工单 API 基础路径 */
 const BASE = '/admin/pro-work-order'
@@ -16,6 +17,11 @@ export function getProWorkOrderList(params?: Record<string, unknown>) {
 
 export function getProWorkOrderById(id: number) {
   return request.get(`${BASE}/${id}`)
+}
+
+/** 查询真实工单码；码内容由服务端统一生成，前端只负责渲染。 */
+export function getWorkOrderQrCode(id: number): Promise<WorkOrderQrCodeVO> {
+  return request.get<WorkOrderQrCodeVO>(`${BASE}/${id}/qr-code`)
 }
 
 //创建工单

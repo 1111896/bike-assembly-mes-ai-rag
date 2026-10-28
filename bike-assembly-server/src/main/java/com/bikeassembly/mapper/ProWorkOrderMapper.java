@@ -13,6 +13,8 @@ import java.util.List;
 @Mapper
 public interface ProWorkOrderMapper extends BaseMapper<ProWorkOrder> {
 
+    ProWorkOrder selectByWorkOrderNo(@Param("workOrderNo") String workOrderNo);
+
     int countReferences(@Param("workOrderId") Long workOrderId);
 
     List<ProWorkOrder> selectListByCondition(@Param("workOrderNo") String workOrderNo,

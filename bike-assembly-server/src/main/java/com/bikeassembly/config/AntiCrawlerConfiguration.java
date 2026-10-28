@@ -1,7 +1,6 @@
 package com.bikeassembly.config;
 
 import com.bikeassembly.interceptor.AntiCrawlerInterceptor;
-import com.bikeassembly.utils.RedisService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
@@ -12,12 +11,11 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @RequiredArgsConstructor
 @EnableConfigurationProperties(AntiCrawlerProperties.class)
 public class AntiCrawlerConfiguration implements WebMvcConfigurer {
-    private final RedisService redisService;
-    private final AntiCrawlerProperties properties;
+    private final AntiCrawlerInterceptor antiCrawlerInterceptor;
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(new AntiCrawlerInterceptor(redisService, properties))
+        registry.addInterceptor(antiCrawlerInterceptor)
                 .addPathPatterns("/admin/**", "/app/**")
                 .excludePathPatterns("/admin/health", "/favicon.ico");
     }

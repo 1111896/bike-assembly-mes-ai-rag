@@ -31,10 +31,16 @@
       </scroll-view>
     </view>
 
+    <view v-if="scanWorkOrderId" class="filter-bar">
+      <text class="filter-tag filter-tag--active">扫码定位：{{ selectedWorkOrderLabel }}</text>
+      <text class="filter-tag" @click="clearScanLocation">清除扫码定位</text>
+    </view>
+
     <!-- 筛选栏 -->
     <view class="filter-bar">
       <picker
         class="filter-picker"
+        :disabled="!!scanWorkOrderId"
         mode="selector"
         :range="workOrderOptions"
         range-key="label"
@@ -74,7 +80,7 @@
     <view v-else-if="filteredList.length === 0" class="state-box">
       <image class="empty-img" src="/static/icons/empty-box.svg" mode="aspectFit" />
       <text class="empty-title">暂无工序报工记录</text>
-      <text class="empty-desc">点击下方按钮新建报工</text>
+      <text class="empty-desc">{{ scanWorkOrderId ? '当前工单暂无符合条件的工序记录，可调整状态筛选或清除扫码定位' : '请选择工单或调整状态筛选' }}</text>
     </view>
 
     <!-- 工序记录列表 -->
@@ -200,8 +206,9 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
+import { onLoad, onShow, onPullDownRefresh } from '@dcloudio/uni-app'
 import { useUserStore } from '@/stores/user'
+import { parsePositiveSafeId } from '@/utils/workOrderScan'
 import { hasPermission, hasAllDataScope } from '@/utils/permission'
 import {
   getWorkProcessListApi,
@@ -219,7 +226,10 @@ const userStore = useUserStore()
 
 const loading = ref(false)
 const loadError = ref('')
+const paramError = ref('')
+const scanWorkOrderId = ref<number | null>(null)
 const submitting = ref(false)
+let fetchGeneration = 0
 
 const processList = ref<WorkProcessVO[]>([])
 const workOrderList = ref<WorkOrderVO[]>([])
@@ -285,15 +295,28 @@ const filteredList = computed(() => {
 })
 
 const workOrderOptions = computed(() =>
-  workOrderList.value.map((wo) => ({
+  [{ label: '全部工单', value: 0 }, ...workOrderList.value.map((wo) => ({
     label: `${wo.workOrderNo}`,
     value: wo.workOrderId,
-  }))
+  }))]
 )
 
 const selectedWorkOrderLabel = computed(() => {
   const wo = workOrderList.value.find((w) => w.workOrderId === filterWorkOrderId.value)
-  return wo ? wo.workOrderNo : ''
+  return wo ? wo.workOrderNo : filterWorkOrderId.value ? `工单 #${filterWorkOrderId.value}` : ''
+})
+
+onLoad((options) => {
+  if (options?.workOrderId === undefined) return
+  const id = parsePositiveSafeId(options.workOrderId)
+  if (id === null) {
+    paramError.value = '工单 ID 格式错误，请重新扫码'
+    loadError.value = paramError.value
+    return
+  }
+  scanWorkOrderId.value = id
+  filterWorkOrderId.value = id
+  activeScope.value = hasPermission('app:work-process:view-all') ? 'all' : 'mine'
 })
 
 onShow(() => {
@@ -319,23 +342,34 @@ watch(activeScope, () => {
 })
 
 async function fetchData(): Promise<void> {
+  const generation = ++fetchGeneration
+  if (paramError.value || !userStore.isLoggedIn || !hasPermission('app:work-process:view')) return
+  const requestWorkOrderId = scanWorkOrderId.value ?? undefined
+  const processScope = activeScope.value
+  const canViewOrders = hasPermission('app:work-order:view')
+  const orderScope = hasPermission('app:work-order:view-all') ? 'all' : 'mine'
   loading.value = true
   loadError.value = ''
   try {
     const [processes, orders, processes2, equipment] = await Promise.all([
-      getWorkProcessListApi(activeScope.value),
-      getWorkOrderListApi(activeScope.value),
+      getWorkProcessListApi(processScope, requestWorkOrderId),
+      canViewOrders
+        ? getWorkOrderListApi(orderScope).catch(() => [])
+        : Promise.resolve([]),
       getBaseProcessListApi(),
       getBaseEquipmentListApi(),
     ])
+    if (generation !== fetchGeneration) return
     processList.value = processes
     workOrderList.value = orders
     processRefs.value = processes2
     equipmentRefs.value = equipment
-  } catch {
-    loadError.value = '数据加载失败，请检查网络后重试'
+  } catch (error) {
+    if (generation === fetchGeneration) {
+      loadError.value = error instanceof Error ? error.message : '数据加载失败，请检查网络后重试'
+    }
   } finally {
-    loading.value = false
+    if (generation === fetchGeneration) loading.value = false
   }
 }
 
@@ -358,6 +392,12 @@ function getEquipmentName(equipmentId: number | null): string {
 function formatTime(s: string | null): string {
   if (!s) return '—'
   return s.substring(0, 16).replace('T', ' ')
+}
+
+function clearScanLocation(): void {
+  scanWorkOrderId.value = null
+  filterWorkOrderId.value = 0
+  fetchData()
 }
 
 function onWorkOrderFilter(e: { detail: { value: number } }): void {

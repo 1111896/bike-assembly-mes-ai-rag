@@ -12,6 +12,10 @@ public interface QmsInspectionService extends IService<QmsInspection> {
 
     PageResult<QmsInspectionVO> listQmsInspections(Long page, Long size, String inspectionNo, String itemName, String inspector, String scope, Long processRecordId);
 
+    PageResult<QmsInspectionVO> listAppQmsInspections(String scope, Long workOrderId, Long processId, String status);
+
+    long countAccessiblePending(Long workOrderId);
+
     /** 录入检验结果：待检(0) → 已录入(1) */
     QmsInspectionVO enterInspectionResult(Long id, QmsInspectionDTO dto);
 

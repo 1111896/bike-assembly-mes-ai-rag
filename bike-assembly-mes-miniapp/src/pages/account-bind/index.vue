@@ -1,274 +1,105 @@
 <template>
   <view class="bind-page">
     <view class="bind-header">
-      <view class="bind-icon-wrap">
-        <image class="bind-icon-img" src="/static/icons/wechat.svg" mode="aspectFit" />
-      </view>
-      <text class="bind-title">微信账号绑定</text>
-      <text class="bind-subtitle">首次登录需要绑定已有账号或注册新账号</text>
+      <view class="bind-icon-wrap"><image class="bind-icon-img" src="/static/icons/wechat.svg" mode="aspectFit" /></view>
+      <text class="bind-title">绑定系统账号</text>
+      <text class="bind-subtitle">首次使用请验证已有账号，绑定后沿用该账号的身份与权限</text>
     </view>
-
-    <!-- 绑定模式切换 -->
-    <view class="bind-tabs">
-      <view
-        class="tab-item"
-        :class="{ 'tab-item--active': bindMode === 'existing' }"
-        @click="bindMode = 'existing'"
-      >
-        绑定已有账号
-      </view>
-      <view
-        class="tab-item"
-        :class="{ 'tab-item--active': bindMode === 'new' }"
-        @click="bindMode = 'new'"
-      >
-        注册新账号
-      </view>
-    </view>
-
-    <!-- 模式 1：绑定已有账号 -->
-    <view class="bind-form" v-if="bindMode === 'existing'">
+    <view class="bind-form">
       <view class="form-item">
-        <text class="form-label">用户名</text>
-        <input
-          class="form-input"
-          v-model="existingForm.username"
-          placeholder="请输入已有账号用户名"
-          placeholder-style="color: #a7b1c2"
-        />
+        <text class="form-label">系统账号</text>
+        <input class="form-input" v-model="existingForm.username" placeholder="请输入已有账号用户名" :maxlength="64" :disabled="submitting" />
       </view>
-
       <view class="form-item">
         <text class="form-label">密码</text>
         <view class="password-wrapper">
-          <input
-            class="form-input"
-            v-model="existingForm.password"
-            :type="showExistingPwd ? 'text' : 'password'"
-            placeholder="请输入密码"
-            placeholder-style="color: #a7b1c2"
-          />
-          <view class="password-toggle" @click="showExistingPwd = !showExistingPwd">
-            <image
-              v-if="showExistingPwd"
-              class="eye-icon"
-              src="/static/icons/eye-open.svg"
-              mode="aspectFit"
-            />
-            <image
-              v-else
-              class="eye-icon"
-              src="/static/icons/eye-closed.svg"
-              mode="aspectFit"
-            />
-          </view>
+          <input class="form-input" v-model="existingForm.password" type="text" :password="!showExistingPwd" placeholder="请输入密码" :disabled="submitting" />
+          <button class="password-toggle" :aria-label="showExistingPwd ? '隐藏密码' : '显示密码'" :disabled="submitting" @tap.stop="showExistingPwd = !showExistingPwd">
+            <image class="eye-icon" :src="showExistingPwd ? '/static/icons/eye-open.svg' : '/static/icons/eye-closed.svg'" mode="aspectFit" />
+          </button>
         </view>
       </view>
-
-      <button
-        class="bind-btn"
-        :loading="submitting"
-        :disabled="submitting"
-        @click="handleBindExisting"
-      >
-        绑定并登录
-      </button>
-
-      <text class="form-hint">验证通过后，该账号将与您的微信号关联，后续可直接微信一键登录</text>
+      <button class="bind-btn" :loading="submitting" :disabled="submitting" @click="handleBindExisting">绑定并登录</button>
+      <text class="form-hint">账号身份由系统管理员分配。绑定不会修改账号身份，后续可使用微信一键登录。</text>
     </view>
-
-    <!-- 模式 2：注册新账号 -->
-    <view class="bind-form" v-else>
-      <view class="form-item">
-        <text class="form-label">昵称</text>
-        <input
-          class="form-input"
-          v-model="newForm.nickname"
-          placeholder="请输入您的姓名或昵称"
-          placeholder-style="color: #a7b1c2"
-        />
-      </view>
-
-      <view class="form-item">
-        <text class="form-label">选择身份</text>
-        <picker
-          :range="roleNames"
-          :value="roleIndex"
-          @change="onRoleChange"
-        >
-          <view class="form-picker" :class="{ 'picker-placeholder': newForm.roleId === null }">
-            {{ newForm.roleId !== null ? roleNames[roleIndex] : '请选择您的身份 / 角色' }}
-            <text class="picker-arrow">›</text>
-          </view>
-        </picker>
-      </view>
-
-      <button
-        class="bind-btn"
-        :loading="submitting"
-        :disabled="submitting"
-        @click="handleBindNew"
-      >
-        注册并登录
-      </button>
-
-      <text class="form-hint">注册后您将以此身份使用系统，后续可直接微信一键登录</text>
-    </view>
-
-    <view class="bind-footer">
-      <text class="footer-text" @click="handleBackToLogin">返回登录页</text>
-    </view>
+    <view class="bind-footer"><text class="footer-text" @click="handleBackToLogin">返回登录页</text></view>
   </view>
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, computed } from 'vue'
-import { onLoad, onShow } from '@dcloudio/uni-app'
+import { reactive, ref } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
 import { wxBindApi } from '@/api/auth'
 import { useUserStore } from '@/stores/user'
-import type { RoleOption, WxBindResponse } from '@/types/api'
 
 const userStore = useUserStore()
 const submitting = ref(false)
-const bindMode = ref<'existing' | 'new'>('existing')
 const showExistingPwd = ref(false)
+const existingForm = reactive({ username: '', password: '' })
 
-// 角色数据
-const availableRoles = ref<RoleOption[]>([])
-const roleNames = computed(() => availableRoles.value.map(r => r.roleName))
-const roleIndex = ref(0)
-
-// 绑定已有账号表单
-const existingForm = reactive({
-  username: '',
-  password: '',
-})
-
-// 注册新账号表单
-const newForm = reactive({
-  nickname: '',
-  roleId: null as number | null,
-})
-
-/** 页面入口守卫 + 加载角色数据 */
-onLoad(() => {
-  const rolesJson = uni.getStorageSync('wxAvailableRoles') || '[]'
-  try {
-    availableRoles.value = JSON.parse(rolesJson)
-  } catch {
-    availableRoles.value = []
-  }
-  if (availableRoles.value.length > 0) {
-    newForm.roleId = availableRoles.value[0].roleId
-  }
-})
-
-/** 页面显示时检查 tempToken */
 onShow(() => {
+  showExistingPwd.value = false
+  if (!uni.getStorageSync('wxTempToken')) {
+    uni.showToast({ title: '绑定凭证已失效，请重新微信登录', icon: 'none' })
+    uni.reLaunch({ url: '/pages/login/index' })
+  }
+})
+
+async function handleBindExisting(): Promise<void> {
+  if (submitting.value) return
   const tempToken = uni.getStorageSync('wxTempToken')
   if (!tempToken) {
-    uni.showToast({ title: '请先登录', icon: 'none' })
-    setTimeout(() => uni.reLaunch({ url: '/pages/login/index' }), 800)
-  }
-})
-
-function onRoleChange(e: { detail: { value: number } }) {
-  roleIndex.value = e.detail.value
-  newForm.roleId = availableRoles.value[e.detail.value]?.roleId ?? null
-}
-
-/** 绑定已有账号 */
-async function handleBindExisting(): Promise<void> {
-  if (!existingForm.username.trim()) {
-    uni.showToast({ title: '请输入用户名', icon: 'none' })
+    uni.showToast({ title: '绑定凭证已失效，请重新微信登录', icon: 'none' })
+    uni.reLaunch({ url: '/pages/login/index' })
     return
   }
-  if (!existingForm.password) {
-    uni.showToast({ title: '请输入密码', icon: 'none' })
+  if (!existingForm.username.trim() || !existingForm.password) {
+    uni.showToast({ title: '请输入系统账号和密码', icon: 'none' })
     return
   }
-
   submitting.value = true
   try {
-    const tempToken = uni.getStorageSync('wxTempToken')
-    uni.setStorageSync('token', tempToken)
-
-    const res: WxBindResponse = await wxBindApi({
+    const res = await wxBindApi({
       bindType: 'existing',
       username: existingForm.username.trim(),
       password: existingForm.password,
+    }, tempToken)
+    userStore.login({
+      id: res.userId, username: res.username, nickname: res.nickname, roleId: res.roleId,
+      token: res.accessToken || res.token, accessToken: res.accessToken,
+      refreshToken: res.refreshToken, expiresIn: res.expiresIn, refreshExpiresIn: res.refreshExpiresIn,
+      permissions: res.permissions, dataScope: res.dataScope,
+      mustChangePassword: res.mustChangePassword, passwordExpired: res.passwordExpired,
     })
-
-    await onBindSuccess(res)
-  } catch {
-    uni.removeStorageSync('token')
-  } finally {
-    submitting.value = false
-  }
-}
-
-/** 注册新账号 */
-async function handleBindNew(): Promise<void> {
-  if (!newForm.nickname.trim()) {
-    uni.showToast({ title: '请输入昵称', icon: 'none' })
-    return
-  }
-  if (newForm.roleId === null) {
-    uni.showToast({ title: '请选择身份', icon: 'none' })
-    return
-  }
-
-  submitting.value = true
-  try {
-    const tempToken = uni.getStorageSync('wxTempToken')
-    uni.setStorageSync('token', tempToken)
-
-    const res: WxBindResponse = await wxBindApi({
-      bindType: 'new',
-      nickname: newForm.nickname.trim(),
-      roleId: newForm.roleId,
-    })
-
-    await onBindSuccess(res)
-  } catch {
-    uni.removeStorageSync('token')
-  } finally {
-    submitting.value = false
-  }
-}
-
-/** 绑定/注册成功后的统一处理 */
-async function onBindSuccess(res: WxBindResponse): Promise<void> {
-  userStore.login({
-    id: res.userId,
-    username: res.username,
-    nickname: res.nickname,
-    roleId: res.roleId,
-    token: res.accessToken || res.token,
-    accessToken: res.accessToken,
-    refreshToken: res.refreshToken,
-    expiresIn: res.expiresIn,
-    refreshExpiresIn: res.refreshExpiresIn,
-    permissions: res.permissions,
-    dataScope: res.dataScope,
-    mustChangePassword: res.mustChangePassword,
-    passwordExpired: res.passwordExpired,
-  })
-
-  await userStore.refreshProfile(res.accessToken || res.token)
-
-  uni.removeStorageSync('wxTempToken')
-  uni.removeStorageSync('wxUserId')
-  uni.removeStorageSync('wxAvailableRoles')
-
-  uni.showToast({ title: '绑定成功', icon: 'success', duration: 1000 })
-  setTimeout(() => {
+    uni.removeStorageSync('wxTempToken')
+    uni.removeStorageSync('wxUserId')
+    uni.removeStorageSync('wxAvailableRoles')
+    existingForm.password = ''
+    if (res.mustChangePassword === 1 || res.passwordExpired === true) {
+      uni.reLaunch({ url: '/pages/security-block/index' })
+      return
+    }
+    try {
+      await userStore.refreshProfile(res.accessToken || res.token)
+    } catch {
+      // 绑定响应已带身份权限；临时网络问题不阻止进入首页。
+      if (!userStore.getAccessToken()) {
+        userStore.logout()
+        uni.reLaunch({ url: '/pages/login/index' })
+        return
+      }
+    }
+    uni.showToast({ title: '绑定成功', icon: 'success' })
     uni.reLaunch({ url: '/pages/home/index' })
-  }, 1000)
+  } catch {
+    // 请求层展示错误；绑定失败保留临时凭证和表单，允许重试。
+  } finally {
+    submitting.value = false
+  }
 }
 
-/** 返回登录页 */
 function handleBackToLogin(): void {
+  if (submitting.value) return
   uni.removeStorageSync('wxTempToken')
   uni.removeStorageSync('wxUserId')
   uni.removeStorageSync('wxAvailableRoles')
@@ -401,6 +232,9 @@ function handleBackToLogin(): void {
 }
 
 .password-toggle {
+  margin: 0;
+  border: none;
+  background: transparent;
   position: absolute;
   right: 8rpx;
   top: 50%;

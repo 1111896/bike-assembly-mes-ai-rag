@@ -40,6 +40,10 @@ public class WechatServiceImpl implements WechatService {
 
     @Override
     public String code2Session(String code) {
+        if (wechatProps.getAppid() == null || wechatProps.getAppid().isBlank()
+                || wechatProps.getSecret() == null || wechatProps.getSecret().isBlank()) {
+            throw new BaseException("微信登录暂不可用，请联系管理员配置小程序 AppID 和 AppSecret，或使用账号密码登录");
+        }
         String url = CODE2SESSION_URL
                 .replace("{appid}", wechatProps.getAppid())
                 .replace("{secret}", wechatProps.getSecret())

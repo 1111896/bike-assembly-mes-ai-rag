@@ -12,12 +12,45 @@ security:
   - AdminToken: []
 components:
   securitySchemes:
+    AppToken:
+      type: apiKey
+      in: header
+      name: token
+      description: App专属签名密钥签发的正式Access Token，不接受管理端或首次绑定临时凭据
     AdminToken:
       type: apiKey
       in: header
       name: token
       description: JWT 管理端令牌，登录接口返回
   schemas:
+    ScanResolveDTO:
+      type: object
+      required: [content]
+      properties:
+        content:
+          type: string
+          minLength: 1
+          maxLength: 256
+          description: BIKE-MES:1:WORK_ORDER:<正整数ID>，或完整工单编号条形码；不接受URL、页面路径或凭据。
+    WorkOrderQrCodeVO:
+      type: object
+      required: [workOrderId, workOrderNo, content]
+      properties:
+        workOrderId: {type: integer, format: int64}
+        workOrderNo: {type: string}
+        content: {type: string, description: '标准协议 BIKE-MES:1:WORK_ORDER:<ID>，不是登录凭据'}
+    ScanResolveVO:
+      type: object
+      required: [businessType, workOrderId, workOrderNo, actions, pendingInspectionCount]
+      properties:
+        businessType: {type: string, enum: [WORK_ORDER]}
+        workOrderId: {type: integer, format: int64}
+        workOrderNo: {type: string}
+        actions:
+          type: array
+          items: {type: string, enum: [WORK_ORDER_DETAIL, WORK_PROCESS, INSPECTION_PENDING]}
+          description: 后端校验现有权限及数据归属后返回；前端只映射固定页面，后续业务接口仍独立鉴权。
+        pendingInspectionCount: {type: integer, format: int64, minimum: 0}
     Result:
       type: object
       description: 统一响应包装
@@ -115,9 +148,11 @@ components:
           description: 微信头像 URL（可选）
     WxBindDTO:
       type: object
-      description: 微信账号绑定请求
+      description: 验证并绑定已有系统账号；不支持自行注册或选择角色
       required:
         - bindType
+        - username
+        - password
       properties:
         bindType:
           type: string
@@ -1161,6 +1196,10 @@ components:
         workOrderId:
           type: integer
           format: int64
+        workOrderNo:
+          type: string
+          nullable: true
+          description: 列表中已授权质检任务关联的工单编号，供小程序展示和搜索
         processId:
           type: integer
           format: int64
@@ -2039,6 +2078,114 @@ tags:
   - name: message-test
     description: RabbitMQ 消息测试
 paths:
+  /admin/pro-work-order/{id}/qr-code:
+    get:
+      tags: [生产工单]
+      summary: 获取真实工单二维码元数据
+      description: 需要 admin:work-order:view。由前端本地生成并下载二维码PNG，不写数据库。
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '200':
+          description: code=1成功；46003工单不存在或已删除
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Result'}
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/WorkOrderQrCodeVO'}
+        '401': {description: 登录失效}
+        '403': {description: 缺少工单查看权限}
+  /app/scan/resolve:
+    post:
+      security: [{AppToken: []}]
+      tags: [小程序工单扫码]
+      summary: 解析工单码并返回允许的业务入口
+      description: |
+        正式App登录态。按工单查看/工序查看/质检查看各自权限与归属计算入口。
+        纯质检账号无需生产工单查看权限。只定位，不开工、报工、领取或确认。
+        未领取待检任务需 app:inspection:view-pending；他人领取任务不因扫码而放行。
+        46001码无效；46002类型或版本不支持；46003工单不存在；46004暂无可访问待检任务。
+        业务错误使用项目既有Result包装和msg；401/403仍使用对应HTTP状态。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ScanResolveDTO'}
+      responses:
+        '200':
+          description: Result成功或明确业务错误
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Result'}
+                  - type: object
+                    properties:
+                      data: {$ref: '#/components/schemas/ScanResolveVO'}
+        '401': {description: 请重新登录}
+        '403': {description: 您无权访问该工单的任务}
+  /app/pro-work-order/list:
+    get:
+      security: [{AppToken: []}]
+      tags: [小程序生产工单]
+      summary: 工单列表
+      description: 需要app:work-order:view；all额外需要view-all；mine按当前执行人过滤。
+      parameters:
+        - {name: scope, in: query, schema: {type: string, enum: [mine, all], default: mine}}
+        - {name: workOrderNo, in: query, schema: {type: string}}
+        - {name: orderNo, in: query, schema: {type: string}}
+        - {name: productName, in: query, schema: {type: string}}
+      responses:
+        '200': {description: 'Result<List<ProWorkOrderVO>>，code=1成功'}
+        '401': {description: 登录失效}
+        '403': {description: 无查看权限}
+  /app/pro-work-order/{id}:
+    get:
+      security: [{AppToken: []}]
+      tags: [小程序生产工单]
+      summary: 真实工单详情
+      description: 需要app:work-order:view，并校验本人执行工单或view-all。
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        '200': {description: 'Result<ProWorkOrderVO>，不存在返回明确业务错误'}
+        '401': {description: 登录失效}
+        '403': {description: 权限或归属不足}
+  /app/pro-work-process/list:
+    get:
+      security: [{AppToken: []}]
+      tags: [小程序生产工序]
+      summary: 工序列表及扫码工单定位
+      description: 需要app:work-process:view；all需要view-all，mine按工单执行人过滤。工单条件在SQL分页前生效。
+      parameters:
+        - {name: scope, in: query, schema: {type: string, enum: [mine, all], default: mine}}
+        - {name: workOrderId, in: query, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '200': {description: 'Result<List<ProWorkProcessVO>>'}
+        '401': {description: 登录失效}
+        '403': {description: 权限或归属不足}
+  /app/qms-inspection/list:
+    get:
+      security: [{AppToken: []}]
+      tags: [小程序质量检验]
+      summary: 可访问质检任务列表及扫码工单定位
+      description: |
+        需要app:inspection:view；all需view-all，pending需view-pending。
+        mine返回本人领取、本人工单未领取的任务；只有view-pending可额外读取其他工单未领取待检池。
+        工单、工序、状态条件在SQL分页前生效，不依赖生产工单查看权限。
+        相比旧实现，mine不再无条件包含未领取任务，属于权限范围修正。
+      parameters:
+        - {name: scope, in: query, schema: {type: string, enum: [mine, pending, all], default: mine}}
+        - {name: workOrderId, in: query, schema: {type: integer, format: int64, minimum: 1}}
+        - {name: processId, in: query, schema: {type: integer, format: int64, minimum: 1}}
+        - {name: status, in: query, schema: {type: string, enum: ['0', '1', '2']}}
+      responses:
+        '200': {description: 'Result<List<QmsInspectionVO>>，workOrderNo由已授权任务关联补充'}
+        '401': {description: 登录失效}
+        '403': {description: 权限或scope不足}
   /admin/health:
     get:
       tags:
@@ -2132,7 +2279,7 @@ paths:
       tags:
         - app-auth
       summary: 微信小程序登录
-      description: 小程序调用 wx.login 获取 code 后换取双 Token。已绑定用户返回完整会话，新用户返回临时 Token。
+      description: 小程序调用 wx.login 获取 code 后换取双 Token。已绑定系统账号的用户按其数据库角色返回完整会话；未绑定用户只返回5分钟临时凭据，需验证并绑定已有系统账号。
       security: []
       requestBody:
         required: true
@@ -2157,7 +2304,7 @@ paths:
       tags:
         - app-auth
       summary: 微信账号绑定/注册
-      description: 绑定已有管理端账号或注册新账号，成功后返回双 Token。
+      description: 验证已有系统账号密码后绑定微信，身份和权限沿用系统账号；拒绝注册选角色，成功后返回双 Token。
       security: []
       parameters:
         - in: header

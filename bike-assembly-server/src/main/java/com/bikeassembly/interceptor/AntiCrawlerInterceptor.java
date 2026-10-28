@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.util.List;
@@ -15,6 +16,7 @@ import java.util.List;
  * 登录和 AI 接口采用更严格阈值；Redis 故障时放行并记录告警。
  */
 @Slf4j
+@Component
 public class AntiCrawlerInterceptor implements HandlerInterceptor {
     private final RedisService redisService;
     private final AntiCrawlerProperties properties;
@@ -30,15 +32,16 @@ public class AntiCrawlerInterceptor implements HandlerInterceptor {
         if (!properties.isEnabled() || !isProtected(request.getRequestURI())) {
             return true;
         }
-        if (!redisService.isAvailable()) {
-            log.warn("反爬限流暂时降级：Redis 不可用，path={}", request.getRequestURI());
-            return true;
-        }
         String path = request.getRequestURI();
         String ip = clientIp(request);
         int limit = limitFor(path);
         String key = "anti-crawler:" + safe(ip) + ":" + safe(path);
         long count = redisService.increment(key);
+        // RedisService约定自增失败返回-1，按现有降级契约放行。
+        if (count < 0) {
+            log.warn("反爬限流暂时降级：Redis 不可用，path={}", path);
+            return true;
+        }
         if (count == 1) {
             redisService.expire(key, Duration.ofSeconds(properties.getWindowSeconds()));
         }

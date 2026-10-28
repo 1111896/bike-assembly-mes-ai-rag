@@ -12,6 +12,9 @@ import java.math.BigDecimal;
 @Mapper
 public interface ProWorkProcessMapper extends BaseMapper<ProWorkProcess> {
 
+    IPage<ProWorkProcess> selectAppPageByCondition(Page<ProWorkProcess> page,
+            @Param("assigneeUserId") Long assigneeUserId, @Param("workOrderId") Long workOrderId);
+
     /**
      * 分页查询工序记录（含操作员姓名，LEFT JOIN sys_user）。
      * assigneeUserId 不为 null 时过滤工单指派执行人。
