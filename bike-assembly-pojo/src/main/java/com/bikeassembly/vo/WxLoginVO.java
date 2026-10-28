@@ -14,8 +14,8 @@ import java.util.List;
  *
  * status 含义：
  *   1 — 完整登录成功（返回双 Token + 用户信息）
- *   2 — 用户已存在但无角色（返回 temp token，前端需引导选角色）
- *   3 — 新用户（返回 temp token，前端需引导绑定或注册）
+ *   2 — 旧协议保留状态
+ *   3 — 未绑定系统账号，仅返回临时凭据，需验证并绑定已有账号
  */
 @Data
 @Builder
@@ -25,7 +25,7 @@ public class WxLoginVO implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
-    /** 登录状态：1=成功 2=需选角色 3=需绑定 */
+    /** 登录状态：1=成功 2=旧协议保留 3=需绑定已有账号 */
     private Integer status;
 
     // ========== status=1 字段 ==========
@@ -67,7 +67,7 @@ public class WxLoginVO implements Serializable {
     /** 临时 token（用于后续绑定接口鉴权，5 分钟有效） */
     private String tempToken;
 
-    /** 可用角色列表（供前端角色选择器使用） */
+    /** 旧协议兼容字段；不再允许自行选择角色，始终为空 */
     private List<RoleOption> availableRoles;
 
     /** 用户信息（status=1 时返回） */

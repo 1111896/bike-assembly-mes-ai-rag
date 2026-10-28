@@ -43,48 +43,12 @@
 <script setup lang="ts">
 import { activeTabIndex, switchToTab } from '@/stores/tabBar'
 
-/** 防重复扫码 */
-let isScanning = false
+import { createWorkOrderScanner } from '@/utils/workOrderScan'
+
+const handleScan = createWorkOrderScanner()
 
 function switchTo(index: number): void {
   switchToTab(index)
-}
-
-function handleScan(): void {
-  if (isScanning) return
-  isScanning = true
-
-  uni.scanCode({
-    onlyFromCamera: true,
-    scanType: ['barCode'],
-    success: (res) => {
-      const barcode = String(res.result)
-      uni.showModal({
-        title: '扫码结果',
-        content: `条码内容：${barcode}`,
-        confirmText: '复制条码',
-        cancelText: '关闭',
-        success: (modalRes) => {
-          if (modalRes.confirm) {
-            uni.setClipboardData({
-              data: barcode,
-              success: () => {
-                uni.showToast({ title: '已复制', icon: 'success', duration: 1500 })
-              },
-            })
-          }
-        },
-      })
-    },
-    fail: (err) => {
-      if (!err.errMsg?.includes('cancel')) {
-        uni.showToast({ title: '扫码失败，请重试', icon: 'none', duration: 2000 })
-      }
-    },
-    complete: () => {
-      isScanning = false
-    },
-  })
 }
 </script>
 

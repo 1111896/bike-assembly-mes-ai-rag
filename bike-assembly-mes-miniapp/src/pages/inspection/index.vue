@@ -20,19 +20,53 @@
       </view>
     </view>
 
-    <!-- 筛选栏 -->
     <view class="filter-bar">
-      <picker
-        class="filter-picker"
-        mode="selector"
-        :range="workOrderOptions"
-        range-key="label"
-        @change="onWorkOrderFilter"
-      >
-        <view class="filter-tag" :class="{ 'filter-tag--active': filterWorkOrderId }">
-          {{ filterWorkOrderId ? selectedWorkOrderLabel : '全部工单 ▾' }}
+      <view class="filter-heading">
+        <text class="filter-heading-title">筛选质检任务</text>
+        <button class="filter-reset" :disabled="!hasFilters" @click="resetFilters">重置</button>
+      </view>
+      <view v-if="scanWorkOrderId" class="filter-row">
+        <text class="filter-count">扫码定位：{{ selectedWorkOrderLabel }}</text>
+        <button class="filter-reset" @click="clearScanLocation">清除扫码定位</button>
+      </view>
+      <button class="work-order-trigger" @click="openWorkOrderFilter">
+        <text class="work-order-trigger-label">{{ selectedWorkOrderLabel || '全部工单' }}</text>
+        <text class="work-order-trigger-action">搜索 / 选择</text>
+      </button>
+      <view v-for="group in filterGroups" :key="group.key" class="filter-row">
+        <text class="filter-label">{{ group.label }}</text>
+        <view class="filter-options">
+          <button v-for="option in group.options" :key="option.value"
+            class="filter-option" :class="{ 'filter-option--active': filters[group.key] === option.value }"
+            :aria-pressed="filters[group.key] === option.value" @click="setFilter(group.key, option.value)">
+            {{ option.label }}
+          </button>
         </view>
-      </picker>
+      </view>
+      <text class="filter-count">符合条件 {{ filteredList.length }} 条 / 共 {{ inspectionList.length }} 条</text>
+    </view>
+
+    <view v-if="showWorkOrderFilter" class="modal-mask" @click="showWorkOrderFilter = false">
+      <view class="modal-panel order-filter-panel" @click.stop>
+        <view class="modal-header">
+          <text class="modal-title">选择工单</text>
+          <button class="order-close" @click="showWorkOrderFilter = false">关闭</button>
+        </view>
+        <view class="order-search-wrapper">
+          <input v-model="workOrderKeyword" class="order-search" placeholder="输入工单编号或工单 ID" :maxlength="80" />
+          <button v-if="workOrderKeyword" class="order-search-clear" @click="workOrderKeyword = ''">清空</button>
+        </view>
+        <scroll-view scroll-y class="order-options">
+          <button class="order-option" :class="{ 'order-option--active': !filters.workOrderId }" @click="selectWorkOrder(0)">
+            <text>全部工单</text><text class="order-count">{{ inspectionList.length }} 条质检任务</text>
+          </button>
+          <button v-for="option in searchedWorkOrders" :key="option.value" class="order-option"
+            :class="{ 'order-option--active': filters.workOrderId === option.value }" @click="selectWorkOrder(option.value)">
+            <text>{{ option.label }}</text><text class="order-count">{{ option.count }} 条质检任务</text>
+          </button>
+          <text v-if="searchedWorkOrders.length === 0" class="order-empty">没有匹配的工单，请更换关键词</text>
+        </scroll-view>
+      </view>
     </view>
 
     <!-- 加载中 -->
@@ -51,8 +85,9 @@
     <!-- 空数据 -->
     <view v-else-if="filteredList.length === 0" class="state-box">
       <image class="empty-img" src="/static/icons/empty-box.svg" mode="aspectFit" />
-      <text class="empty-title">暂无质检记录</text>
-      <text class="empty-desc">报工送检后系统会自动生成质检任务</text>
+      <text class="empty-title">{{ hasFilters ? '没有符合筛选条件的质检任务' : '暂无质检记录' }}</text>
+      <text class="empty-desc">{{ scanWorkOrderId ? '当前工单暂无符合条件的质检任务，可调整筛选或清除扫码定位' : hasFilters ? '请调整筛选条件或重置后查看全部任务' : '报工送检后系统会自动生成质检任务' }}</text>
+      <button v-if="hasFilters" class="empty-reset" @click="resetFilters">重置筛选</button>
     </view>
 
     <!-- 质检列表 -->
@@ -230,14 +265,14 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
-import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
+import { onLoad, onShow, onPullDownRefresh } from '@dcloudio/uni-app'
 import { useUserStore } from '@/stores/user'
-import { hasPermission, hasAllDataScope } from '@/utils/permission'
+import { hasPermission } from '@/utils/permission'
+import { parsePositiveSafeId } from '@/utils/workOrderScan'
 import {
   getInspectionListApi, getInspectionItemListApi,
   enterInspectionResultApi, confirmInspectionApi,
 } from '@/api/inspection'
-import { getWorkOrderListApi } from '@/api/workOrder'
 import { getBaseProcessListApi } from '@/api/reference'
 import {
   getInspectionResultLabel,
@@ -249,22 +284,33 @@ import type {
   QmsInspectionItemVO,
   InspectionDetailItem,
 } from '@/types/inspection'
-import type { WorkOrderVO } from '@/types/workOrder'
+import { filterInspections, getInspectionWorkOrders, type InspectionFilters } from '@/utils/inspectionFilters'
 import type { BaseProcessVO } from '@/types/reference'
 
 const userStore = useUserStore()
 
 const loading = ref(false)
 const loadError = ref('')
+const paramError = ref('')
+const scanWorkOrderId = ref<number | null>(null)
 const submitting = ref(false)
+let fetchGeneration = 0
 
 const inspectionList = ref<QmsInspectionVO[]>([])
-const workOrderList = ref<WorkOrderVO[]>([])
 const processRefs = ref<BaseProcessVO[]>([])
 const inspectionItems = ref<QmsInspectionItemVO[]>([])
 const inspectionItemsLoaded = ref(false)
 
-const filterWorkOrderId = ref<number>(0)
+const filters = reactive<InspectionFilters>({ workOrderId: 0, stage: '', confirmation: '', result: '' })
+const showWorkOrderFilter = ref(false)
+const workOrderKeyword = ref('')
+type FilterKey = 'stage' | 'confirmation' | 'result'
+const filterGroups: Array<{ key: FilterKey; label: string; options: Array<{ value: string; label: string }> }> = [
+  { key: 'stage', label: '质检状态', options: [{ value: '', label: '全部' }, { value: 'pending', label: '待质检' }, { value: 'inspected', label: '已质检' }] },
+  { key: 'confirmation', label: '确认状态', options: [{ value: '', label: '全部' }, { value: 'unconfirmed', label: '未确认' }, { value: 'confirmed', label: '已确认' }] },
+  { key: 'result', label: '检验结果', options: [{ value: '', label: '全部' }, { value: 'P', label: '合格' }, { value: 'F', label: '不合格' }] },
+]
+const hasFilters = computed(() => !!(filters.workOrderId || filters.stage || filters.confirmation || filters.result))
 const expandedIds = ref(new Set<number>())
 
 // 当前操作的质检单
@@ -286,11 +332,7 @@ const summary = computed(() => {
 })
 
 const filteredList = computed(() => {
-  let list = inspectionList.value
-  if (filterWorkOrderId.value) {
-    list = list.filter((i) => i.workOrderId === filterWorkOrderId.value)
-  }
-  return [...list].sort((a, b) => {
+  return filterInspections(inspectionList.value, filters).sort((a, b) => {
     if (a.inspectionTime && b.inspectionTime) {
       return b.inspectionTime.localeCompare(a.inspectionTime)
     }
@@ -298,17 +340,12 @@ const filteredList = computed(() => {
   })
 })
 
-const workOrderOptions = computed(() =>
-  workOrderList.value.map((wo) => ({
-    label: `${wo.workOrderNo}`,
-    value: wo.workOrderId,
-  })),
-)
-
-const selectedWorkOrderLabel = computed(() => {
-  const wo = workOrderList.value.find((w) => w.workOrderId === filterWorkOrderId.value)
-  return wo ? wo.workOrderNo : ''
+const workOrderOptions = computed(() => getInspectionWorkOrders(inspectionList.value))
+const searchedWorkOrders = computed(() => {
+  const keyword = workOrderKeyword.value.trim().toLowerCase()
+  return workOrderOptions.value.filter((option) => !keyword || option.label.toLowerCase().includes(keyword) || String(option.value).includes(keyword))
 })
+const selectedWorkOrderLabel = computed(() => workOrderOptions.value.find((option) => option.value === filters.workOrderId)?.label || (filters.workOrderId ? `工单 #${filters.workOrderId}` : ''))
 
 const overallResult = computed(() => {
   const selected = itemResults.value.filter((r) => !!r)
@@ -323,6 +360,19 @@ const canSubmitResult = computed(() => {
     return overallResult.value === 'P' || overallResult.value === 'F'
   }
   return overallManual.value === 'P' || overallManual.value === 'F'
+})
+
+onLoad((options) => {
+  if (options?.workOrderId === undefined) return
+  const id = parsePositiveSafeId(options.workOrderId)
+  if (id === null) {
+    paramError.value = '工单 ID 格式错误，请重新扫码'
+    loadError.value = paramError.value
+    return
+  }
+  scanWorkOrderId.value = id
+  filters.workOrderId = id
+  if (options?.stage === 'pending') filters.stage = 'pending'
 })
 
 onShow(() => {
@@ -343,31 +393,36 @@ onPullDownRefresh(() => {
 })
 
 async function fetchData(): Promise<void> {
+  const generation = ++fetchGeneration
+  if (paramError.value || !userStore.isLoggedIn || !hasPermission('app:inspection:view')) return
+  const requestWorkOrderId = scanWorkOrderId.value ?? undefined
+  const requestStatus = requestWorkOrderId && filters.stage === 'pending' ? '0' : undefined
+  // 质检员用 inspection:view-all 查全部质检任务。
+  const inspScope = hasPermission('app:inspection:view-all') ? 'all' : 'mine'
   loading.value = true
   loadError.value = ''
   try {
-    // 质检员用 inspection:view-all 查全部质检任务
-    const inspScope = hasPermission('app:inspection:view-all') ? 'all' : 'mine'
-    // 工单列表用于筛选下拉，质检员如无 work-order:view-all 退化为 mine
-    const woScope = hasPermission('app:work-order:view-all') ? 'all' : 'mine'
-    const [inspections, orders, processes] = await Promise.all([
-      getInspectionListApi(undefined, inspScope),
-      getWorkOrderListApi(woScope),
+    const [inspections, processes] = await Promise.all([
+      getInspectionListApi(requestWorkOrderId, inspScope, requestStatus),
       getBaseProcessListApi(),
     ])
+    if (generation !== fetchGeneration) return
     inspectionList.value = inspections
-    workOrderList.value = orders
     processRefs.value = processes
-  } catch {
-    loadError.value = '数据加载失败，请检查网络后重试'
+    if (requestWorkOrderId === undefined && filters.workOrderId && !workOrderOptions.value.some((option) => option.value === filters.workOrderId)) {
+      filters.workOrderId = 0
+    }
+  } catch (error) {
+    if (generation === fetchGeneration) {
+      loadError.value = error instanceof Error ? error.message : '数据加载失败，请检查网络后重试'
+    }
   } finally {
-    loading.value = false
+    if (generation === fetchGeneration) loading.value = false
   }
 }
 
 function getWorkOrderNo(workOrderId: number): string {
-  const wo = workOrderList.value.find((w) => w.workOrderId === workOrderId)
-  return wo ? wo.workOrderNo : `工单#${workOrderId}`
+  return workOrderOptions.value.find((option) => option.value === Number(workOrderId))?.label || `工单 #${workOrderId}`
 }
 
 function getProcessName(processId: number | null): string {
@@ -401,9 +456,37 @@ function toggleExpand(inspectionId: number): void {
   expandedIds.value = next
 }
 
-function onWorkOrderFilter(e: { detail: { value: number } }): void {
-  const idx = e.detail.value
-  filterWorkOrderId.value = idx >= 0 ? workOrderOptions.value[idx]?.value ?? 0 : 0
+function openWorkOrderFilter(): void {
+  workOrderKeyword.value = ''
+  showWorkOrderFilter.value = true
+}
+
+function selectWorkOrder(workOrderId: number): void {
+  // 扫码定位只能通过明确的清除操作解除，避免空态或选择器意外展示其他工单。
+  if (scanWorkOrderId.value && workOrderId !== scanWorkOrderId.value) {
+    uni.showToast({ title: '请先清除扫码定位，再选择其他工单', icon: 'none' })
+    return
+  }
+  filters.workOrderId = workOrderId
+  showWorkOrderFilter.value = false
+}
+
+function setFilter(key: FilterKey, value: string): void {
+  if (key === 'stage' && (value === '' || value === 'pending' || value === 'inspected')) filters.stage = value
+  if (key === 'confirmation' && (value === '' || value === 'unconfirmed' || value === 'confirmed')) filters.confirmation = value
+  if (key === 'result' && (value === '' || value === 'P' || value === 'F')) filters.result = value
+  if (key === 'stage' && scanWorkOrderId.value) fetchData()
+}
+
+function resetFilters(): void {
+  Object.assign(filters, { workOrderId: scanWorkOrderId.value ?? 0, stage: '', confirmation: '', result: '' })
+  if (scanWorkOrderId.value) fetchData()
+}
+
+function clearScanLocation(): void {
+  scanWorkOrderId.value = null
+  filters.workOrderId = 0
+  fetchData()
 }
 
 // ==================== 录入检验结果 ====================
@@ -541,7 +624,8 @@ async function handleConfirm(insp: QmsInspectionVO): Promise<void> {
   background: #ffffff;
   padding: 12rpx 28rpx 20rpx;
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  gap: 18rpx;
 }
 
 .filter-picker {
@@ -1079,4 +1163,26 @@ async function handleConfirm(insp: QmsInspectionVO): Promise<void> {
   font-size: 24rpx;
   color: #d97706;
 }
+.filter-heading { display: flex; align-items: center; justify-content: space-between; }
+.filter-heading-title { font-size: 28rpx; font-weight: 600; color: #172033; }
+.filter-reset, .order-close, .order-search-clear, .empty-reset { margin: 0; padding: 12rpx 18rpx; background: transparent; color: #1d4ed8; font-size: 26rpx; }
+.filter-reset[disabled] { color: #64748b; opacity: .6; }
+.work-order-trigger { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 88rpx; padding: 16rpx 22rpx; margin: 0; border: 1rpx solid #dbe3ee; border-radius: 14rpx; background: #f8fafd; text-align: left; }
+.work-order-trigger-label { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 28rpx; color: #172033; }
+.work-order-trigger-action { margin-left: 16rpx; flex-shrink: 0; font-size: 24rpx; color: #1d4ed8; }
+.filter-row { display: flex; align-items: center; gap: 14rpx; }
+.filter-label { flex-shrink: 0; color: #475569; font-size: 24rpx; }
+.filter-options { display: flex; flex: 1; min-width: 0; flex-wrap: wrap; gap: 10rpx; }
+.filter-option { margin: 0; padding: 12rpx 18rpx; min-height: 72rpx; border-radius: 12rpx; background: #eff3f8; color: #475569; font-size: 26rpx; }
+.filter-option--active { background: #e8f0ff; color: #1d4ed8; font-weight: 600; box-shadow: inset 0 0 0 2rpx #2563eb; }
+.filter-count { color: #475569; font-size: 24rpx; }
+.order-filter-panel { max-height: 78vh; }
+.order-search-wrapper { display: flex; align-items: center; margin: 24rpx 28rpx; border-radius: 14rpx; background: #f3f6fb; }
+.order-search { flex: 1; min-width: 0; height: 88rpx; padding: 0 22rpx; font-size: 28rpx; }
+.order-options { height: 52vh; min-height: 0; }
+.order-option { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; width: 100%; min-height: 100rpx; margin: 0; padding: 24rpx 32rpx; border-radius: 0; border-bottom: 1rpx solid #edf1f6; background: #fff; text-align: left; color: #172033; font-size: 28rpx; }
+.order-option > text:first-child { flex: 1; min-width: 0; overflow-wrap: break-word; }
+.order-option--active { background: #e8f0ff; color: #1d4ed8; font-weight: 600; }
+.order-count { flex-shrink: 0; color: #475569; font-size: 24rpx; }
+.order-empty { display: block; padding: 40rpx 28rpx; color: #475569; text-align: center; font-size: 26rpx; }
 </style>

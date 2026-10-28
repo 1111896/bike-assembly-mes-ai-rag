@@ -11,11 +11,12 @@ import type { QmsInspectionVO, QmsInspectionItemVO, EnterInspectionResultDTO } f
  *
  * 支持按工单 ID 筛选，不传则获取全部。
  */
-export function getInspectionListApi(workOrderId?: number, scope: string = 'mine'): Promise<QmsInspectionVO[]> {
+export function getInspectionListApi(workOrderId?: number, scope: string = 'mine', status?: '0' | '1' | '2'): Promise<QmsInspectionVO[]> {
   let url = `/app/qms-inspection/list?scope=${encodeURIComponent(scope)}`
   if (workOrderId) {
     url += `&workOrderId=${workOrderId}`
   }
+  if (status !== undefined) url += `&status=${encodeURIComponent(status)}`
   return http.get<QmsInspectionVO[]>(url, { showLoading: false })
 }
 

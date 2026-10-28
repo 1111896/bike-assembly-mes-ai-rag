@@ -84,7 +84,7 @@ export interface UserProfileVO {
 // ==================== 微信登录 ====================
 
 /** 微信登录响应 - 对应后端 WxLoginVO
- *  status: 1=完整登录 2=需选角色 3=需绑定 */
+ *  status: 1=完整登录 2=旧协议保留 3=需绑定已有系统账号 */
 export interface WxLoginResponse {
   status: number
   // status=1 (完整登录)
@@ -127,13 +127,9 @@ export interface RoleOption {
 
 /** 微信绑定请求 - 对应后端 WxBindDTO */
 export interface WxBindRequest {
-  bindType: 'existing' | 'new'
-  // bindType=existing
-  username?: string
-  password?: string
-  // bindType=new
-  nickname?: string
-  roleId?: number
+  bindType: 'existing'
+  username: string
+  password: string
 }
 
 /** 微信绑定响应 - 对应后端 WxBindVO */

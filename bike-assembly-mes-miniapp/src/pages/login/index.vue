@@ -1,6 +1,6 @@
 <template>
   <view class="login-page">
-    <view class="login-hero">
+    <view class="login-hero" :style="{ paddingTop: contentTop + 'px' }">
       <view class="hero-grid" />
       <view class="hero-circle hero-circle--one" />
       <view class="hero-circle hero-circle--two" />
@@ -40,10 +40,10 @@
         <text class="form-label">密码</text>
         <view class="input-wrapper">
           <image class="input-icon" src="/static/icons/lock.svg" mode="aspectFit" />
-          <input class="form-input" v-model="form.password" :type="showPassword ? 'text' : 'password'" placeholder="请输入密码" placeholder-style="color: #a7b1c2" :disabled="submitting" />
-          <view class="password-eye" @click="showPassword = !showPassword">
+          <input class="form-input" v-model="form.password" type="text" :password="!showPassword" placeholder="请输入密码" placeholder-style="color: #a7b1c2" :disabled="submitting" />
+          <button class="password-eye" :aria-label="showPassword ? '隐藏密码' : '显示密码'" :disabled="submitting" @tap.stop="showPassword = !showPassword">
             <image class="eye-icon" :src="showPassword ? '/static/icons/eye-open.svg' : '/static/icons/eye-closed.svg'" mode="aspectFit" />
-          </view>
+          </button>
         </view>
       </view>
 
@@ -71,10 +71,13 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { appLoginApi, loginApi, wxLoginApi } from '@/api/auth'
+import { appLoginApi, wxLoginApi } from '@/api/auth'
 import { useUserStore } from '@/stores/user'
 import type { LoginRequest, WxLoginResponse } from '@/types/api'
 
+import { getCustomContentTop } from '@/utils/customNavigation'
+
+const contentTop = ref(getCustomContentTop())
 const userStore = useUserStore()
 const submitting = ref(false)
 const showPassword = ref(false)
@@ -85,13 +88,21 @@ const form = reactive<LoginRequest>({
 })
 
 /** 已登录用户直接跳转首页 */
-onShow(() => {
+onShow(async () => {
+  contentTop.value = getCustomContentTop()
+  showPassword.value = false
   if (userStore.isLoggedIn) {
-    uni.reLaunch({ url: '/pages/home/index' })
+    try {
+      await userStore.refreshProfile()
+      uni.reLaunch({ url: '/pages/home/index' })
+    } catch {
+      userStore.logout()
+    }
   }
 })
 
 async function handleLogin(): Promise<void> {
+  if (submitting.value) return
   if (!form.username.trim()) {
     uni.showToast({ title: '请输入用户名', icon: 'none' })
     return
@@ -144,14 +155,17 @@ async function handleLogin(): Promise<void> {
 
 /** 微信一键登录 */
 async function handleWxLogin(): Promise<void> {
+  if (submitting.value) return
+  // #ifndef MP-WEIXIN
+  uni.showToast({ title: '请在微信小程序中使用微信登录', icon: 'none' })
+  return;
+  // #endif
   submitting.value = true
   try {
     // 1. 调用微信登录获取临时 code
-    console.log('[wx-login] 开始调用 uni.login...')
     let loginRes: UniApp.LoginRes
     try {
-      loginRes = await uni.login({ provider: 'weixin' })
-      console.log('[wx-login] uni.login 成功，code 前缀:', loginRes.code?.substring(0, 10))
+      loginRes = await uni.login({ provider: 'weixin', timeout: 10000 })
     } catch (loginErr: any) {
       console.error('[wx-login] uni.login 失败:', loginErr)
       uni.showToast({ title: '微信登录初始化失败，请检查小程序 AppID 配置', icon: 'none', duration: 3000 })
@@ -165,9 +179,7 @@ async function handleWxLogin(): Promise<void> {
     }
 
     // 2. 调用后端 wx-login 接口
-    console.log('[wx-login] 正在调用后端 /app/user/wx-login...')
     const res: WxLoginResponse = await wxLoginApi({ code: loginRes.code })
-    console.log('[wx-login] 后端返回 status:', res.status)
 
     if (res.status === 1) {
       userStore.login({
@@ -203,12 +215,14 @@ async function handleWxLogin(): Promise<void> {
       setTimeout(() => {
         uni.reLaunch({ url: '/pages/home/index' })
       }, 1000)
-    } else {
-      console.log('[wx-login] 需要绑定账号，status:', res.status)
+    } else if ((res.status === 2 || res.status === 3) && res.tempToken) {
+      userStore.logout()
       uni.setStorageSync('wxTempToken', res.tempToken)
       uni.setStorageSync('wxUserId', res.userId)
       uni.setStorageSync('wxAvailableRoles', JSON.stringify(res.availableRoles || []))
       uni.navigateTo({ url: '/pages/account-bind/index' })
+    } else {
+      uni.showToast({ title: '微信登录响应不完整，请重新登录', icon: 'none' })
     }
   } catch (err: any) {
     // 这里捕获的是 wxLoginApi（HTTP 请求层）已经展示过 toast 的错误
@@ -252,8 +266,8 @@ async function handleWxLogin(): Promise<void> {
 .input-wrapper { display: flex; align-items: center; overflow: hidden; border: 2rpx solid #e5ebf3; border-radius: 18rpx; background: #f8fafd; transition: all .2s ease; }
 .input-wrapper:focus-within { border-color: #2563eb; background: #fff; box-shadow: 0 0 0 6rpx rgba(37,99,235,.08); }
 .input-icon { width: 34rpx; height: 34rpx; margin-left: 24rpx; flex-shrink: 0; opacity: .5; }
-.form-input { flex: 1; height: 94rpx; padding: 0 20rpx; background: transparent; color: #172033; font-size: 29rpx; }
-.password-eye { display: flex; align-items: center; justify-content: center; width: 68rpx; height: 94rpx; flex-shrink: 0; }
+.form-input { flex: 1; min-width: 0; height: 94rpx; padding: 0 20rpx; background: transparent; color: #172033; font-size: 29rpx; }
+.password-eye { display: flex; align-items: center; justify-content: center; width: 88rpx; height: 94rpx; flex-shrink: 0; margin: 0; padding: 0; border: none; border-radius: 0; background: transparent; }
 .eye-icon { width: 34rpx; height: 34rpx; opacity: .5; }
 .login-btn { width: 100%; height: 94rpx; margin-top: 8rpx; border: none; border-radius: 18rpx; background: linear-gradient(135deg, #2f73f2, #1d4ed8); box-shadow: 0 10rpx 24rpx rgba(37,99,235,.22); color: #fff; font-size: 30rpx; font-weight: 700; line-height: 94rpx; transition: all .18s ease; }
 .login-btn:active { transform: scale(.985); opacity: .9; }

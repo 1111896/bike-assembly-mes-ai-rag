@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.bikeassembly.constant.MessageConstant;
+import com.bikeassembly.constant.PermissionConstant;
 import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.dto.ProWorkProcessDTO;
 import com.bikeassembly.entity.BaseRoute;
@@ -222,6 +223,22 @@ public class ProWorkProcessServiceImpl extends ServiceImpl<ProWorkProcessMapper,
                 .map(this::toVO)
                 .collect(Collectors.toList());
         return PageResult.of(records, pageResult.getTotal(), pageResult.getCurrent(), pageResult.getSize());
+    }
+
+    @Override
+    public PageResult<ProWorkProcessVO> listAppProWorkProcesses(String scope, Long workOrderId) {
+        ScopeValidator.requireValid(scope, ScopeValidator.MINE_OR_ALL);
+        Long userId = BaseContext.getCurrentId();
+        if (userId == null) throw new com.bikeassembly.exception.UnauthorizedException("请先登录");
+        if (!permissionService.hasPermission(userId, PermissionConstant.APP_WORK_PROCESS_VIEW)
+                || ("all".equals(scope) && !permissionService.hasPermission(userId, PermissionConstant.APP_WORK_PROCESS_VIEW_ALL))) {
+            throw new com.bikeassembly.exception.ForbiddenException(MessageConstant.PERMISSION_DENIED);
+        }
+        if (workOrderId != null && workOrderId <= 0) throw new BaseException(400, "工单ID必须为正整数");
+        IPage<ProWorkProcess> page = proWorkProcessMapper.selectAppPageByCondition(new Page<>(1, 9999),
+                "mine".equals(scope) ? userId : null, workOrderId);
+        return PageResult.of(page.getRecords().stream().map(this::toVO).collect(Collectors.toList()),
+                page.getTotal(), page.getCurrent(), page.getSize());
     }
 
     @Override

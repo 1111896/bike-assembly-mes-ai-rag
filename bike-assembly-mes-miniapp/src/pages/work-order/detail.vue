@@ -63,8 +63,14 @@
         </view>
       </view>
 
+      <view v-if="canViewProcesses" class="section">
+        <view class="state-retry-btn" hover-class="state-retry-btn--hover" @click="enterWorkProcesses">
+          <text class="retry-text">进入工序报工</text>
+        </view>
+      </view>
+
       <!-- 工序流转记录 -->
-      <view class="section">
+      <view v-if="canViewProcesses" class="section">
         <view class="section-header">
           <text class="section-title">工序流转记录</text>
           <text class="section-count">{{ processes.length }} 条</text>
@@ -128,6 +134,8 @@
 import { computed, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { useUserStore } from '@/stores/user'
+import { hasPermission } from '@/utils/permission'
+import { getScanActionRoute, parsePositiveSafeId } from '@/utils/workOrderScan'
 import { getWorkOrderDetailApi } from '@/api/workOrder'
 import { getWorkProcessListApi } from '@/api/workProcess'
 import { getBaseItemListApi, getBaseProcessListApi, getBaseEquipmentListApi } from '@/api/reference'
@@ -138,6 +146,7 @@ import type { WorkProcessVO } from '@/types/workProcess'
 import type { BaseItemVO, BaseProcessVO, BaseEquipmentVO } from '@/types/reference'
 
 const userStore = useUserStore()
+const canViewProcesses = computed(() => hasPermission('app:work-process:view'))
 
 const loading = ref(true)
 const loadError = ref('')
@@ -169,13 +178,14 @@ onLoad((options) => {
     return
   }
 
-  workOrderId.value = Number(id)
-  if (isNaN(workOrderId.value)) {
+  const parsedId = parsePositiveSafeId(id)
+  if (parsedId === null) {
     paramError.value = '工单 ID 格式错误'
     loading.value = false
     return
   }
 
+  workOrderId.value = parsedId
   fetchDetail()
 })
 
@@ -185,10 +195,10 @@ async function fetchDetail(): Promise<void> {
   try {
     const [orderData, allProcesses, items, procList, equipList] = await Promise.all([
       getWorkOrderDetailApi(workOrderId.value),
-      getWorkProcessListApi(),
+      canViewProcesses.value ? getWorkProcessListApi(hasPermission('app:work-process:view-all') ? 'all' : 'mine', workOrderId.value) : Promise.resolve([]),
       getBaseItemListApi(),
-      getBaseProcessListApi(),
-      getBaseEquipmentListApi(),
+      canViewProcesses.value ? getBaseProcessListApi() : Promise.resolve([]),
+      canViewProcesses.value ? getBaseEquipmentListApi() : Promise.resolve([]),
     ])
 
     order.value = orderData
@@ -219,8 +229,8 @@ async function fetchDetail(): Promise<void> {
       em[e.equipmentId] = e.equipmentName
     })
     equipmentMap.value = em
-  } catch {
-    loadError.value = '数据加载失败，请检查网络后重试'
+  } catch (error) {
+    loadError.value = error instanceof Error ? error.message : '数据加载失败，请检查网络后重试'
   } finally {
     loading.value = false
   }
@@ -238,6 +248,12 @@ function getEquipmentName(equipmentId: number | null): string {
 function formatDateTime(s: string | null): string {
   if (!s) return '—'
   return s.substring(0, 16).replace('T', ' ')
+}
+
+function enterWorkProcesses(): void {
+  if (!canViewProcesses.value) return
+  const url = getScanActionRoute('WORK_PROCESS', workOrderId.value)
+  if (url) uni.navigateTo({ url })
 }
 
 function goBack(): void {

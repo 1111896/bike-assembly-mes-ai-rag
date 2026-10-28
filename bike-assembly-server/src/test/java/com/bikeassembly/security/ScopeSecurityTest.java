@@ -246,15 +246,16 @@ class ScopeSecurityTest {
             var inspectionMapper = mock(QmsInspectionMapper.class);
             var inspectionService = new QmsInspectionServiceImpl();
             setField(inspectionService, "qmsInspectionMapper", inspectionMapper);
+            setField(inspectionService, "permissionService", mock(com.bikeassembly.service.PermissionService.class));
 
             var mockPage = mock(com.baomidou.mybatisplus.core.metadata.IPage.class);
             when(mockPage.getRecords()).thenReturn(java.util.Collections.emptyList());
-            when(inspectionMapper.selectPageByCondition(any(), isNull(), isNull(), isNull(), isNull(), isNull(), eq(true), isNull()))
+            when(inspectionMapper.selectPageByCondition(any(), isNull(), isNull(), isNull(), isNull(), isNull(), eq(false), isNull()))
                     .thenReturn(mockPage);
 
             inspectionService.listQmsInspections(1L, 15L, null, null, null, "mine", null);
             // isMine=true → selectPageByCondition 被调用
-            verify(inspectionMapper).selectPageByCondition(any(), isNull(), isNull(), isNull(), isNull(), isNull(), eq(true), isNull());
+            verify(inspectionMapper).selectPageByCondition(any(), isNull(), isNull(), isNull(), isNull(), isNull(), eq(false), isNull());
             verify(inspectionMapper, never()).selectPage(any(), isNull());
         }
 

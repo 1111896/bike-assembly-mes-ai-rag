@@ -27,7 +27,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.stream.Collectors;
 
 /**
  * 小程序端质检单接口 — 查询 + 录入 + 确认，支持 scope=mine|all。
@@ -58,29 +57,9 @@ public class AppQmsInspectionController {
     @RequirePermission(PermissionConstant.APP_INSPECTION_VIEW)
     public Result<List<QmsInspectionVO>> list(@RequestParam(defaultValue = "mine") String scope,
                                                @RequestParam(required = false) Long workOrderId,
-                                               @RequestParam(required = false) Long processId) {
-        // Controller 层严格校验 scope 合法值，拒绝未知值、空字符串、空格、大小写变体
-        scope = ScopeValidator.requireValid(scope, ScopeValidator.MINE_PENDING_ALL);
-        Long userId = BaseContext.getCurrentId();
-        if ("all".equals(scope)) {
-            if (!permissionService.hasPermission(userId, PermissionConstant.APP_INSPECTION_VIEW_ALL)) {
-                throw new ForbiddenException(MessageConstant.PERMISSION_DENIED);
-            }
-        } else if ("pending".equals(scope)) {
-            if (!permissionService.hasPermission(userId, PermissionConstant.APP_INSPECTION_VIEW_PENDING)) {
-                throw new ForbiddenException(MessageConstant.PERMISSION_DENIED);
-            }
-        }
-        PageResult<QmsInspectionVO> pageResult = qmsInspectionService.listQmsInspections(
-                1L, 9999L, null, null, null, scope, null);
-        List<QmsInspectionVO> list = pageResult.getRecords();
-        if (workOrderId != null) {
-            list = list.stream().filter(v -> workOrderId.equals(v.getWorkOrderId())).collect(Collectors.toList());
-        }
-        if (processId != null) {
-            list = list.stream().filter(v -> processId.equals(v.getProcessId())).collect(Collectors.toList());
-        }
-        return Result.success(list);
+                                               @RequestParam(required = false) Long processId,
+                                               @RequestParam(required = false) String status) {
+        return Result.success(qmsInspectionService.listAppQmsInspections(scope, workOrderId, processId, status).getRecords());
     }
 
     /**

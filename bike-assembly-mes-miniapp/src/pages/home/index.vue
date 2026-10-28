@@ -1,6 +1,6 @@
 <template>
   <view class="home-page">
-    <view class="hero-area">
+    <view class="hero-area" :style="{ paddingTop: contentTop + 'px' }">
       <view class="hero-orbit hero-orbit--one" />
       <view class="hero-orbit hero-orbit--two" />
       <view class="top-brand-row">
@@ -88,13 +88,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { onShow, onHide } from '@dcloudio/uni-app'
 import { useUserStore } from '@/stores/user'
 import { updateActiveTab } from '@/stores/tabBar'
 import { hasPermission, hasAllDataScope } from '@/utils/permission'
 import TabBar from '@/components/tab-bar/index.vue'
 
+import { getCustomContentTop } from '@/utils/customNavigation'
+
+const contentTop = ref(getCustomContentTop())
 const userStore = useUserStore()
 
 let lastRefreshTime = 0
@@ -155,6 +158,7 @@ const menuItems = computed<MenuItem[]>(() =>
 )
 
 onShow(async () => {
+  contentTop.value = getCustomContentTop()
   updateActiveTab()
   if (!userStore.isLoggedIn) {
     uni.reLaunch({ url: '/pages/login/index' })
@@ -203,7 +207,7 @@ function onMenuClick(item: MenuItem): void {
 
 .hero-area {
   position: relative;
-  padding: calc(env(safe-area-inset-top, 0rpx) + 24rpx) 28rpx 92rpx;
+  padding: calc(env(safe-area-inset-top, 0rpx) + 24rpx) 28rpx 32rpx;
   overflow: hidden;
   background: linear-gradient(145deg, #0f2747 0%, #163c70 58%, #1d4f91 100%);
 }
@@ -221,11 +225,11 @@ function onMenuClick(item: MenuItem): void {
 .top-brand-row { position: relative; z-index: 2; display: flex; align-items: center; }
 .brand-mark {
   display: flex; align-items: center; justify-content: center;
-  width: 70rpx; height: 70rpx; border-radius: 18rpx;
+  width: 70rpx; height: 70rpx; flex-shrink: 0; border-radius: 18rpx;
   background: rgba(255, 255, 255, 0.12); border: 1rpx solid rgba(255,255,255,.18);
 }
 .brand-logo { width: 44rpx; height: 44rpx; }
-.brand-copy { display: flex; flex: 1; flex-direction: column; margin-left: 16rpx; }
+.brand-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; margin-left: 16rpx; }
 .brand-title { color: #fff; font-size: 28rpx; font-weight: 700; letter-spacing: 1rpx; }
 .brand-subtitle { margin-top: 2rpx; color: rgba(255,255,255,.58); font-size: 21rpx; letter-spacing: 1rpx; }
 .online-pill {
@@ -254,7 +258,7 @@ function onMenuClick(item: MenuItem): void {
 .scope-panel--all .scope-dot { background: #4ade80; }
 .scope-value { color: #fff; font-size: 23rpx; font-weight: 600; }
 
-.workspace { position: relative; z-index: 3; margin-top: -54rpx; padding: 0 28rpx; }
+.workspace { position: relative; z-index: 3; margin-top: 0; padding: 0 28rpx; }
 .section-heading {
   display: flex; align-items: flex-end; justify-content: space-between; padding: 30rpx 6rpx 22rpx;
 }
