@@ -1060,6 +1060,10 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
      * 未启用时降级为同步推送（管理端生产看板/工单列表）。
      */
     private void notifyWorkOrder(Long workOrderId, String eventType) {
+        com.bikeassembly.utils.AfterCommitNotification.execute(() -> sendWorkOrderNotification(workOrderId, eventType));
+    }
+
+    private void sendWorkOrderNotification(Long workOrderId, String eventType) {
         ProWorkOrder wo = proWorkOrderMapper.selectById(workOrderId);
         if (wo == null) {
             return;

@@ -217,7 +217,7 @@
 
 <script setup lang="ts">
 import { reactive, ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { useWebSocket } from '@/utils/useWebSocket'
+import { onWsConnected, useWebSocket } from '@/utils/useWebSocket'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
@@ -300,6 +300,9 @@ const routeMap = ref<Map<number, BaseRoute>>(new Map())
 
 // [前端调用] 分页参数：page 和 size 通过 v-model 双向绑定到 el-pagination 组件
 let offWs: (() => void) | null = null
+let offWsConnected: (() => void) | null = null
+let listRequestSequence = 0
+let listDisposed = false
 const query = reactive({
   page: 1,
   size: 15
@@ -340,6 +343,7 @@ onMounted(() => {
   const ws = useWebSocket()
   ws.connect()
   offWs = ws.onWsMessage('WORK_ORDER', () => fetchList())
+  offWsConnected = onWsConnected(() => fetchList())
   fetchActiveUsers()
   fetchAllItems()
   fetchWorkUnitOptions()
@@ -347,7 +351,10 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  listDisposed = true
+  listRequestSequence += 1
   offWs?.()
+  offWsConnected?.()
 })
 
 async function fetchActiveUsers() {
@@ -403,14 +410,19 @@ function getAssigneeName(userId: number): string {
  * [数据转换] 后端返回 PageResult.records 存入 tableData（el-table 的 :data 绑定），total 存入分页组件
  */
 async function fetchList() {
+  if (listDisposed) return
+  const requestSequence = ++listRequestSequence
   loading.value = true
   try {
     const res = await getProWorkOrderList({ page: query.page, size: query.size, ...searchForm })
+    if (listDisposed || requestSequence !== listRequestSequence) return
     // res.records：后端返回的当前页数据数组
     tableData.value = Array.isArray(res?.records) ? res.records : []
     total.value = res?.total ?? 0
   } catch { /* 已在 request 拦截器中处理 */ }
-  finally { loading.value = false }
+  finally {
+    if (!listDisposed && requestSequence === listRequestSequence) loading.value = false
+  }
 }
 
 // [前端调用] 搜索：重置搜索条件并回到第一页

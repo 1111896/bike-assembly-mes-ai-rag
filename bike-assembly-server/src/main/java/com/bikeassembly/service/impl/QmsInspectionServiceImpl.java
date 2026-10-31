@@ -285,6 +285,10 @@ public class QmsInspectionServiceImpl extends ServiceImpl<QmsInspectionMapper, Q
      * 未启用时降级为同步推送（管理端质检页）。
      */
     private void notifyQuality(QmsInspectionVO vo, String eventType) {
+        com.bikeassembly.utils.AfterCommitNotification.execute(() -> sendQualityNotification(vo, eventType));
+    }
+
+    private void sendQualityNotification(QmsInspectionVO vo, String eventType) {
         MessageProducerService producer = messageProducerProvider == null
                 ? null : messageProducerProvider.getIfAvailable();
         if (producer != null) {

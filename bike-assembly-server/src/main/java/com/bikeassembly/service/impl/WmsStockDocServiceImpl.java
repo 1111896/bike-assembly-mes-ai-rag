@@ -364,6 +364,10 @@ public class WmsStockDocServiceImpl extends ServiceImpl<WmsStockDocMapper, WmsSt
      * 未启用时降级为同步推送（管理端库存/单据页）。发送失败不影响主业务。
      */
     private void notifyInventory(WmsStockDoc entity, String eventType) {
+        com.bikeassembly.utils.AfterCommitNotification.execute(() -> sendInventoryNotification(entity, eventType));
+    }
+
+    private void sendInventoryNotification(WmsStockDoc entity, String eventType) {
         MessageProducerService producer = messageProducerProvider == null
                 ? null : messageProducerProvider.getIfAvailable();
         if (producer != null) {

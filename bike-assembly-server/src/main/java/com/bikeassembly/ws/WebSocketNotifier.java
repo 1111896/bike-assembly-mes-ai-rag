@@ -2,8 +2,9 @@ package com.bikeassembly.ws;
 
 import com.bikeassembly.utils.JwtUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import lombok.RequiredArgsConstructor;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.module.SimpleModule;
+import com.fasterxml.jackson.datatype.jsr310.ser.LocalDateTimeSerializer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.TextMessage;
@@ -11,6 +12,8 @@ import org.springframework.web.socket.WebSocketSession;
 
 import java.util.Collection;
 import java.util.Map;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 
 /**
  * WebSocket 推送器：向管理端全部在线连接或指定用户推送消息。
@@ -19,13 +22,18 @@ import java.util.Map;
  */
 @Component
 @Slf4j
-@RequiredArgsConstructor
 public class WebSocketNotifier {
 
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper()
-            .registerModule(new JavaTimeModule());
-
+    private final ObjectMapper objectMapper;
     private final WsSessionManager sessionManager;
+
+    public WebSocketNotifier(WsSessionManager sessionManager, ObjectMapper objectMapper) {
+        this.sessionManager = sessionManager;
+        SimpleModule dates = new SimpleModule("websocket-timestamps");
+        dates.addSerializer(LocalDateTime.class, new LocalDateTimeSerializer(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
+        this.objectMapper = objectMapper.copy().registerModule(dates)
+                .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+    }
 
     /** 推送给管理端全部在线连接 */
     public void pushToAdmin(String bizType, String eventType, Map<String, Object> data) {
@@ -47,17 +55,20 @@ public class WebSocketNotifier {
             return;
         }
         try {
-            String payload = OBJECT_MAPPER.writeValueAsString(message);
+            String payload = objectMapper.writeValueAsString(message);
             for (WebSocketSession session : sessions) {
                 try {
                     if (session.isOpen()) {
                         synchronized (session) {
                             session.sendMessage(new TextMessage(payload));
                         }
+                    } else {
+                        sessionManager.closeAndRemove(session);
                     }
                 } catch (Exception e) {
-                    log.debug("WS 推送单连接失败：bizType={}, eventType={}, error={}",
-                            message.getBizType(), message.getEventType(), e.getMessage());
+                    sessionManager.closeAndRemove(session);
+                    log.debug("WS 推送单连接失败：bizType={}, eventType={}",
+                            message.getBizType(), message.getEventType());
                 }
             }
         } catch (Exception e) {

@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
+import { disconnect } from '@/utils/useWebSocket'
 
 export interface UserInfo {
   id: number
@@ -47,6 +48,7 @@ export const useUserStore = defineStore('user', () => {
 
   // [前端调用] 登录成功后调用：更新 Store + 持久化到 localStorage
   function login(info: UserInfo) {
+    disconnect()
     userInfo.value = info
     localStorage.setItem('token', info.token)
     localStorage.setItem('userInfo', JSON.stringify(info))
@@ -54,6 +56,7 @@ export const useUserStore = defineStore('user', () => {
 
   // [前端调用] 退出登录时调用：清空 Store + 清除 localStorage 中的 Token 和用户信息
   function logout() {
+    disconnect()
     userInfo.value = null
     localStorage.removeItem('token')
     localStorage.removeItem('refreshToken')

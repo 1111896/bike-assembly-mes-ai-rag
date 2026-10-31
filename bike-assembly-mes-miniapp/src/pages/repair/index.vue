@@ -172,9 +172,10 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
+import { onShow, onHide, onUnload, onPullDownRefresh } from '@dcloudio/uni-app'
 import { useUserStore } from '@/stores/user'
 import { hasPermission } from '@/utils/permission'
+import { connectWs, closeWs, onWsMessage, onWsConnected } from '@/utils/websocket'
 import {
   getRepairListApi,
   createRepairApi,
@@ -246,8 +247,28 @@ const selectedEquipmentLabel = computed(() => {
   return e ? e.equipmentName : ''
 })
 
+let pageActive = false
+let fetchGeneration = 0
+let unsubscribeMessage: (() => void) | undefined
+let unsubscribeConnected: (() => void) | undefined
+
+function stopRealtime(): void {
+  const wasActive = pageActive
+  pageActive = false
+  fetchGeneration++
+  unsubscribeMessage?.()
+  unsubscribeConnected?.()
+  unsubscribeMessage = unsubscribeConnected = undefined
+  if (wasActive) closeWs()
+}
+
+function refreshVisiblePage(): void {
+  if (pageActive && userStore.isLoggedIn && userStore.getAccessToken()) void fetchData()
+}
+
 onShow(() => {
-  if (!userStore.isLoggedIn) {
+  stopRealtime()
+  if (!userStore.isLoggedIn || !userStore.getAccessToken()) {
     uni.reLaunch({ url: '/pages/login/index' })
     return
   }
@@ -256,8 +277,19 @@ onShow(() => {
     uni.navigateBack()
     return
   }
-  fetchData()
+  pageActive = true
+  void fetchData()
+  unsubscribeMessage = onWsMessage('REPAIR', refreshVisiblePage)
+  unsubscribeConnected = onWsConnected(refreshVisiblePage)
+  try {
+    connectWs()
+  } catch (err) {
+    uni.showToast({ title: err instanceof Error ? err.message : '实时连接暂不可用', icon: 'none' })
+  }
 })
+
+onHide(stopRealtime)
+onUnload(stopRealtime)
 
 onPullDownRefresh(() => {
   fetchData().finally(() => uni.stopPullDownRefresh())
@@ -275,6 +307,8 @@ function buildListParams(): { scope: string; relation?: string } {
 }
 
 async function fetchData(): Promise<void> {
+  if (!pageActive) return
+  const requestId = ++fetchGeneration
   loading.value = true
   loadError.value = ''
   try {
@@ -282,13 +316,15 @@ async function fetchData(): Promise<void> {
       getRepairListApi(buildListParams()),
       getBaseEquipmentListApi(),
     ])
+    if (!pageActive || requestId !== fetchGeneration) return
     repairList.value = repairs
     equipmentRefs.value = equipment
   } catch (err) {
+    if (!pageActive || requestId !== fetchGeneration) return
     console.error('[设备报修] 数据加载失败:', err)
     loadError.value = '数据加载失败，请检查网络后重试'
   } finally {
-    loading.value = false
+    if (pageActive && requestId === fetchGeneration) loading.value = false
   }
 }
 

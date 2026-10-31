@@ -29,20 +29,20 @@ public class WsSessionManager {
     }
 
     public void add(String clientType, Long userId, WebSocketSession session) {
-        sessions.computeIfAbsent(key(clientType, userId), k -> new CopyOnWriteArraySet<>())
-                .add(session);
+        sessions.compute(key(clientType, userId), (k, userSessions) -> {
+            Set<WebSocketSession> result = userSessions == null ? new CopyOnWriteArraySet<>() : userSessions;
+            result.add(session);
+            return result;
+        });
         log.debug("WS 连接建立：clientType={}, userId={}, total={}",
                 clientType, userId, sessions.values().stream().mapToInt(Set::size).sum());
     }
 
     public void remove(String clientType, Long userId, WebSocketSession session) {
-        Set<WebSocketSession> userSessions = sessions.get(key(clientType, userId));
-        if (userSessions != null) {
+        sessions.computeIfPresent(key(clientType, userId), (k, userSessions) -> {
             userSessions.remove(session);
-            if (userSessions.isEmpty()) {
-                sessions.remove(key(clientType, userId));
-            }
-        }
+            return userSessions.isEmpty() ? null : userSessions;
+        });
     }
 
     /** 获取指定用户（app 端）的连接 */
@@ -70,8 +70,15 @@ public class WsSessionManager {
             if (session.isOpen()) {
                 session.close();
             }
-        } catch (IOException e) {
-            log.debug("关闭 WS 会话异常：{}", e.getMessage());
+        } catch (IOException | RuntimeException e) {
+            log.debug("关闭 WS 会话失败，sessionId={}", session.getId());
         }
+    }
+
+    /** 从可信握手属性获取身份，供传输异常与推送失败统一清理。 */
+    public void closeAndRemove(WebSocketSession session) {
+        String clientType = (String) session.getAttributes().get("clientType");
+        Long userId = (Long) session.getAttributes().get("userId");
+        closeAndRemove(clientType, userId, session);
     }
 }

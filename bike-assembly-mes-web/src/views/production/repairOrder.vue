@@ -130,7 +130,7 @@
 
 <script setup lang="ts">
 import { reactive, ref, onMounted, onUnmounted } from 'vue'
-import { useWebSocket } from '@/utils/useWebSocket'
+import { onWsConnected, useWebSocket } from '@/utils/useWebSocket'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
@@ -159,6 +159,9 @@ const completingId = ref<number>()
 const completeForm = reactive({ resultDesc: '' })
 
 let offWs: (() => void) | null = null
+let offWsConnected: (() => void) | null = null
+let listRequestSequence = 0
+let listDisposed = false
 const query = reactive({ page: 1, size: 15 })
 
 const searchForm = reactive({
@@ -195,16 +198,23 @@ onMounted(() => {
   const ws = useWebSocket()
   ws.connect()
   offWs = ws.onWsMessage('REPAIR', () => fetchList())
+  offWsConnected = onWsConnected(() => fetchList())
 })
 
 onUnmounted(() => {
+  listDisposed = true
+  listRequestSequence += 1
   offWs?.()
+  offWsConnected?.()
 })
 
 async function fetchList() {
+  if (listDisposed) return
+  const requestSequence = ++listRequestSequence
   loading.value = true
   try {
     const res = await getEqmRepairOrderList({ page: query.page, size: query.size })
+    if (listDisposed || requestSequence !== listRequestSequence) return
     const allData: EqmRepairOrder[] = Array.isArray(res?.records) ? res.records : []
     total.value = res?.total ?? 0
     const desc = searchForm.faultDesc.trim().toLowerCase()
@@ -215,7 +225,9 @@ async function fetchList() {
       return matchDesc && matchUser
     })
   } catch { /* 已在 request 拦截器中处理 */ }
-  finally { loading.value = false }
+  finally {
+    if (!listDisposed && requestSequence === listRequestSequence) loading.value = false
+  }
 }
 
 function resetSearch() {

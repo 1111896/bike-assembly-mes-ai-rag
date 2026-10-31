@@ -170,7 +170,7 @@
 
 <script setup lang="ts">
 import { reactive, ref, onMounted, onUnmounted } from 'vue'
-import { useWebSocket } from '@/utils/useWebSocket'
+import { onWsConnected, useWebSocket } from '@/utils/useWebSocket'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
@@ -240,17 +240,26 @@ onMounted(() => {
   const ws = useWebSocket()
   ws.connect()
   offWs = ws.onWsMessage('INVENTORY', () => fetchList())
+  offWsConnected = onWsConnected(() => fetchList())
 })
 
 onUnmounted(() => {
+  listDisposed = true
+  listRequestSequence += 1
   offWs?.()
+  offWsConnected?.()
 })
 
 let offWs: (() => void) | undefined
+let offWsConnected: (() => void) | undefined
+let listRequestSequence = 0
+let listDisposed = false
 
 // ==================== 数据获取 ====================
 
 async function fetchList() {
+  if (listDisposed) return
+  const requestSequence = ++listRequestSequence
   loading.value = true
   try {
     const params: Record<string, unknown> = { page: query.page, size: query.size }
@@ -259,12 +268,13 @@ async function fetchList() {
     if (searchForm.warehouseName) params.warehouseName = searchForm.warehouseName
 
     const res = await getWmsInventoryList(params)
+    if (listDisposed || requestSequence !== listRequestSequence) return
     tableData.value = Array.isArray(res?.records) ? res.records : []
     total.value = res?.total ?? 0
   } catch {
     // 错误已在 request 拦截器中统一处理
   } finally {
-    loading.value = false
+    if (!listDisposed && requestSequence === listRequestSequence) loading.value = false
   }
 }
 

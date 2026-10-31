@@ -198,7 +198,7 @@ import { onShow, onHide, onUnload, onPullDownRefresh } from '@dcloudio/uni-app'
 import { useUserStore } from '@/stores/user'
 import { hasPermission } from '@/utils/permission'
 import { getAndonListApi, createAndonApi, acceptAndonApi, closeAndonApi, escalateAndonApi } from '@/api/andon'
-import { connectWs, closeWs } from '@/utils/websocket'
+import { connectWs, closeWs, onWsMessage, onWsConnected } from '@/utils/websocket'
 import { getBaseEquipmentListApi } from '@/api/reference'
 import { getWorkOrderListApi } from '@/api/workOrder'
 import {
@@ -289,8 +289,28 @@ const selectedWorkOrderLabel = computed(() => {
   return w ? w.workOrderNo : ''
 })
 
+let pageActive = false
+let fetchGeneration = 0
+let unsubscribeMessage: (() => void) | undefined
+let unsubscribeConnected: (() => void) | undefined
+
+function stopRealtime(): void {
+  const wasActive = pageActive
+  pageActive = false
+  fetchGeneration++
+  unsubscribeMessage?.()
+  unsubscribeConnected?.()
+  unsubscribeMessage = unsubscribeConnected = undefined
+  if (wasActive) closeWs()
+}
+
+function refreshVisiblePage(): void {
+  if (pageActive && userStore.isLoggedIn && userStore.getAccessToken()) void fetchData()
+}
+
 onShow(() => {
-  if (!userStore.isLoggedIn) {
+  stopRealtime()
+  if (!userStore.isLoggedIn || !userStore.getAccessToken()) {
     uni.reLaunch({ url: '/pages/login/index' })
     return
   }
@@ -299,17 +319,19 @@ onShow(() => {
     uni.navigateBack()
     return
   }
-  fetchData()
-  connectWs(() => fetchData())
+  pageActive = true
+  void fetchData()
+  unsubscribeMessage = onWsMessage('ANDON', refreshVisiblePage)
+  unsubscribeConnected = onWsConnected(refreshVisiblePage)
+  try {
+    connectWs()
+  } catch (err) {
+    uni.showToast({ title: err instanceof Error ? err.message : '实时连接暂不可用', icon: 'none' })
+  }
 })
 
-onHide(() => {
-  closeWs()
-})
-
-onUnload(() => {
-  closeWs()
-})
+onHide(stopRealtime)
+onUnload(stopRealtime)
 
 onPullDownRefresh(() => {
   fetchData().finally(() => uni.stopPullDownRefresh())
@@ -327,6 +349,8 @@ function buildListParams(): { scope: string; relation?: string } {
 }
 
 async function fetchData(): Promise<void> {
+  if (!pageActive) return
+  const requestId = ++fetchGeneration
   loading.value = true
   loadError.value = ''
   try {
@@ -334,23 +358,28 @@ async function fetchData(): Promise<void> {
       getAndonListApi(buildListParams()),
       getBaseEquipmentListApi(),
     ])
+    if (!pageActive || requestId !== fetchGeneration) return
     alertList.value = alerts
     equipmentRefs.value = equipment
     // 工单列表仅对具备 app:work-order:view 的角色加载，避免无权限角色整页失败
     if (hasPermission('app:work-order:view')) {
       try {
-        workOrderList.value = await getWorkOrderListApi('mine')
+        const orders = await getWorkOrderListApi('mine')
+        if (!pageActive || requestId !== fetchGeneration) return
+        workOrderList.value = orders
       } catch {
+        if (!pageActive || requestId !== fetchGeneration) return
         workOrderList.value = []
       }
     } else {
       workOrderList.value = []
     }
   } catch (err) {
+    if (!pageActive || requestId !== fetchGeneration) return
     console.error('[安灯告警] 数据加载失败:', err)
     loadError.value = '数据加载失败，请检查网络后重试'
   } finally {
-    loading.value = false
+    if (pageActive && requestId === fetchGeneration) loading.value = false
   }
 }
 

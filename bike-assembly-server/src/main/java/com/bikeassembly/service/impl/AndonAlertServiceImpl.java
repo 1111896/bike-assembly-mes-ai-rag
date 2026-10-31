@@ -324,6 +324,10 @@ public class AndonAlertServiceImpl extends ServiceImpl<AndonAlertMapper, AndonAl
      * 未启用时降级为同步推送：管理端全量 + 上报人/处理人（app 端）。
      */
     private void notifyAndon(AndonAlert entity, String eventType) {
+        com.bikeassembly.utils.AfterCommitNotification.execute(() -> sendAndonNotification(entity, eventType));
+    }
+
+    private void sendAndonNotification(AndonAlert entity, String eventType) {
         MessageProducerService producer = messageProducerProvider == null
                 ? null : messageProducerProvider.getIfAvailable();
         if (producer != null) {

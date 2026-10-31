@@ -157,7 +157,7 @@
 
 <script setup lang="ts">
 import { reactive, ref, onMounted, onUnmounted } from 'vue'
-import { useWebSocket } from '@/utils/useWebSocket'
+import { onWsConnected, useWebSocket } from '@/utils/useWebSocket'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
@@ -183,6 +183,9 @@ const submitting = ref(false)
 const formRef = ref<FormInstance>()
 const editId = ref<number>()
 let offWs: (() => void) | null = null
+let offWsConnected: (() => void) | null = null
+let listRequestSequence = 0
+let listDisposed = false
 const escalateDialogVisible = ref(false)
 const escalating = ref(false)
 const escalateForm = reactive({ remark: '' })
@@ -220,16 +223,23 @@ onMounted(() => {
   const ws = useWebSocket()
   ws.connect()
   offWs = ws.onWsMessage('ANDON', () => fetchList())
+  offWsConnected = onWsConnected(() => fetchList())
 })
 
 onUnmounted(() => {
+  listDisposed = true
+  listRequestSequence += 1
   offWs?.()
+  offWsConnected?.()
 })
 
 async function fetchList() {
+  if (listDisposed) return
+  const requestSequence = ++listRequestSequence
   loading.value = true
   try {
     const res = await getAndonAlertList({ page: query.page, size: query.size })
+    if (listDisposed || requestSequence !== listRequestSequence) return
     const allData: AndonAlert[] = Array.isArray(res?.records) ? res.records : []
     total.value = res?.total ?? 0
     const no = searchForm.alertNo.trim().toLowerCase()
@@ -240,7 +250,9 @@ async function fetchList() {
       return matchNo && matchType
     })
   } catch { /* 已在 request 拦截器中处理 */ }
-  finally { loading.value = false }
+  finally {
+    if (!listDisposed && requestSequence === listRequestSequence) loading.value = false
+  }
 }
 
 function resetSearch() {
