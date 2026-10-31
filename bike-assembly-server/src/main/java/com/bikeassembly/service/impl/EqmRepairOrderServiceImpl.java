@@ -245,6 +245,10 @@ public class EqmRepairOrderServiceImpl extends ServiceImpl<EqmRepairOrderMapper,
      * 未启用时降级为同步推送：管理端全量 + 上报人/处理人（app 端）。
      */
     private void notifyRepair(EqmRepairOrder entity, String eventType) {
+        com.bikeassembly.utils.AfterCommitNotification.execute(() -> sendRepairNotification(entity, eventType));
+    }
+
+    private void sendRepairNotification(EqmRepairOrder entity, String eventType) {
         MessageProducerService producer = messageProducerProvider == null
                 ? null : messageProducerProvider.getIfAvailable();
         if (producer != null) {

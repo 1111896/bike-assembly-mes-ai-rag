@@ -34,7 +34,9 @@ public class WsTextHandler extends TextWebSocketHandler {
 
     @Override
     protected void handleTextMessage(WebSocketSession session, TextMessage message) {
-        // 心跳：前端发送任意文本，服务端回 pong 保持连接
+        if (!"ping".equals(message.getPayload())) {
+            return;
+        }
         try {
             if (session.isOpen()) {
                 synchronized (session) {
@@ -42,7 +44,12 @@ public class WsTextHandler extends TextWebSocketHandler {
                 }
             }
         } catch (Exception e) {
-            log.debug("WS 心跳响应失败：{}", e.getMessage());
+            sessionManager.closeAndRemove(session);
         }
+    }
+
+    @Override
+    public void handleTransportError(WebSocketSession session, Throwable exception) {
+        sessionManager.closeAndRemove(session);
     }
 }

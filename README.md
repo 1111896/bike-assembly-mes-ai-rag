@@ -90,7 +90,7 @@
 | 全局异常处理 | 12类异常分类处理，堆栈不暴露前端 |
 | Caffeine缓存 | 权限信息30分钟本地缓存，事件驱动主动驱逐 |
 | Redis 缓存 | 权限/配置二级缓存 + 登录失败锁定；Redis 不可用时自动降级回源 |
-| WebSocket 实时推送 | 安灯/工单/质检/维修状态变更实时推送（Web + 小程序），心跳 + 断线重连 |
+| WebSocket 实时推送 | 安灯/工单/质检/维修/库存变更提交后通知；Web 六列表与小程序安灯/维修接入，心跳超时、退避重连、恢复补查；[实现与验证](docs/websocket-delivery.md) |
 | 微信登录 | `wx.login` 一键登录 + 账号绑定 |
 
 ### ⚠️ 部分完成
@@ -691,7 +691,7 @@ cd bike-assembly-mes-miniapp && npm run test # 小程序
 |------|------|
 | RabbitMQ | 5队列+Exchange已配置，Producer/Listener已实现，消费者已接入消费留痕落库；真实通知/ERP 消费待扩展 |
 | Redis | 缓存与登录锁定依赖本地 Redis（默认 localhost:6379），不可用时自动降级并告警 |
-| WebSocket | 实时推送端点 `/ws`，token 走 query 参数；生产环境需配置 wss 与反向代理 |
+| WebSocket | `/ws` 使用 access JWT 握手；单实例实时提示，断线不补发，恢复后查 API；生产 WSS/真机需环境验证，详见[交付说明](docs/websocket-delivery.md) |
 | ERP 真实接口 | `erp_sync_log` 表已创建，同步接口已定义，待对接 |
 | DeepSeek API（直连） | AI 质检分析已实现（质检不合格原因/建议/风险等级） |
 | 演示数据 | 所有演示数据均为虚构，不包含任何真实信息 |

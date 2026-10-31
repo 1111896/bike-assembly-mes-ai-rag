@@ -2,6 +2,7 @@ import axios, { type AxiosResponse, type InternalAxiosRequestConfig, type AxiosR
 import { ElMessage } from 'element-plus'
 import type { ApiResult } from '@/types/api'
 import { idempotencyKey } from '@/utils/idempotencyKey'
+import { disconnect } from '@/utils/useWebSocket'
 
 /** 幂等键扩展：写请求附加的本地 actionKey（用于成功后清除） */
 interface IdemRequestConfig extends InternalAxiosRequestConfig {
@@ -41,6 +42,7 @@ function saveTokens(accessToken: string, refreshToken: string) {
 }
 // [Token] 清除所有本地存储的认证信息
 function clearTokens() {
+  disconnect()
   localStorage.removeItem('token')
   localStorage.removeItem('refreshToken')
   localStorage.removeItem('userInfo')
@@ -189,6 +191,11 @@ service.interceptors.response.use(
 
     // [异常处理] 其他状态码：根据 HTTP 状态码显示不同的错误提示
     switch (status) {
+      case 401:
+        clearTokens()
+        ElMessage.error('登录已失效，请重新登录')
+        if (window.location.pathname !== '/login') window.location.href = '/login'
+        break
       case 403: {
         // [业务规则] 403 有两种情况：
         //   1. 密码安全状态 → 结构化错误码 SECURITY_PASSWORD_CHANGE_REQUIRED，前端自动跳转修改密码页

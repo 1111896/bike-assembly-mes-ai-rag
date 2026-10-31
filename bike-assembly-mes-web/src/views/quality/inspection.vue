@@ -114,7 +114,7 @@
 
 <script setup lang="ts">
 import { onMounted, onUnmounted, reactive, ref } from 'vue'
-import { useWebSocket } from '@/utils/useWebSocket'
+import { onWsConnected, useWebSocket } from '@/utils/useWebSocket'
 import { useRoute } from 'vue-router'
 import PageContainer from '@/components/PageContainer.vue'
 import { getQmsInspectionList } from '@/api/qmsInspection'
@@ -126,6 +126,9 @@ const total = ref(0)
 const loading = ref(false)
 
 let offWs: (() => void) | null = null
+let offWsConnected: (() => void) | null = null
+let listRequestSequence = 0
+let listDisposed = false
 const query = reactive({ page: 1, size: 15 })
 const searchForm = reactive({ inspectionNo: '', itemName: '', inspector: '' })
 
@@ -154,13 +157,19 @@ onMounted(() => {
   const ws = useWebSocket()
   ws.connect()
   offWs = ws.onWsMessage('QUALITY', () => fetchList())
+  offWsConnected = onWsConnected(() => fetchList())
 })
 
 onUnmounted(() => {
+  listDisposed = true
+  listRequestSequence += 1
   offWs?.()
+  offWsConnected?.()
 })
 
 async function fetchList() {
+  if (listDisposed) return
+  const requestSequence = ++listRequestSequence
   loading.value = true
   try {
     const params: Record<string, unknown> = { page: query.page, size: query.size }
@@ -169,12 +178,13 @@ async function fetchList() {
       if (value) params[k] = value
     })
     const res = await getQmsInspectionList(params)
+    if (listDisposed || requestSequence !== listRequestSequence) return
     tableData.value = Array.isArray(res?.records) ? res.records : []
     total.value = res?.total ?? 0
   } catch {
     // 错误已由 request 拦截器统一提示
   } finally {
-    loading.value = false
+    if (!listDisposed && requestSequence === listRequestSequence) loading.value = false
   }
 }
 

@@ -163,23 +163,28 @@ function handleUserCommand(command: string) {
 }
 
 /**
- * 用户退出：调用后端登出后清理本地状态与动态路由。
+ * 本地退出立即生效；远端使用捕获的凭据尽力撤销会话。
  */
 async function handleLogout() {
-  try {
-    const axios = (await import('axios')).default
-    const token = localStorage.getItem('token')
-    await axios.post('/admin/user/logout', null, {
-      headers: token ? { token } : {}
-    })
-  } catch {
-    /* 后端登出失败时仍执行本地退出 */
-  }
-
+  const token = localStorage.getItem('token')
   userStore.logout()
   permissionStore.resetPermission()
   ElMessage.success('已退出登录')
   router.replace('/login')
+
+  try {
+    const axios = (await import('axios')).default
+    const url = new URL(import.meta.env.VITE_API_BASE_URL || '/', window.location.origin + '/')
+    url.pathname = url.pathname.replace(/\/+$/, '') + '/admin/user/logout'
+    url.search = ''
+    url.hash = ''
+    await axios.post(url.toString(), null, {
+      headers: token ? { token } : {},
+      timeout: 10000
+    })
+  } catch {
+    /* 后端登出失败或超时不影响已经完成的本地退出 */
+  }
 }
 </script>
 

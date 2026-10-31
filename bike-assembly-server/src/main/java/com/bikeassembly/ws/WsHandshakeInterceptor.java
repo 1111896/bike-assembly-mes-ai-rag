@@ -2,9 +2,11 @@ package com.bikeassembly.ws;
 
 import com.bikeassembly.utils.JwtUtil;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.server.ServerHttpRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.http.server.ServletServerHttpRequest;
 import org.springframework.stereotype.Component;
@@ -30,11 +32,13 @@ public class WsHandshakeInterceptor implements HandshakeInterceptor {
                                    WebSocketHandler wsHandler, Map<String, Object> attributes) {
         if (!(request instanceof ServletServerHttpRequest servletRequest)) {
             log.warn("WS 握手失败：非 Servlet 请求");
+            response.setStatusCode(HttpStatus.UNAUTHORIZED);
             return false;
         }
         String token = servletRequest.getServletRequest().getParameter("token");
         if (token == null || token.isBlank()) {
             log.warn("WS 握手失败：缺少 token");
+            response.setStatusCode(HttpStatus.UNAUTHORIZED);
             return false;
         }
         try {
@@ -42,20 +46,31 @@ public class WsHandshakeInterceptor implements HandshakeInterceptor {
             String tokenType = claims.get("tokenType", String.class);
             String clientType = claims.get("clientType", String.class);
             if (!JwtUtil.TOKEN_TYPE_ACCESS.equals(tokenType)) {
-                log.warn("WS 握手失败：非 access token，tokenType={}", tokenType);
+                log.warn("WS 握手失败：非 access token");
+                response.setStatusCode(HttpStatus.UNAUTHORIZED);
                 return false;
             }
             if (!JwtUtil.CLIENT_TYPE_ADMIN.equals(clientType)
                     && !JwtUtil.CLIENT_TYPE_APP.equals(clientType)) {
-                log.warn("WS 握手失败：非法 clientType={}", clientType);
+                log.warn("WS 握手失败：非法客户端类型");
+                response.setStatusCode(HttpStatus.UNAUTHORIZED);
                 return false;
             }
-            attributes.put("userId", claims.get("userId", Long.class));
+            // 验证类型对应的密钥，避免 app 密钥签发的 token 冒充 admin。
+            claims = JwtUtil.CLIENT_TYPE_ADMIN.equals(clientType)
+                    ? jwtUtil.parseTokenWithAdminKey(token) : jwtUtil.parseTokenWithAppKey(token);
+            Long userId = claims.get("userId", Long.class);
+            if (userId == null || userId <= 0 || claims.getExpiration() == null) {
+                response.setStatusCode(HttpStatus.UNAUTHORIZED);
+                return false;
+            }
+            attributes.put("userId", userId);
             attributes.put("clientType", clientType);
             log.debug("WS 握手通过：clientType={}, userId={}", clientType, claims.get("userId", Long.class));
             return true;
-        } catch (Exception e) {
-            log.warn("WS 握手失败：token 无效，error={}", e.getMessage());
+        } catch (JwtException | IllegalArgumentException e) {
+            log.warn("WS 握手失败：认证凭证无效");
+            response.setStatusCode(HttpStatus.UNAUTHORIZED);
             return false;
         }
     }

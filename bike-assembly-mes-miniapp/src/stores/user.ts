@@ -3,6 +3,7 @@ import { ref, computed } from 'vue'
 import { STORAGE_KEYS } from '@/constants'
 import type { UserInfo } from '@/types/api'
 import { getUserProfile } from '@/api/auth'
+import { closeWs } from '@/utils/websocket'
 
 /**
  * 用户状态 Store — V3.3 双 Token 支持。
@@ -82,6 +83,7 @@ export const useUserStore = defineStore('user', () => {
 
   /** 统一清理所有认证数据 */
   function clearAuthTokens(): void {
+    closeWs()
     try {
       uni.removeStorageSync(STORAGE_KEYS.ACCESS_TOKEN)
       uni.removeStorageSync(STORAGE_KEYS.TOKEN)
@@ -98,6 +100,7 @@ export const useUserStore = defineStore('user', () => {
    * 登录成功后保存状态到 Store 和本地存储。
    */
   function login(info: UserInfo): void {
+    closeWs()
     userInfo.value = info
     // 保存双 Token
     const at = info.accessToken || info.token

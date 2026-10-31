@@ -2,6 +2,7 @@ import { API_BASE_URL, STORAGE_KEYS, SUCCESS_CODE } from '@/constants'
 import type { ApiResult } from '@/types/api'
 import { cache, type CacheOptions } from './cache'
 import { idempotencyKey } from './idempotencyKey'
+import { closeWs } from './websocket'
 
 /** 缓存策略 */
 export type CachePolicy = 'network-first' | 'cache-first' | 'stale-while-revalidate' | 'no-cache'
@@ -66,6 +67,7 @@ function saveTokens(accessToken: string, refreshToken: string): void {
 }
 
 function clearAllTokens(): void {
+  closeWs()
   try {
     uni.removeStorageSync(STORAGE_KEYS.ACCESS_TOKEN)
     uni.removeStorageSync(STORAGE_KEYS.TOKEN)
