@@ -9,16 +9,44 @@ export interface WsMessage {
 type MessageHandler = (msg: WsMessage) => void | Promise<void>
 type ConnectedHandler = () => void | Promise<void>
 
+export interface AiWsMessage extends WsMessage {
+  data: Record<string, unknown> & {
+    requestId?: string
+    sessionId?: string
+    delta?: string
+    message?: string
+    planId?: string
+    status?: string
+    seq?: number
+    sources?: string[]
+    dataTimeRange?: string
+    model?: string
+    fallback?: boolean
+  }
+}
+
+type ConnectionHandler = (value: boolean) => void
+
 let ws: WebSocket | null = null
 let heartbeatTimer: number | null = null
 let pongTimer: number | null = null
 let reconnectTimer: number | null = null
 let reconnectAttempts = 0
 let manuallyClosed = true
+let connected = false
 
-const businessTypes = new Set(['ANDON', 'WORK_ORDER', 'QUALITY', 'REPAIR', 'INVENTORY'])
+const businessTypes = new Set(['ANDON', 'WORK_ORDER', 'QUALITY', 'REPAIR', 'INVENTORY', 'AI'])
 const listeners = new Map<string, Set<MessageHandler>>()
 const connectedListeners = new Set<ConnectedHandler>()
+const connectionListeners = new Set<ConnectionHandler>()
+
+function setConnected(value: boolean): void {
+  if (connected === value) return
+  connected = value
+  connectionListeners.forEach(handler => {
+    try { handler(value) } catch { /* observer errors do not affect the connection */ }
+  })
+}
 
 function wsUrl(token: string): string {
   const url = new URL(import.meta.env.VITE_API_BASE_URL || '/', window.location.origin + '/')
@@ -66,6 +94,7 @@ function scheduleReconnect(): void {
 function retire(socket: WebSocket): void {
   if (ws !== socket) return
   ws = null
+  setConnected(false)
   clearHeartbeat()
   try { socket.close() } catch { /* 连接已不可用，继续安排恢复 */ }
   scheduleReconnect()
@@ -95,6 +124,7 @@ export function connect(): void {
     if (ws !== socket) return
     reconnectAttempts = 0
     clearHeartbeat()
+    setConnected(true)
     heartbeatTimer = window.setInterval(() => {
       if (ws !== socket || socket.readyState !== WebSocket.OPEN) return
       if (!localStorage.getItem('token')) {
@@ -133,6 +163,7 @@ export function connect(): void {
 export function disconnect(): void {
   manuallyClosed = true
   const socket = ws
+  setConnected(false)
   ws = null
   if (reconnectTimer !== null) window.clearTimeout(reconnectTimer)
   reconnectTimer = null
@@ -158,6 +189,18 @@ export function onWsConnected(handler: ConnectedHandler): () => void {
   return () => { connectedListeners.delete(handler) }
 }
 
+export function onWsConnectionChange(handler: ConnectionHandler): () => void {
+  connectionListeners.add(handler)
+  handler(connected)
+  return () => connectionListeners.delete(handler)
+}
+
 export function useWebSocket() {
-  return { connect, disconnect, onWsMessage }
+  return {
+    connect,
+    disconnect,
+    onWsMessage,
+    onWsConnectionChange,
+    onAiMessage: (handler: (msg: AiWsMessage) => void) => onWsMessage('AI', handler)
+  }
 }

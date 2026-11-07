@@ -50,6 +50,15 @@ public class WebSocketNotifier {
                 WsMessageDTO.of(bizType, eventType, data));
     }
 
+    /** Push to one authenticated admin session. */
+    public void pushToAdminUser(Long userId, String bizType, String eventType, Map<String, Object> data) {
+        if (userId == null) {
+            return;
+        }
+        push(sessionManager.getSessions(JwtUtil.CLIENT_TYPE_ADMIN, userId),
+                WsMessageDTO.of(bizType, eventType, data));
+    }
+
     private void push(Collection<WebSocketSession> sessions, WsMessageDTO message) {
         if (sessions == null || sessions.isEmpty()) {
             return;

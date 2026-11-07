@@ -362,21 +362,37 @@ export MYSQL_PASSWORD=your_password
 - 本地 IDE/`mvn spring-boot:run` 使用 `dev` profile 时，可在 `application-dev.yml` 中引用环境变量；该文件里的 `${AI_OPENAI_API_KEY:...}` 和 `${AI_CHAT_MODEL:}` 是占位符，不会自动提供真实值。
 - 使用本仓库的 Docker Compose（包括 WSL Docker）时，Compose 默认启用 `prod` profile，且不会读取 `application-dev.yml`。请在项目根目录 `.env` 设置模型及 Key；不要把 `.env` 提交到 Git。修改 `.env` 后需重建后端容器使变量生效。
 
-PGVector 为可选能力，默认关闭，不会影响只使用 MySQL 的 MES 启动。启用时先准备向量库：
+PGVector RAG 使用独立 PostgreSQL，不会替代 MES 的 MySQL。仓库默认使用本地
+`BAAI/bge-m3` Embedding，输出维度为 `1024`。先在项目根目录 `.env` 确认
+`AI_PGVECTOR_ENABLED=true`、`AI_EMBEDDING_MODEL=BAAI/bge-m3`、
+`AI_PGVECTOR_DIMENSIONS=1024`，然后启动向量库和 Embedding 服务。默认使用固定的
+vLLM `v0.32.0` CUDA 13.0 镜像；请确认宿主机 NVIDIA 驱动与该 CUDA 版本兼容。
+如需其他已验证的运行镜像，可通过 `LOCAL_EMBEDDING_IMAGE` 覆盖：
 
 ```bash
-# 先启动带 pgvector 扩展的 PostgreSQL
-docker compose --profile pgvector up -d pgvector
-
-# 先确认供应商提供且可用的 Embedding 模型名和输出维度，再在 .env 设置：
-AI_PGVECTOR_ENABLED=true
-AI_EMBEDDING_MODEL=实际可用的embedding模型
-AI_PGVECTOR_DIMENSIONS=与模型输出一致的维度
-AI_PGVECTOR_INITIALIZE_SCHEMA=true
+# 本地 BGE-M3 容器需要 NVIDIA Container Toolkit；等待两个服务显示 healthy
+docker compose --profile pgvector --profile local-embedding up -d pgvector embedding
+docker compose --profile pgvector --profile local-embedding ps
 
 # 再启动后端和 Web
 docker compose up -d --build backend web
 ```
+
+Compose 后端容器使用 `http://embedding:8000/v1`，不要填容器内不可达的
+`localhost:8001`。从 IDE 直接运行后端时，才使用 `AI_EMBEDDING_BASE_URL=http://localhost:8001/v1`。
+如果使用第三方 Embedding API，可不启动 `local-embedding` profile，并在 `.env` 配置该服务可达的
+`AI_EMBEDDING_BASE_URL`、`AI_EMBEDDING_MODEL`、`AI_EMBEDDING_API_KEY` 和真实输出维度。
+
+全新 MySQL 数据卷会按 Compose 顺序自动执行 AI 数据表和权限补丁。已有数据库不会重跑初始化脚本，
+需在项目根目录手动执行一次：
+
+```bash
+mysql -u root -p bike_assembly_mes < sql/patch_ai_reliability_v1.sql
+mysql -u root -p bike_assembly_mes < sql/patch_ai_permissions_v1.sql
+```
+
+向量表使用独立名称 `vector_store_bge_m3_1024`，避免和先前使用错误维度创建的表冲突；不会删除旧表或
+PGVector 数据卷。修改 Embedding 模型或维度时，应使用新的 `AI_PGVECTOR_TABLE` 名称并重新索引文档。
 
 启动后登录管理端，在“AI 助手”页面点击“索引知识库”，或调用：
 
@@ -399,10 +415,13 @@ GET  /admin/ai/knowledge/tasks/{taskId}
 避免把 MySQL 主数据源用于向量表。Docker 镜像会默认携带仓库根目录 `docs/`；额外工艺
 文档可通过 `AI_KNOWLEDGE_PATH` 指向挂载目录。
 
+索引只依赖 Embedding 服务；要让问答基于检索到的文档生成回答，还需配置可用的
+`AI_OPENAI_API_KEY` 和 `AI_CHAT_MODEL`。
+
 “已索引文档/chunk”统计的是 MySQL 中的知识库文件清单和文本分块，不代表已写入向量。
 当 `AI_PGVECTOR_ENABLED=false` 时这些文档不会参与语义向量检索，因此界面同时显示
 “未配置向量库”是预期状态。启用前必须先验证 Embedding API 可用，并确认返回向量维度；
-Chat 模型不能代替 Embedding 模型，不能仅凭默认的 `1536` 猜测维度。
+Chat 模型不能代替 Embedding 模型。仓库的 BGE-M3 配置为 `1024` 维。
 
 AI 查询和排产草稿统一使用当前用户的数据范围：
 
@@ -485,14 +504,16 @@ spring:
 
 ### Docker Compose 一键部署
 
-仓库根目录提供 `docker-compose.yml`，一条命令拉起 MySQL 8 + RabbitMQ + Redis + 后端 + Web 管理端：
+仓库根目录提供 `docker-compose.yml`，一条命令拉起 MySQL 8、RabbitMQ、Redis、
+PGVector、本地 BGE-M3 Embedding、后端和 Web 管理端。运行本地 Embedding 需要兼容的
+NVIDIA GPU 与驱动：
 
 ```bash
 # 可选：复制 .env.example 为 .env 并按需修改（默认值可直接演示）
 cp .env.example .env
 
-# 构建并启动（首次启动会自动执行 sql/init_database.sql 与 sql/dev_seed_full.sql）
-docker compose up -d --build
+# 构建并启动 RAG 全栈（首次启动会自动执行初始化 SQL）
+docker compose --profile pgvector --profile local-embedding up -d --build
 
 # 查看状态
 docker compose ps

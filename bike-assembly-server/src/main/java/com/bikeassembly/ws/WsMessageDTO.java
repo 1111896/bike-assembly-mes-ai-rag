@@ -45,6 +45,7 @@ public class WsMessageDTO implements Serializable {
     public static final String BIZ_QUALITY = "QUALITY";
     public static final String BIZ_REPAIR = "REPAIR";
     public static final String BIZ_INVENTORY = "INVENTORY";
+    public static final String BIZ_AI = "AI";
 
     // ==================== 事件类型 ====================
 
@@ -58,4 +59,9 @@ public class WsMessageDTO implements Serializable {
     public static final String EVENT_CONFIRM = "CONFIRM";
     public static final String EVENT_COMPLETE = "COMPLETE";
     public static final String EVENT_EXECUTE = "EXECUTE";
+    public static final String EVENT_AI_REQUEST_ACCEPTED = "AI_REQUEST_ACCEPTED";
+    public static final String EVENT_AI_DELTA = "AI_DELTA";
+    public static final String EVENT_AI_COMPLETED = "AI_COMPLETED";
+    public static final String EVENT_AI_ERROR = "AI_ERROR";
+    public static final String EVENT_AI_PLAN_READY = "AI_PLAN_READY";
 }

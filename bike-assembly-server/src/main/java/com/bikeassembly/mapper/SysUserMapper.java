@@ -24,4 +24,6 @@ public interface SysUserMapper extends BaseMapper<SysUser> {
      * 根据微信 openid 查询用户。
      */
     SysUser findByOpenid(@Param("openid") String openid);
+
+    Long selectDepartmentRootUnitId(@Param("userId") Long userId);
 }

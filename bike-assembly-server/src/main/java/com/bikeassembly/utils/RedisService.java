@@ -2,6 +2,7 @@ package com.bikeassembly.utils;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Component;
 
@@ -19,7 +20,41 @@ import java.util.concurrent.TimeUnit;
 @RequiredArgsConstructor
 public class RedisService {
 
+    private static final long AVAILABILITY_CACHE_NANOS = TimeUnit.SECONDS.toNanos(1);
+
     private final RedisTemplate<String, Object> redisTemplate;
+    private volatile long availabilityCheckedAtNanos;
+    private volatile boolean available;
+
+    /** Check whether Redis can currently serve requests. */
+    public boolean isAvailable() {
+        long now = System.nanoTime();
+        if (availabilityCheckedAtNanos != 0
+                && now - availabilityCheckedAtNanos < AVAILABILITY_CACHE_NANOS) {
+            return available;
+        }
+        synchronized (this) {
+            now = System.nanoTime();
+            if (availabilityCheckedAtNanos != 0
+                    && now - availabilityCheckedAtNanos < AVAILABILITY_CACHE_NANOS) {
+                return available;
+            }
+            try {
+                if (redisTemplate.getConnectionFactory() == null) {
+                    available = false;
+                } else {
+                    try (RedisConnection connection = redisTemplate.getConnectionFactory().getConnection()) {
+                        available = "PONG".equalsIgnoreCase(connection.ping());
+                    }
+                }
+            } catch (Exception e) {
+                available = false;
+                log.debug("Redis health check failed: {}", e.getMessage());
+            }
+            availabilityCheckedAtNanos = System.nanoTime();
+            return available;
+        }
+    }
 
     /** 写入值（无 TTL） */
     public void set(String key, Object value) {

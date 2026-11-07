@@ -117,6 +117,9 @@ public final class PermissionConstant {
     // ==================== 管理端报表 ====================
     public static final String ADMIN_REPORT_VIEW = "admin:report:view";
     public static final String ADMIN_REPORT_EXPORT = "admin:report:export";
+    public static final String ADMIN_AI_VIEW = "admin:ai:view";
+    public static final String ADMIN_AI_KNOWLEDGE_MANAGE = "admin:ai:knowledge-manage";
+    public static final String ADMIN_AI_PLAN_CONFIRM = "admin:ai:plan-confirm";
 
     // ==================== 管理端状态机 ====================
     public static final String ADMIN_WORK_ORDER_RELEASE = "admin:work-order:release";

@@ -65,6 +65,7 @@ public interface IdempotencyService {
     String BIZ_TYPE_WORK_ORDER = "WORK_ORDER";
     String BIZ_TYPE_WORK_PROCESS = "WORK_PROCESS";
     String BIZ_TYPE_INSPECTION = "INSPECTION";
+    String BIZ_TYPE_AI_PLAN = "AI_PLAN";
 
     /**
      * [兼容旧接口] 使用原始请求摘要字符串进行幂等检查。
@@ -103,4 +104,5 @@ public interface IdempotencyService {
     // 质检操作
     String ACTION_CONFIRM_INSPECTION = "confirm_inspection";
     String ACTION_ENTER_RESULT = "enter_result";
+    String ACTION_AI_PLAN_CONFIRM = "ai_plan_confirm";
 }
