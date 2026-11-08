@@ -2,11 +2,16 @@ package com.bikeassembly.controller.admin;
 
 import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.dto.UserLoginDTO;
+import com.bikeassembly.dto.FaceLoginDTO;
+import com.bikeassembly.dto.FaceTemplateDTO;
 import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.RefreshTokenService;
 import com.bikeassembly.service.SysMenuService;
 import com.bikeassembly.service.SysUserService;
+import com.bikeassembly.service.FaceAuthService;
+import com.bikeassembly.annotation.RequirePermission;
+import com.bikeassembly.constant.PermissionConstant;
 import com.bikeassembly.utils.JwtUtil;
 import com.bikeassembly.vo.SysMenuVO;
 import com.bikeassembly.vo.UserLoginVO;
@@ -21,6 +26,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import jakarta.validation.Valid;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,6 +46,8 @@ public class UserController {
     private SysUserService sysUserService;
     @Autowired
     private SysMenuService sysMenuService;
+    @Autowired
+    private FaceAuthService faceAuthService;
 
     /**
      * [答辩入口] 管理端登录接口。
@@ -55,6 +63,43 @@ public class UserController {
         // [调用链] Controller 不处理登录业务，全部转交 SysUserService.login
         UserLoginVO vo = sysUserService.login(dto);
         return Result.success(vo);
+    }
+
+    @PostMapping("/face-login")
+    public Result<UserLoginVO> faceLogin(@RequestBody @Valid FaceLoginDTO dto) {
+        return Result.success(faceAuthService.login(dto, JwtUtil.CLIENT_TYPE_ADMIN));
+    }
+
+    @PostMapping("/face-template")
+    public Result<Void> registerOwnFace(@RequestBody @Valid FaceTemplateDTO dto) {
+        faceAuthService.register(BaseContext.getCurrentId(), dto);
+        return Result.success();
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/face-template")
+    public Result<Void> revokeOwnFace() {
+        faceAuthService.revoke(BaseContext.getCurrentId());
+        return Result.success();
+    }
+
+    @GetMapping("/face-template")
+    public Result<Boolean> ownFaceStatus() {
+        return Result.success(faceAuthService.isRegistered(BaseContext.getCurrentId()));
+    }
+
+    @RequirePermission(PermissionConstant.ADMIN_USER_MANAGE)
+    @PostMapping("/{userId}/face-template")
+    public Result<Void> registerUserFace(@org.springframework.web.bind.annotation.PathVariable Long userId,
+                                         @RequestBody @Valid FaceTemplateDTO dto) {
+        faceAuthService.register(userId, dto);
+        return Result.success();
+    }
+
+    @RequirePermission(PermissionConstant.ADMIN_USER_MANAGE)
+    @org.springframework.web.bind.annotation.DeleteMapping("/{userId}/face-template")
+    public Result<Void> revokeUserFace(@org.springframework.web.bind.annotation.PathVariable Long userId) {
+        faceAuthService.revoke(userId);
+        return Result.success();
     }
 
     /**

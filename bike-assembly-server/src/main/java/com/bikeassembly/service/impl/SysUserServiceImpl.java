@@ -230,6 +230,48 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                 .build();
     }
 
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public UserLoginVO faceLogin(Long userId, String clientType) {
+        SysUser user = sysUserMapper.selectById(userId);
+        if (user == null) throw new BaseException(MessageConstant.ACCOUNT_NOT_FOUND);
+        if ("1".equals(user.getStatus())) throw new BaseException(MessageConstant.ACCOUNT_DISABLED);
+        boolean app = JwtUtil.CLIENT_TYPE_APP.equals(clientType);
+        String accessToken = app
+                ? jwtUtil.createAppAccessToken(user.getUserId(), user.getUsername())
+                : jwtUtil.createAdminAccessToken(user.getUserId(), user.getUsername());
+        String refreshToken = app
+                ? jwtUtil.createAppRefreshToken(user.getUserId(), user.getUsername())
+                : jwtUtil.createAdminRefreshToken(user.getUserId(), user.getUsername());
+        refreshTokenService.saveRefreshToken(user.getUserId(), clientType,
+                jwtUtil.getTokenJti(refreshToken), refreshToken,
+                app ? jwtUtil.getAppRefreshTtl() : jwtUtil.getAdminRefreshTtl(), null, null);
+        SysUser update = new SysUser();
+        update.setUserId(user.getUserId());
+        update.setLoginFailCount(0);
+        update.setLockedUntil(null);
+        update.setLastLoginTime(LocalDateTime.now());
+        sysUserMapper.updateById(update);
+        loginFailService.resetFail(user.getUsername());
+        List<String> permissions = new ArrayList<>(permissionService.getUserPermissions(user.getUserId()));
+        return UserLoginVO.builder()
+                .id(user.getUserId())
+                .username(user.getUsername())
+                .nickname(user.getNickname())
+                .roleId(user.getRoleId())
+                .token(accessToken)
+                .accessToken(accessToken)
+                .refreshToken(refreshToken)
+                .tokenType("Bearer")
+                .expiresIn((app ? jwtUtil.getAppAccessTtl() : jwtUtil.getAdminAccessTtl()) / 1000)
+                .refreshExpiresIn((app ? jwtUtil.getAppRefreshTtl() : jwtUtil.getAdminRefreshTtl()) / 1000)
+                .mustChangePassword(user.getMustChangePassword())
+                .passwordExpired(isPasswordExpired(user))
+                .permissions(permissions)
+                .dataScope(permissionService.getUserDataScope(user.getUserId()))
+                .build();
+    }
+
     // ========== 微信登录与已有账号绑定 ==========
 
     @Override

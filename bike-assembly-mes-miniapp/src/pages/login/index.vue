@@ -51,6 +51,10 @@
         {{ submitting ? '正在安全登录...' : '登录作业台' }}
       </button>
 
+      <button class="face-btn" :disabled="submitting" @click="handleFaceLogin">
+        使用人脸登录
+      </button>
+
       <view class="divider"><view class="divider-line" /><text class="divider-text">或使用快捷登录</text><view class="divider-line" /></view>
 
       <button class="wechat-btn" :loading="submitting" :disabled="submitting" @click="handleWxLogin">
@@ -71,9 +75,9 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { appLoginApi, wxLoginApi } from '@/api/auth'
+import { appLoginApi, faceLoginApi, wxLoginApi } from '@/api/auth'
 import { useUserStore } from '@/stores/user'
-import type { LoginRequest, WxLoginResponse } from '@/types/api'
+import type { LoginRequest, LoginResponse, WxLoginResponse } from '@/types/api'
 
 import { getCustomContentTop } from '@/utils/customNavigation'
 
@@ -119,7 +123,16 @@ async function handleLogin(): Promise<void> {
       password: form.password,
     })
 
-    const userInfo = {
+    await completeLogin(data)
+  } catch {
+    // 错误信息已由 request 层统一展示
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function completeLogin(data: LoginResponse): Promise<void> {
+  const userInfo = {
       id: data.id,
       username: data.username,
       nickname: data.nickname,
@@ -134,18 +147,62 @@ async function handleLogin(): Promise<void> {
       mustChangePassword: data.mustChangePassword,
       passwordExpired: data.passwordExpired,
     }
-    userStore.login(userInfo)
+  userStore.login(userInfo)
 
-    try {
-      await userStore.refreshProfile(data.accessToken || data.token)
-    } catch {
-      // 权限刷新失败不阻塞登录
-    }
+  try {
+    await userStore.refreshProfile(data.accessToken || data.token)
+  } catch {
+    // 权限刷新失败不阻塞登录
+  }
 
-    uni.showToast({ title: '登录成功', icon: 'success', duration: 1000 })
-    setTimeout(() => {
-      uni.reLaunch({ url: '/pages/home/index' })
-    }, 1000)
+  if (data.mustChangePassword === 1 || data.passwordExpired === true) {
+    uni.setStorageSync('securityMustChange', data.mustChangePassword === 1)
+    uni.setStorageSync('securityPwdExpired', data.passwordExpired === true)
+    uni.reLaunch({ url: '/pages/security-block/index' })
+    return
+  }
+  uni.showToast({ title: '登录成功', icon: 'success', duration: 1000 })
+  setTimeout(() => {
+    uni.reLaunch({ url: '/pages/home/index' })
+  }, 1000)
+}
+
+/** 相机采集的照片只转 Base64 发送，本地不保留副本。 */
+async function captureFaceImage(): Promise<string | null> {
+  // #ifndef MP-WEIXIN
+  uni.showToast({ title: '请在微信小程序中使用相机识别', icon: 'none' })
+  return null
+  // #endif
+  return new Promise((resolve) => {
+    uni.chooseMedia({
+      count: 1,
+      mediaType: ['image'],
+      sourceType: ['camera'],
+      camera: 'front',
+      success: (result) => {
+        const file = result.tempFiles?.[0]
+        if (!file?.tempFilePath) return resolve(null)
+        uni.getFileSystemManager().readFile({
+          filePath: file.tempFilePath,
+          encoding: 'base64',
+          success: (readResult) => resolve(String(readResult.data)),
+          fail: () => resolve(null),
+        })
+      },
+      fail: () => resolve(null),
+    })
+  })
+}
+
+async function handleFaceLogin(): Promise<void> {
+  if (submitting.value) return
+  submitting.value = true
+  try {
+    const imageBase64 = await captureFaceImage()
+    if (!imageBase64) return
+    const username = form.username.trim()
+    const data = await faceLoginApi({ username: username || undefined, imageBase64 })
+    await completeLogin(data)
   } catch {
     // 错误信息已由 request 层统一展示
   } finally {
@@ -272,6 +329,8 @@ async function handleWxLogin(): Promise<void> {
 .login-btn { width: 100%; height: 94rpx; margin-top: 8rpx; border: none; border-radius: 18rpx; background: linear-gradient(135deg, #2f73f2, #1d4ed8); box-shadow: 0 10rpx 24rpx rgba(37,99,235,.22); color: #fff; font-size: 30rpx; font-weight: 700; line-height: 94rpx; transition: all .18s ease; }
 .login-btn:active { transform: scale(.985); opacity: .9; }
 .login-btn--loading { opacity: .72; }
+.face-btn { width: 100%; height: 82rpx; margin-top: 18rpx; border: 1rpx solid #d7e1eb; border-radius: 16rpx; background: #fff; color: #176b65; font-size: 27rpx; font-weight: 600; line-height: 80rpx; }
+.face-btn[disabled] { opacity: .55; }
 .divider { display: flex; align-items: center; margin: 30rpx 0 24rpx; }
 .divider-line { flex: 1; height: 1rpx; background: #e5ebf3; }
 .divider-text { padding: 0 20rpx; color: #9aa6b7; font-size: 21rpx; }

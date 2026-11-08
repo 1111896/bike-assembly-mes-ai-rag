@@ -7,10 +7,15 @@ target/
 node_modules/
 bike-assembly-mes-web/dist/
 *.log
+__pycache__/
+*.py[cod]
 
 ### Environment ###
 .env
 application-local.yml
+/models/
+/.cache/
+/data/ai/
 
 ### STS ###
 .apt_generated

@@ -340,9 +340,9 @@ export MYSQL_PASSWORD=your_password
 | `JWT_APP_SECRET` | 小程序端 JWT 签名密钥（≥32字符） |
 | `WECHAT_APP_ID` | 微信小程序 AppID |
 | `WECHAT_APP_SECRET` | 微信小程序 Secret |
-| `AI_OPENAI_BASE_URL` | OpenAI 兼容接口地址，默认 `https://max2.jojocode.com/v1` |
-| `AI_OPENAI_API_KEY` | OpenAI 兼容接口 Key（可选，未配置时 AI 接口降级） |
-| `AI_CHAT_MODEL` | Chat 模型名，必须由部署环境提供 |
+| `AI_OPENAI_BASE_URL` | OpenAI 兼容聊天接口；Compose 本地模型默认为 `http://chat-model:8000/v1` |
+| `AI_OPENAI_API_KEY` | OpenAI 兼容接口 Key；本地 vLLM 使用仅供本机服务校验的 Key |
+| `AI_CHAT_MODEL` | Chat 模型名；本地默认 `Eslzzyl/Qwen3-4B-Instruct-2507-AWQ`（4-bit AWQ） |
 | `AI_TEMPERATURE` | AI 温度，默认 `0.3` |
 | `AI_MAX_TOKENS` | 单次 AI 最大 token 数，默认 `2048` |
 | `AI_TIMEOUT_SECONDS` | AI 流式请求超时秒数，默认 `120` |
@@ -356,6 +356,9 @@ export MYSQL_PASSWORD=your_password
 | `AI_PGVECTOR_INITIALIZE_SCHEMA` | 首次连接空库时自动创建向量表；Compose 示例默认 `true`，本地配置可设为 `false` |
 | `AI_PGVECTOR_DIMENSIONS` | Embedding 向量维度，必须与实际 Embedding 模型输出一致 |
 | `AI_KNOWLEDGE_PATH` | RAG 文档目录，默认 `docs` |
+| `AI_PUBLIC_KNOWLEDGE_UPLOAD_PATH` | 公共知识文件的可写存储目录 |
+| `AI_PRIVATE_KNOWLEDGE_PATH` | 用户私有知识文件的可写存储目录 |
+| `FACE_TEMPLATE_ENCRYPTION_KEY` | AES-GCM 人脸模板加密密钥，至少 32 字节；未设置或过短时禁用人脸登录 |
 
 配置方式取决于启动方式：
 
@@ -370,25 +373,58 @@ vLLM `v0.32.0` CUDA 13.0 镜像；请确认宿主机 NVIDIA 驱动与该 CUDA �
 如需其他已验证的运行镜像，可通过 `LOCAL_EMBEDDING_IMAGE` 覆盖：
 
 ```bash
-# 本地 BGE-M3 容器需要 NVIDIA Container Toolkit；等待两个服务显示 healthy
-docker compose --profile pgvector --profile local-embedding up -d pgvector embedding
-docker compose --profile pgvector --profile local-embedding ps
+# 默认把 BGE-M3 放在 CPU 上，为 8GB GPU 留出 Qwen 的显存。将
+# Eslzzyl/Qwen3-4B-Instruct-2507-AWQ 权重放到 models/qwen3-4b-awq，
+# BAAI/bge-m3 权重放到 models/bge-m3；也可在 .env 中覆盖本地目录。
+# 首次载入 CPU Embedding 模型会较慢。
+docker compose --profile pgvector --profile local-embedding-cpu --profile local-chat up -d pgvector embedding-cpu chat-model
+docker compose --profile pgvector --profile local-embedding-cpu --profile local-chat ps
 
 # 再启动后端和 Web
 docker compose up -d --build backend web
 ```
 
-Compose 后端容器使用 `http://embedding:8000/v1`，不要填容器内不可达的
-`localhost:8001`。从 IDE 直接运行后端时，才使用 `AI_EMBEDDING_BASE_URL=http://localhost:8001/v1`。
-如果使用第三方 Embedding API，可不启动 `local-embedding` profile，并在 `.env` 配置该服务可达的
+CPU Embedding 容器使用 FlagEmbedding 加载本地 BGE-M3，并向 Spring AI 提供 OpenAI 兼容的
+`/v1/embeddings` 接口，进程从挂载的 BGE-M3
+本地权重目录启动，不会联网拉取模型。需要 GPU 加速时，可关闭 `local-embedding-cpu` profile，
+改用 `local-embedding` profile，并在 `.env` 将 `AI_EMBEDDING_BASE_URL` 设为
+`http://embedding:8000/v1`；CPU 与 GPU embedding profile 不要同时启用。
+从 IDE 直接运行后端时，按所选服务使用 `localhost:8003`（CPU）或 `localhost:8001`（GPU）。
+如果使用第三方 Embedding API，可不启动本地 profile，并在 `.env` 配置该服务可达的
 `AI_EMBEDDING_BASE_URL`、`AI_EMBEDDING_MODEL`、`AI_EMBEDDING_API_KEY` 和真实输出维度。
 
-全新 MySQL 数据卷会按 Compose 顺序自动执行 AI 数据表和权限补丁。已有数据库不会重跑初始化脚本，
+全新 MySQL 数据卷会按 Compose 顺序自动执行 AI 数据表、权限和阶段二补丁。已有数据库不会重跑初始化脚本，
 需在项目根目录手动执行一次：
 
 ```bash
 mysql -u root -p bike_assembly_mes < sql/patch_ai_reliability_v1.sql
 mysql -u root -p bike_assembly_mes < sql/patch_ai_permissions_v1.sql
+mysql -u root -p bike_assembly_mes < sql/patch_ai_phase2.sql
+```
+
+公共上传和个人上传文件分别写入 `public-ai-files` 与 `private-ai-files` Docker 卷，
+不会写入只读挂载的 `docs/`。个人文件以当前登录用户 ID 隔离；管理员只有公共库管理权限，
+不会因此获得读取他人私有文件的能力。替换或删除上传文件时会清理对应向量和图谱索引。
+支持 MD、TXT、PDF、DOCX、XLSX、PPTX；扫描版 PDF 不做 OCR。
+
+启用 GraphRAG 时，在 `.env` 配置 Neo4j 密码并启用 `AI_NEO4J_ENABLED=true`：
+
+```bash
+docker compose --profile graphrag up -d neo4j
+docker compose up -d --build backend web
+```
+
+实体关系由同一聊天模型抽取，服务端校验类型后使用固定参数化 Cypher 写入；模型不能生成或执行
+Cypher。图谱范围按公共资料或当前用户私有资料过滤。
+
+本地人脸服务是独立 CPU 容器，需要预先准备 YuNet、SFace 和 MiniFASNet ONNX 权重到
+`models/face/`，然后启用 `local-face` profile。缺少任一模型、摄像头画面中不是单张人脸或活体未通过，
+服务均会拒绝注册/登录。模板在 MySQL 中 AES-GCM 加密保存，照片只在请求内存中处理。
+MiniFASNet 预处理和类别顺序依具体 checkpoint 而异，默认配置必须用真实摄像头与回放样本校准；
+这只是演示级基线，不是生产级反欺骗保障。
+
+```bash
+docker compose --profile local-face up -d --build face
 ```
 
 向量表使用独立名称 `vector_store_bge_m3_1024`，避免和先前使用错误维度创建的表冲突；不会删除旧表或
@@ -403,7 +439,7 @@ GET  /admin/ai/knowledge/tasks/{taskId}
 ```
 
 索引接口异步返回 `taskId`，任务状态持久化在 MySQL；Redis 可用时使用分布式锁，避免多
-实例重复索引。索引器只读取 `AI_KNOWLEDGE_PATH` 下的 `.md`/`.txt` 文件，按文件 SHA-256
+实例重复索引。索引器读取 `AI_KNOWLEDGE_PATH` 下的 `.md`/`.txt`/`.pdf`/`.docx`/`.xlsx`/`.pptx` 文件，按文件 SHA-256
 增量更新，忽略 `target`、`node_modules`、`dist`、`build` 和 `.git` 目录；文档变化时会
 先删除同一 source 的旧 chunk，再写入新向量，删除文件时也会清理旧向量。服务重启后会从
 `ai_knowledge_document` 清单恢复状态，不依赖内存 Map。
@@ -505,15 +541,15 @@ spring:
 ### Docker Compose 一键部署
 
 仓库根目录提供 `docker-compose.yml`，一条命令拉起 MySQL 8、RabbitMQ、Redis、
-PGVector、本地 BGE-M3 Embedding、后端和 Web 管理端。运行本地 Embedding 需要兼容的
-NVIDIA GPU 与驱动：
+PGVector、本地 CPU BGE-M3 Embedding、本地 Qwen 聊天模型、后端和 Web 管理端。
+本地 Qwen 聊天模型需要兼容的 NVIDIA GPU 与驱动；BGE-M3 默认走 CPU：
 
 ```bash
 # 可选：复制 .env.example 为 .env 并按需修改（默认值可直接演示）
 cp .env.example .env
 
-# 构建并启动 RAG 全栈（首次启动会自动执行初始化 SQL）
-docker compose --profile pgvector --profile local-embedding up -d --build
+# 构建并启动本地 RAG/聊天全栈（首次启动会自动执行初始化 SQL）
+docker compose --profile pgvector --profile local-embedding-cpu --profile local-chat up -d --build
 
 # 查看状态
 docker compose ps
@@ -532,6 +568,7 @@ docker compose ps
 - 默认使用 `prod` profile，JWT 密钥通过 `JWT_ADMIN_SECRET` / `JWT_APP_SECRET` 注入（`.env` 中默认值仅供演示，上线前必须替换）；
 - nginx 将 `/admin`、`/app`、`/ws` 反代到后端，Web 端走同源请求，无跨域问题；
 - MySQL 数据持久化在 `mysql-data` 卷，删除卷后重新 `up` 会再次执行初始化脚本；
+- Neo4j 与人脸服务按需启用 `graphrag`、`local-face` profile；人脸服务需要先准备 ONNX 权重；
 - CI 流水线见 `.github/workflows/ci.yml`（后端 `mvn test` + Web 构建/测试 + 小程序 type-check/构建 + Docker 镜像构建）。
 
 ---

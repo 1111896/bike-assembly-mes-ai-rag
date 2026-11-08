@@ -4,6 +4,8 @@ import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.dto.UserLoginDTO;
 import com.bikeassembly.dto.WxBindDTO;
 import com.bikeassembly.dto.WxLoginDTO;
+import com.bikeassembly.dto.FaceLoginDTO;
+import com.bikeassembly.dto.FaceTemplateDTO;
 import com.bikeassembly.entity.SysRole;
 import com.bikeassembly.entity.SysUser;
 import com.bikeassembly.mapper.SysRoleMapper;
@@ -11,6 +13,7 @@ import com.bikeassembly.mapper.SysUserMapper;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.RefreshTokenService;
 import com.bikeassembly.service.SysUserService;
+import com.bikeassembly.service.FaceAuthService;
 import com.bikeassembly.utils.JwtUtil;
 import com.bikeassembly.vo.UserLoginVO;
 import com.bikeassembly.vo.UserProfileVO;
@@ -50,6 +53,8 @@ public class AppUserController {
     private com.bikeassembly.service.PermissionService permissionService;
     @Autowired
     private JwtUtil jwtUtil;
+    @Autowired
+    private FaceAuthService faceAuthService;
 
     /**
      * 微信小程序登录。
@@ -76,6 +81,28 @@ public class AppUserController {
         log.info("App端用户名密码登录请求，username={}", dto.getUsername());
         UserLoginVO vo = sysUserService.appLogin(dto);
         return Result.success(vo);
+    }
+
+    @PostMapping("/face-login")
+    public Result<UserLoginVO> faceLogin(@RequestBody @Valid FaceLoginDTO dto) {
+        return Result.success(faceAuthService.login(dto, JwtUtil.CLIENT_TYPE_APP));
+    }
+
+    @PostMapping("/face-template")
+    public Result<Void> registerOwnFace(@RequestBody @Valid FaceTemplateDTO dto) {
+        faceAuthService.register(BaseContext.getCurrentId(), dto);
+        return Result.success();
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/face-template")
+    public Result<Void> revokeOwnFace() {
+        faceAuthService.revoke(BaseContext.getCurrentId());
+        return Result.success();
+    }
+
+    @GetMapping("/face-template")
+    public Result<Boolean> ownFaceStatus() {
+        return Result.success(faceAuthService.isRegistered(BaseContext.getCurrentId()));
     }
 
     /**

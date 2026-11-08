@@ -3,17 +3,30 @@ package com.bikeassembly.controller.admin;
 import com.bikeassembly.annotation.OperLog;
 import com.bikeassembly.annotation.RequirePermission;
 import com.bikeassembly.constant.PermissionConstant;
+import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.AiDocumentIndexService;
+import com.bikeassembly.service.AiKnowledgeFileService;
 import com.bikeassembly.service.AiKnowledgeTaskService;
+import com.bikeassembly.service.PermissionService;
+import com.bikeassembly.vo.AiKnowledgeFileVO;
 import com.bikeassembly.vo.AiKnowledgeTaskVO;
 import com.bikeassembly.vo.AiKnowledgeStatusVO;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.Resource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -29,6 +42,66 @@ import java.util.List;
 public class AiKnowledgeController {
     private final AiDocumentIndexService indexService;
     private final AiKnowledgeTaskService taskService;
+    private final AiKnowledgeFileService fileService;
+    private final PermissionService permissionService;
+
+    @RequirePermission(PermissionConstant.ADMIN_AI_VIEW)
+    @GetMapping("/files")
+    public Result<List<AiKnowledgeFileVO>> files(
+            @RequestParam(required = false) String scope) {
+        return Result.success(fileService.list(BaseContext.getCurrentId(), scope));
+    }
+
+    @RequirePermission(PermissionConstant.ADMIN_AI_VIEW)
+    @PostMapping("/files")
+    @OperLog(module = "AI助手", operType = "上传知识文件")
+    public Result<AiKnowledgeFileVO> upload(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(defaultValue = "PRIVATE") String scope) {
+        return Result.success(fileService.upload(BaseContext.getCurrentId(), file, scope,
+                permissionService.hasPermission(BaseContext.getCurrentId(),
+                        PermissionConstant.ADMIN_AI_KNOWLEDGE_MANAGE)));
+    }
+
+    @RequirePermission(PermissionConstant.ADMIN_AI_VIEW)
+    @PutMapping("/files/{documentId}")
+    @OperLog(module = "AI助手", operType = "更新知识文件")
+    public Result<AiKnowledgeFileVO> replace(
+            @PathVariable Long documentId,
+            @RequestParam("file") MultipartFile file) {
+        return Result.success(fileService.replace(BaseContext.getCurrentId(), documentId, file,
+                permissionService.hasPermission(BaseContext.getCurrentId(),
+                        PermissionConstant.ADMIN_AI_KNOWLEDGE_MANAGE)));
+    }
+
+    @RequirePermission(PermissionConstant.ADMIN_AI_VIEW)
+    @DeleteMapping("/files/{documentId}")
+    @OperLog(module = "AI助手", operType = "删除知识文件")
+    public Result<Void> delete(@PathVariable Long documentId) {
+        fileService.delete(BaseContext.getCurrentId(), documentId,
+                permissionService.hasPermission(BaseContext.getCurrentId(),
+                        PermissionConstant.ADMIN_AI_KNOWLEDGE_MANAGE));
+        return Result.success();
+    }
+
+    @RequirePermission(PermissionConstant.ADMIN_AI_VIEW)
+    @GetMapping("/files/{documentId}/download")
+    public ResponseEntity<Resource> download(@PathVariable Long documentId) {
+        AiKnowledgeFileService.DownloadedFile file =
+                fileService.download(BaseContext.getCurrentId(), documentId);
+        MediaType mediaType;
+        try {
+            mediaType = file.contentType() == null
+                    ? MediaType.APPLICATION_OCTET_STREAM : MediaType.parseMediaType(file.contentType());
+        } catch (Exception ignored) {
+            mediaType = MediaType.APPLICATION_OCTET_STREAM;
+        }
+        return ResponseEntity.ok()
+                .contentType(mediaType)
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment().filename(file.fileName()).build().toString())
+                .body(file.resource());
+    }
 
     @RequirePermission(PermissionConstant.ADMIN_AI_KNOWLEDGE_MANAGE)
     @PostMapping("/index")

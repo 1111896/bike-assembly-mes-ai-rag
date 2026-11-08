@@ -42,8 +42,13 @@
 
         <span class="login-kicker">WELCOME BACK</span>
         <h2>登录管理控制台</h2>
-        <p class="login-description">请输入账号信息，进入生产运营工作台。</p>
+        <p class="login-description">使用账号密码或已注册的人脸模板登录。</p>
 
+        <el-radio-group v-model="authMode" class="auth-modes" size="default">
+          <el-radio-button value="password">密码</el-radio-button>
+          <el-radio-button value="account-face">账号 + 人脸</el-radio-button>
+          <el-radio-button value="face">纯人脸</el-radio-button>
+        </el-radio-group>
         <el-form
           ref="formRef"
           :model="form"
@@ -52,10 +57,10 @@
           size="large"
           @submit.prevent="handleLogin"
         >
-          <el-form-item label="用户名" prop="username">
+          <el-form-item v-if="authMode !== 'face'" label="用户名" prop="username">
             <el-input v-model="form.username" placeholder="请输入用户名" prefix-icon="User" />
           </el-form-item>
-          <el-form-item label="密码" prop="password">
+          <el-form-item v-if="authMode === 'password'" label="密码" prop="password">
             <el-input
               v-model="form.password"
               type="password"
@@ -64,8 +69,38 @@
               show-password
             />
           </el-form-item>
+          <div v-if="authMode !== 'password'" class="face-capture">
+            <el-select
+              v-if="cameraActive && cameraDevices.length > 1"
+              v-model="selectedCameraId"
+              class="camera-select"
+              size="small"
+              aria-label="选择摄像头"
+              @change="switchCamera"
+            >
+              <el-option
+                v-for="(device, index) in cameraDevices"
+                :key="device.deviceId"
+                :label="device.label || `摄像头 ${index + 1}`"
+                :value="device.deviceId"
+              />
+            </el-select>
+            <video v-if="cameraActive" ref="videoRef" autoplay muted playsinline disablepictureinpicture />
+            <small v-if="cameraActive && activeCameraName">
+              {{ activeCameraName }}<span v-if="videoResolution"> · {{ videoResolution }}</span>
+            </small>
+            <el-button v-if="!cameraActive" :disabled="loading" @click="startCamera">
+              <el-icon><Camera /></el-icon>
+              开启摄像头
+            </el-button>
+            <el-button v-else type="primary" :loading="loading" @click="captureAndLogin">
+              <el-icon><Camera /></el-icon>
+              拍摄并登录
+            </el-button>
+            <small>采集照片仅用于本次识别，不会保存在业务服务器。</small>
+          </div>
           <el-form-item class="login-submit-item">
-            <el-button type="primary" native-type="submit" :loading="loading">
+            <el-button v-if="authMode === 'password'" type="primary" native-type="submit" :loading="loading">
               登录系统
               <el-icon class="login-button-icon"><Right /></el-icon>
             </el-button>
@@ -74,7 +109,7 @@
 
         <div class="security-note">
           <el-icon><Lock /></el-icon>
-          <span>系统将安全保护您的账号与生产数据</span>
+          <span>人脸识别不可用时，可继续使用账号密码登录</span>
         </div>
       </div>
     </section>
@@ -82,25 +117,40 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import { Camera } from '@element-plus/icons-vue'
 import axios from 'axios'
 import { useUserStore } from '@/stores/user'
 import { usePermissionStore } from '@/stores/permission'
+import { getCameraAccessErrorMessage } from '@/utils/cameraAccess'
 
 const route = useRoute()
 const router = useRouter()
 const formRef = ref<FormInstance>()
 const loading = ref(false)
+const authMode = ref<'password' | 'account-face' | 'face'>('password')
+const videoRef = ref<HTMLVideoElement>()
+const cameraActive = ref(false)
+const cameraDevices = ref<MediaDeviceInfo[]>([])
+const selectedCameraId = ref('')
+let cameraStream: MediaStream | null = null
+const activeCameraName = computed(() =>
+  cameraDevices.value.find(device => device.deviceId === selectedCameraId.value)?.label || '默认摄像头'
+)
+const videoResolution = computed(() => {
+  const video = videoRef.value
+  return video?.videoWidth && video.videoHeight ? `${video.videoWidth} × ${video.videoHeight}` : ''
+})
 
-// 演示环境默认填入 admin/123456
-const form = reactive({ username: 'admin', password: '123456' })
+// 与项目种子数据中的演示账号保持一致。
+const form = reactive({ username: 'admin', password: 'Demo@123456' })
 
-const rules: FormRules = {
-  username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
-  password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
-}
+const rules = computed<FormRules>(() => ({
+  username: [{ required: authMode.value !== 'face', message: '请输入用户名', trigger: 'blur' }],
+  password: [{ required: authMode.value === 'password', message: '请输入密码', trigger: 'blur' }]
+}))
 
 /**
  * 登录并保存双 Token、用户信息及权限状态。
@@ -113,44 +163,161 @@ async function handleLogin() {
   try {
     const res = await axios.post('/admin/user/login', form)
     if (res.data?.code === 1) {
-      const u = res.data.data
-      const userStore = useUserStore()
-      const permissionStore = usePermissionStore()
-
-      if (u.accessToken) localStorage.setItem('token', u.accessToken)
-      if (u.refreshToken) localStorage.setItem('refreshToken', u.refreshToken)
-
-      userStore.login({
-        id: u.id,
-        username: u.username,
-        nickname: u.nickname,
-        roleId: u.roleId,
-        token: u.accessToken || u.token,
-        permissions: u.permissions || [],
-        dataScope: u.dataScope || 'SELF',
-        mustChangePassword: u.mustChangePassword,
-        passwordExpired: u.passwordExpired
-      })
-
-      permissionStore.resetPermission()
-      ElMessage.success('登录成功')
-
-      if (u.mustChangePassword === 1 || u.passwordExpired === true) {
-        router.replace({ path: '/change-password', query: { forced: '1' } })
-        return
-      }
-
-      const redirect = (route.query.redirect as string) || '/'
-      router.replace(redirect)
+      await completeLogin(res.data.data)
     } else {
       ElMessage.error(res.data?.msg || '登录失败')
     }
   } catch (e: any) {
-    ElMessage.error(e.response?.data?.msg || '登录失败')
+    const message = e.response?.data?.msg
+      || (e.code === 'ERR_NETWORK' ? '无法连接 MES 服务，请确认后端已启动。' : '登录失败，请检查账号密码后重试。')
+    ElMessage.error(message)
   } finally {
     loading.value = false
   }
 }
+
+async function startCamera(deviceId?: string) {
+  try {
+    if (!window.isSecureContext) {
+      throw new Error('insecure-context')
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error('camera-api-unavailable')
+    }
+    const videoConstraint: MediaTrackConstraints = deviceId
+      ? { deviceId: { exact: deviceId } }
+      : { facingMode: { ideal: 'user' } }
+    try {
+      cameraStream = await navigator.mediaDevices.getUserMedia({
+        video: videoConstraint,
+        audio: false
+      })
+    } catch (error: any) {
+      if (!['OverconstrainedError', 'NotFoundError'].includes(error?.name)) throw error
+      cameraStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false })
+    }
+    const videoTrack = cameraStream.getVideoTracks()[0]
+    const settings = videoTrack?.getSettings()
+    cameraDevices.value = (await navigator.mediaDevices.enumerateDevices())
+      .filter(device => device.kind === 'videoinput')
+    selectedCameraId.value = settings?.deviceId || cameraDevices.value[0]?.deviceId || ''
+    cameraActive.value = true
+    await nextTick()
+    const video = videoRef.value
+    if (!video) throw new Error('camera-video-unavailable')
+    const frameReady = waitForCameraFrame(video)
+    video.srcObject = cameraStream
+    await Promise.all([video.play(), frameReady])
+  } catch (error: any) {
+    stopCamera()
+    selectedCameraId.value = ''
+    const cameraError = error?.message === 'insecure-context'
+      ? { name: 'SecurityError' }
+      : error?.message === 'camera-api-unavailable'
+        ? { name: window.isSecureContext ? 'NotSupportedError' : 'SecurityError' }
+        : error?.message === 'camera-frame-timeout' || error?.message === 'camera-video-unavailable'
+          ? { name: 'CameraFrameError' }
+        : error
+    ElMessage.error(getCameraAccessErrorMessage(cameraError, window.isSecureContext))
+  }
+}
+
+async function switchCamera(deviceId: string) {
+  if (!deviceId || deviceId === cameraStream?.getVideoTracks()[0]?.getSettings().deviceId) return
+  stopCamera()
+  await startCamera(deviceId)
+}
+
+function waitForCameraFrame(video: HTMLVideoElement): Promise<void> {
+  if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && video.videoWidth > 0) {
+    return Promise.resolve()
+  }
+
+  return new Promise((resolve, reject) => {
+    const timeout = window.setTimeout(() => finish(new Error('camera-frame-timeout')), 8000)
+    const onLoadedData = () => {
+      if (video.videoWidth > 0) finish()
+    }
+    const onError = () => finish(new Error('camera-video-unavailable'))
+    const finish = (error?: Error) => {
+      window.clearTimeout(timeout)
+      video.removeEventListener('loadeddata', onLoadedData)
+      video.removeEventListener('error', onError)
+      if (error) reject(error)
+      else resolve()
+    }
+
+    video.addEventListener('loadeddata', onLoadedData)
+    video.addEventListener('error', onError)
+  })
+}
+
+async function captureAndLogin() {
+  if (!videoRef.value || !cameraActive.value) return
+  if (authMode.value === 'account-face' && !form.username.trim()) {
+    ElMessage.warning('请输入用户名')
+    return
+  }
+  const video = videoRef.value
+  if (!video.videoWidth || !video.videoHeight) {
+    ElMessage.warning('摄像头画面尚未就绪')
+    return
+  }
+  const canvas = document.createElement('canvas')
+  canvas.width = video.videoWidth
+  canvas.height = video.videoHeight
+  canvas.getContext('2d')?.drawImage(video, 0, 0)
+  const imageBase64 = canvas.toDataURL('image/jpeg', 0.85).split(',')[1]
+  loading.value = true
+  stopCamera()
+  try {
+    const res = await axios.post('/admin/user/face-login', {
+      username: authMode.value === 'face' ? undefined : form.username.trim(),
+      imageBase64
+    })
+    if (res.data?.code === 1) await completeLogin(res.data.data)
+    else ElMessage.error(res.data?.msg || '人脸登录失败')
+  } catch (error: any) {
+    const message = error.response?.data?.msg
+      || (error.code === 'ERR_NETWORK' ? '无法连接 MES 服务，请确认后端已启动。' : '人脸登录失败')
+    ElMessage.error(message)
+  } finally {
+    loading.value = false
+  }
+}
+
+async function completeLogin(u: any) {
+  const userStore = useUserStore()
+  const permissionStore = usePermissionStore()
+  if (u.accessToken) localStorage.setItem('token', u.accessToken)
+  if (u.refreshToken) localStorage.setItem('refreshToken', u.refreshToken)
+  userStore.login({
+    id: u.id,
+    username: u.username,
+    nickname: u.nickname,
+    roleId: u.roleId,
+    token: u.accessToken || u.token,
+    permissions: u.permissions || [],
+    dataScope: u.dataScope || 'SELF',
+    mustChangePassword: u.mustChangePassword,
+    passwordExpired: u.passwordExpired
+  })
+  permissionStore.resetPermission()
+  ElMessage.success('登录成功')
+  if (u.mustChangePassword === 1 || u.passwordExpired === true) {
+    await router.replace({ path: '/change-password', query: { forced: '1' } })
+    return
+  }
+  await router.replace((route.query.redirect as string) || '/')
+}
+
+function stopCamera() {
+  cameraStream?.getTracks().forEach(track => track.stop())
+  cameraStream = null
+  cameraActive.value = false
+}
+
+onBeforeUnmount(stopCamera)
 </script>
 
 <style scoped lang="scss">
@@ -369,6 +536,48 @@ async function handleLogin() {
   color: var(--mes-text-muted);
   font-size: 13px;
   line-height: 1.7;
+}
+
+.auth-modes {
+  display: flex;
+  width: 100%;
+  margin: 0 0 22px;
+}
+
+.auth-modes :deep(.el-radio-button) {
+  flex: 1;
+}
+
+.auth-modes :deep(.el-radio-button__inner) {
+  width: 100%;
+  padding-inline: 8px;
+}
+
+.face-capture {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  margin: 0 0 18px;
+}
+
+.face-capture video {
+  width: 100%;
+  max-height: 250px;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  transform: scaleX(-1);
+  background: #101820;
+  border-radius: 6px;
+}
+
+.camera-select {
+  width: 100%;
+}
+
+.face-capture small {
+  color: var(--mes-text-muted);
+  font-size: 11px;
+  line-height: 1.5;
 }
 
 :deep(.el-form-item__label) {

@@ -61,9 +61,8 @@ public class AiKnowledgeGraphService {
 
         try {
             JsonNode root = extract(text);
-            List<Map<String, Object>> entities = validateEntities(root.path("entities"));
+            List<Map<String, Object>> entities = validateEntities(root.path("entities"), scope, ownerId);
             List<Map<String, Object>> relations = validateRelations(root.path("relations"), entities);
-            if (entities.isEmpty()) return;
 
             String documentKey = UUID.nameUUIDFromBytes(source.getBytes(StandardCharsets.UTF_8)).toString();
             Map<String, Object> base = new HashMap<>();
@@ -75,6 +74,9 @@ public class AiKnowledgeGraphService {
             try (Session session = driver.session()) {
                 session.executeWrite(tx -> {
                     tx.run("MATCH ()-[r:RELATION {source: $source}]->() DELETE r", base);
+                    if (entities.isEmpty()) {
+                        return null;
+                    }
                     tx.run("""
                             UNWIND $entities AS entity
                             MERGE (n:KnowledgeEntity {id: entity.id})
@@ -94,6 +96,7 @@ public class AiKnowledgeGraphService {
             }
         } catch (Exception e) {
             log.warn("知识图谱抽取/写入失败，source={}, error={}", source, conciseError(e));
+            throw new IllegalStateException("知识图谱索引失败: " + conciseError(e), e);
         }
     }
 
@@ -117,6 +120,7 @@ public class AiKnowledgeGraphService {
             });
         } catch (Exception e) {
             log.warn("清理知识图谱失败，source={}, error={}", source, conciseError(e));
+            throw new IllegalStateException("知识图谱清理失败: " + conciseError(e), e);
         }
     }
 
@@ -188,14 +192,18 @@ public class AiKnowledgeGraphService {
         return objectMapper.readTree(output.substring(start, end + 1));
     }
 
-    private List<Map<String, Object>> validateEntities(JsonNode nodes) {
+    private List<Map<String, Object>> validateEntities(JsonNode nodes, String scope, Long ownerId) {
         List<Map<String, Object>> result = new ArrayList<>();
         if (!nodes.isArray()) return result;
+        String visibilityKey = "PUBLIC".equalsIgnoreCase(scope)
+                ? "PUBLIC"
+                : "PRIVATE:" + (ownerId == null ? "UNKNOWN" : ownerId);
         for (JsonNode node : nodes) {
             String name = clean(node.path("name").asText(), 120);
             String type = node.path("type").asText("").toUpperCase(Locale.ROOT);
             if (name.isBlank() || !ENTITY_TYPES.contains(type)) continue;
-            String id = UUID.nameUUIDFromBytes((type + ":" + name.toLowerCase(Locale.ROOT))
+            String id = UUID.nameUUIDFromBytes((visibilityKey + ":" + type + ":"
+                            + name.toLowerCase(Locale.ROOT))
                     .getBytes(StandardCharsets.UTF_8)).toString();
             result.add(Map.of("id", id, "name", name, "type", type));
             if (result.size() >= 100) break;

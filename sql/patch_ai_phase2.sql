@@ -13,6 +13,24 @@ PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 SET @sql = (
     SELECT IF(COUNT(*) = 0,
+              'ALTER TABLE ai_knowledge_document ADD COLUMN created_at DATETIME NULL',
+              'SELECT 1')
+    FROM information_schema.columns
+    WHERE table_schema = @schema_name AND table_name = 'ai_knowledge_document' AND column_name = 'created_at'
+);
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @sql = (
+    SELECT IF(COUNT(*) = 0,
+              'ALTER TABLE ai_knowledge_document ADD COLUMN updated_at DATETIME NULL',
+              'SELECT 1')
+    FROM information_schema.columns
+    WHERE table_schema = @schema_name AND table_name = 'ai_knowledge_document' AND column_name = 'updated_at'
+);
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @sql = (
+    SELECT IF(COUNT(*) = 0,
               'ALTER TABLE ai_knowledge_document ADD COLUMN owner_id BIGINT NULL',
               'SELECT 1')
     FROM information_schema.columns

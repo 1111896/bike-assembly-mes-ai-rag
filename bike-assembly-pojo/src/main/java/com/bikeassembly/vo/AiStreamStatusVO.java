@@ -18,6 +18,8 @@ public class AiStreamStatusVO implements Serializable {
     private String model;
     private boolean fallback;
     private java.util.List<String> sources;
+    private java.util.List<KnowledgeGraphNodeVO> graphNodes;
+    private java.util.List<KnowledgeGraphEdgeVO> graphEdges;
     private java.time.LocalDateTime startedAt;
     private java.time.LocalDateTime completedAt;
     private String message;

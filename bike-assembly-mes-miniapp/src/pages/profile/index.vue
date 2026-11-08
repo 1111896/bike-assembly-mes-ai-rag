@@ -31,6 +31,12 @@
           <view class="menu-copy"><text class="menu-label">账号信息</text><text class="menu-desc">查看当前登录账号</text></view>
           <view class="menu-right"><text class="menu-value">{{ userStore.username || '-' }}</text><image class="menu-arrow" src="/static/icons/arrow-right.svg" mode="aspectFit" /></view>
         </view>
+        <view class="menu-divider" />
+        <view class="menu-item" hover-class="menu-item--hover" @click="onTapItem('face')">
+          <view class="menu-icon-wrap menu-icon-wrap--privacy"><image class="menu-icon" src="/static/icons/privacy.svg" mode="aspectFit" /></view>
+          <view class="menu-copy"><text class="menu-label">人脸登录</text><text class="menu-desc">{{ faceRegistered ? '模板已注册，可重新注册或撤销' : '授权注册加密的人脸模板' }}</text></view>
+          <image class="menu-arrow" src="/static/icons/arrow-right.svg" mode="aspectFit" />
+        </view>
       </view>
 
       <view class="section-label section-label--spaced">支持与服务</view>
@@ -68,14 +74,20 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { useUserStore } from '@/stores/user'
-import { appLogoutApi } from '@/api/auth'
+import {
+  appLogoutApi,
+  getFaceTemplateStatusApi,
+  registerFaceTemplateApi,
+  revokeFaceTemplateApi,
+} from '@/api/auth'
 import { updateActiveTab } from '@/stores/tabBar'
 import TabBar from '@/components/tab-bar/index.vue'
 
 const userStore = useUserStore()
+const faceRegistered = ref(false)
 
 /** 角色标签 */
 const roleLabel = computed(() => {
@@ -89,11 +101,25 @@ onShow(() => {
   updateActiveTab()
   if (!userStore.isLoggedIn) {
     uni.reLaunch({ url: '/pages/login/index' })
+    return
   }
+  void refreshFaceStatus()
 })
+
+async function refreshFaceStatus(): Promise<void> {
+  try {
+    faceRegistered.value = await getFaceTemplateStatusApi()
+  } catch {
+    faceRegistered.value = false
+  }
+}
 
 /** 菜单项点击 */
 function onTapItem(type: string): void {
+  if (type === 'face') {
+    void handleFaceSettings()
+    return
+  }
   const titles: Record<string, string> = {
     account: '账号信息',
     help: '使用帮助',
@@ -102,6 +128,89 @@ function onTapItem(type: string): void {
     version: '版本信息',
   }
   uni.showToast({ title: `${titles[type] || type} — 暂未开放`, icon: 'none', duration: 1500 })
+}
+
+async function handleFaceSettings(): Promise<void> {
+  if (faceRegistered.value) {
+    const action = await new Promise<number>((resolve) => {
+      uni.showActionSheet({
+        itemList: ['重新注册', '撤销模板'],
+        success: (result) => resolve(result.tapIndex),
+        fail: () => resolve(-1),
+      })
+    })
+    if (action === 1) {
+      const confirmed = await confirmRevokeFace()
+      if (!confirmed) return
+      try {
+        await revokeFaceTemplateApi()
+        faceRegistered.value = false
+        uni.showToast({ title: '人脸模板已撤销', icon: 'success' })
+      } catch { /* request 层统一提示 */ }
+      return
+    }
+    if (action !== 0) return
+  }
+
+  const consent = await confirmFaceConsent(
+    '注册时只上传本次摄像头画面用于识别。服务器仅保存加密特征模板，不保存照片。可随时撤销。'
+  )
+  if (!consent) return
+  const imageBase64 = await captureFaceImage()
+  if (!imageBase64) return
+  try {
+    await registerFaceTemplateApi({ imageBase64, consent: true })
+    faceRegistered.value = true
+    uni.showToast({ title: '人脸模板已注册', icon: 'success' })
+  } catch { /* request 层统一提示 */ }
+}
+
+function confirmRevokeFace(): Promise<boolean> {
+  return new Promise((resolve) => {
+    uni.showModal({
+      title: '撤销人脸模板',
+      content: '撤销后将不能使用人脸登录，账号密码登录仍可使用。',
+      confirmText: '确认撤销',
+      cancelText: '取消',
+      success: (result) => resolve(result.confirm),
+      fail: () => resolve(false),
+    })
+  })
+}
+
+function confirmFaceConsent(content: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    uni.showModal({
+      title: '人脸信息授权',
+      content,
+      confirmText: '同意并继续',
+      cancelText: '取消',
+      success: (result) => resolve(result.confirm),
+      fail: () => resolve(false),
+    })
+  })
+}
+
+function captureFaceImage(): Promise<string | null> {
+  return new Promise((resolve) => {
+    uni.chooseMedia({
+      count: 1,
+      mediaType: ['image'],
+      sourceType: ['camera'],
+      camera: 'front',
+      success: (result) => {
+        const file = result.tempFiles?.[0]
+        if (!file?.tempFilePath) return resolve(null)
+        uni.getFileSystemManager().readFile({
+          filePath: file.tempFilePath,
+          encoding: 'base64',
+          success: (readResult) => resolve(String(readResult.data)),
+          fail: () => resolve(null),
+        })
+      },
+      fail: () => resolve(null),
+    })
+  })
 }
 
 /** 退出登录 */

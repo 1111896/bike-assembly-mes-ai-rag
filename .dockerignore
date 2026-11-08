@@ -10,3 +10,6 @@ docs
 learning
 .env
 **/.env
+/models
+/.cache
+/data/ai

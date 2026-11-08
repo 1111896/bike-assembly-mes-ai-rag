@@ -55,6 +55,28 @@ export function appLoginApi(data: LoginRequest): Promise<LoginResponse> {
   })
 }
 
+export function faceLoginApi(data: { username?: string; imageBase64: string }): Promise<LoginResponse> {
+  return http.post<LoginResponse>('/app/user/face-login', data, {
+    showLoading: true,
+    loadingText: '人脸识别中...',
+  })
+}
+
+export function registerFaceTemplateApi(data: { imageBase64: string; consent: boolean }): Promise<void> {
+  return http.post<void>('/app/user/face-template', data, {
+    showLoading: true,
+    loadingText: '注册人脸模板...',
+  })
+}
+
+export function revokeFaceTemplateApi(): Promise<void> {
+  return http.delete<void>('/app/user/face-template', { showLoading: true, loadingText: '撤销人脸模板...' })
+}
+
+export function getFaceTemplateStatusApi(): Promise<boolean> {
+  return http.get<boolean>('/app/user/face-template', { showLoading: false })
+}
+
 /**
  * 获取当前登录用户档案信息（权限、角色等）。
  * GET /app/user/me

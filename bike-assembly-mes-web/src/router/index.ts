@@ -40,7 +40,14 @@ const staticRoutes: RouteRecordRaw[] = [
     path: '/',
     component: Layout,
     name: 'Layout',
-    children: []
+    children: [
+      {
+        path: 'account/security',
+        name: 'AccountSecurity',
+        component: () => import('@/views/account/security.vue'),
+        meta: { title: '账号安全' }
+      }
+    ]
   },
   // 全局兜底
   {

@@ -11,7 +11,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.ai.vectorstore.filter.FilterExpressionBuilder;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -49,6 +51,7 @@ public class AiQueryService {
     private final VectorStore vectorStore;
     private final DataScopeService dataScopeService;
     private final AiRequestAuditService auditService;
+    private final AiKnowledgeGraphService knowledgeGraphService;
 
     @Value("${spring.ai.openai.api-key:}")
     private String apiKey;
@@ -59,13 +62,15 @@ public class AiQueryService {
     @Value("${ai.context.max-chars:12000}")
     private int maxContextChars;
 
+    @Autowired
     public AiQueryService(ChatClient.Builder chatClientBuilder,
                           DashboardScreenService dashboardScreenService,
                           AiMesDataMapper mesDataMapper,
                           ObjectMapper objectMapper,
                           ObjectProvider<VectorStore> vectorStoreProvider,
                           DataScopeService dataScopeService,
-                          AiRequestAuditService auditService) {
+                          AiRequestAuditService auditService,
+                          AiKnowledgeGraphService knowledgeGraphService) {
         this.chatClientBuilder = chatClientBuilder;
         this.dashboardScreenService = dashboardScreenService;
         this.mesDataMapper = mesDataMapper;
@@ -73,6 +78,19 @@ public class AiQueryService {
         this.vectorStore = vectorStoreProvider.getIfAvailable();
         this.dataScopeService = dataScopeService;
         this.auditService = auditService;
+        this.knowledgeGraphService = knowledgeGraphService;
+    }
+
+    /** Backwards-compatible constructor for isolated tests and legacy callers. */
+    public AiQueryService(ChatClient.Builder chatClientBuilder,
+                          DashboardScreenService dashboardScreenService,
+                          AiMesDataMapper mesDataMapper,
+                          ObjectMapper objectMapper,
+                          ObjectProvider<VectorStore> vectorStoreProvider,
+                          DataScopeService dataScopeService,
+                          AiRequestAuditService auditService) {
+        this(chatClientBuilder, dashboardScreenService, mesDataMapper, objectMapper,
+                vectorStoreProvider, dataScopeService, auditService, null);
     }
 
     public AiQueryVO ask(AiQueryDTO dto) {
@@ -110,6 +128,8 @@ public class AiQueryService {
                     .dataScope(snapshot.scope().name())
                     .dataTimeRange(snapshot.dataTimeRange())
                     .fallback(false)
+                    .graphNodes(snapshot.graph().nodes())
+                    .graphEdges(snapshot.graph().edges())
                     .build();
             audit(snapshot, requestId, dto, "SUCCESS", false, startedAt, null);
             return result;
@@ -142,6 +162,8 @@ public class AiQueryService {
                 .dataTimeRange(snapshot.dataTimeRange())
                 .fallback(true)
                 .message(message)
+                .graphNodes(snapshot.graph().nodes())
+                .graphEdges(snapshot.graph().edges())
                 .build();
     }
 
@@ -160,7 +182,8 @@ public class AiQueryService {
     public StreamContext buildStreamContext(AiQueryDTO dto) {
         MesSnapshot snapshot = snapshot(dto);
         return new StreamContext(snapshot.prompt(), snapshot.sources(),
-                snapshot.scope().name(), snapshot.dataTimeRange());
+                snapshot.scope().name(), snapshot.dataTimeRange(),
+                snapshot.graph().nodes(), snapshot.graph().edges());
     }
 
     /** 不调用模型，直接基于当前权限范围生成确定性 MES 摘要。 */
@@ -202,8 +225,16 @@ public class AiQueryService {
                 ? mesDataMapper.repairSummary(start, now, userId, scope.unitIds()) : List.of();
         List<Map<String, Object>> andon = route.includes(QueryDomain.ANDON) || route.includes(QueryDomain.MIXED)
                 ? mesDataMapper.andonSummary(start, now, userId, scope.unitIds()) : List.of();
-        KnowledgeContext knowledge = route.includes(QueryDomain.DOCUMENTS) || route.includes(QueryDomain.MIXED)
-                ? buildKnowledgeContext(dto.getQuestion()) : KnowledgeContext.empty("知识库：本问题未启用文档检索。");
+        boolean retrieveDocuments = route.includes(QueryDomain.DOCUMENTS)
+                || route.includes(QueryDomain.MIXED)
+                || dto.getRetrievalMode() != AiQueryDTO.RetrievalMode.RAG;
+        KnowledgeContext knowledge = retrieveDocuments
+                ? buildKnowledgeContext(dto.getQuestion(), scope.userId(), dto.getRetrievalMode())
+                : KnowledgeContext.empty("知识库：本问题未启用文档检索。");
+        AiKnowledgeGraphService.GraphContext graph =
+                dto.getRetrievalMode() == AiQueryDTO.RetrievalMode.RAG || knowledgeGraphService == null
+                        ? AiKnowledgeGraphService.GraphContext.empty()
+                        : knowledgeGraphService.search(dto.getQuestion(), scope.userId());
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("统计开始", start);
@@ -218,14 +249,16 @@ public class AiQueryService {
         String prompt = "以下是当前用户权限范围内的只读 MES 数据快照（JSON），只能据此回答：\n"
                 + limitContext(toJson(data))
                 + "\n\n" + knowledge.context()
+                + "\n\n" + graph.context()
                 + "\n\n用户问题：" + dto.getQuestion();
         List<String> sources = new ArrayList<>(List.of(
                 "MES 生产看板（" + startDate + " 至 " + now.toLocalDate() + "）",
                 "MES 质量、工单、库存、设备维修和安灯只读查询",
                 "当前用户数据权限范围：" + scope.name()));
         sources.addAll(knowledge.sources());
+        sources.addAll(graph.sources().stream().map(source -> "[图谱来源] " + source).toList());
         return new MesSnapshot(days, start, now, screen, quality, inventory, repairs, andon,
-                sources, knowledge.sources(), scope, startDate + " 至 " + now.toLocalDate(), prompt);
+                sources, knowledge.sources(), graph, scope, startDate + " 至 " + now.toLocalDate(), prompt);
     }
 
     private int normalizeDays(Integer value) {
@@ -241,25 +274,41 @@ public class AiQueryService {
         }
     }
 
-    private KnowledgeContext buildKnowledgeContext(String question) {
+    private KnowledgeContext buildKnowledgeContext(String question, Long ownerId,
+                                                   AiQueryDTO.RetrievalMode retrievalMode) {
+        if (retrievalMode == AiQueryDTO.RetrievalMode.GRAPHRAG) {
+            return KnowledgeContext.empty("知识库：当前为 GraphRAG 模式，使用图谱上下文。");
+        }
         if (vectorStore == null) {
             return new KnowledgeContext("知识库：当前未启用向量检索。", List.of());
         }
         try {
+            var filterBuilder = new FilterExpressionBuilder();
+            var visibleScope = ownerId == null
+                    ? filterBuilder.eq("scope", "PUBLIC")
+                    : filterBuilder.or(filterBuilder.eq("scope", "PUBLIC"),
+                    filterBuilder.and(filterBuilder.eq("scope", "PRIVATE"),
+                            filterBuilder.eq("ownerId", ownerId)));
             var request = SearchRequest.builder()
                     .query(question)
                     .topK(4)
                     .similarityThreshold(ragMinSimilarity)
+                    .filterExpression(visibleScope.build())
                     .build();
             var docs = vectorStore.similaritySearch(request);
             if (docs == null || docs.isEmpty()) {
                 return new KnowledgeContext("知识库：未检索到相关文档。", List.of());
             }
+            List<org.springframework.ai.document.Document> visibleDocs = docs.stream()
+                    .filter(doc -> visibleTo(doc, ownerId)).limit(4).toList();
+            if (visibleDocs.isEmpty()) {
+                return new KnowledgeContext("知识库：未检索到当前用户可见的相关文档。", List.of());
+            }
             List<String> sources = new ArrayList<>();
             String context = "知识库检索结果（仅可引用以下文档）：\n"
-                    + java.util.stream.IntStream.range(0, docs.size())
+                    + java.util.stream.IntStream.range(0, visibleDocs.size())
                     .mapToObj(index -> {
-                        var doc = docs.get(index);
+                        var doc = visibleDocs.get(index);
                         String source = String.valueOf(doc.getMetadata()
                                 .getOrDefault("relativeSource",
                                         doc.getMetadata().getOrDefault("source", "未知")));
@@ -280,6 +329,14 @@ public class AiQueryService {
             log.warn("AI 知识库检索失败: {}", conciseError(e));
             return new KnowledgeContext("知识库：检索失败，不能作为回答依据。", List.of());
         }
+    }
+
+    private boolean visibleTo(org.springframework.ai.document.Document doc, Long ownerId) {
+        Object scope = doc.getMetadata().get("scope");
+        if ("PUBLIC".equalsIgnoreCase(String.valueOf(scope))) return true;
+        if (!"PRIVATE".equalsIgnoreCase(String.valueOf(scope)) || ownerId == null) return false;
+        Object documentOwner = doc.getMetadata().get("ownerId");
+        return documentOwner != null && String.valueOf(ownerId).equals(String.valueOf(documentOwner));
     }
 
     /** 不依赖模型的本地兜底回答，覆盖助手最常见的 MES 查询。 */
@@ -482,6 +539,7 @@ public class AiQueryService {
                                List<Map<String, Object>> andon,
                                List<String> sources,
                                List<String> citations,
+                               AiKnowledgeGraphService.GraphContext graph,
                                DataScopeService.Scope scope,
                                String dataTimeRange,
                                String prompt) {
@@ -494,7 +552,13 @@ public class AiQueryService {
     }
 
     public record StreamContext(String prompt, List<String> sources,
-                                String dataScope, String dataTimeRange) {
+                                String dataScope, String dataTimeRange,
+                                List<com.bikeassembly.vo.KnowledgeGraphNodeVO> graphNodes,
+                                List<com.bikeassembly.vo.KnowledgeGraphEdgeVO> graphEdges) {
+        public StreamContext(String prompt, List<String> sources,
+                             String dataScope, String dataTimeRange) {
+            this(prompt, sources, dataScope, dataTimeRange, List.of(), List.of());
+        }
     }
 
     private enum QueryDomain {

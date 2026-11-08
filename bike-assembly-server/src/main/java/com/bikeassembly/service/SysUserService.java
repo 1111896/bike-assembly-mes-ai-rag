@@ -25,6 +25,11 @@ public interface SysUserService extends IService<SysUser> {
     UserLoginVO appLogin(UserLoginDTO dto);
 
     /**
+     * 人脸服务完成匹配后的统一 Token 签发入口。
+     */
+    UserLoginVO faceLogin(Long userId, String clientType);
+
+    /**
      * 微信小程序登录。
      */
     WxLoginVO wxLogin(WxLoginDTO dto);

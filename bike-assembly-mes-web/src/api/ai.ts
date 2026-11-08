@@ -7,6 +7,21 @@ export interface AiQueryRequest {
   question: string
   days?: number
   sessionId?: string
+  retrievalMode?: AiRetrievalMode
+}
+
+export type AiRetrievalMode = 'RAG' | 'GRAPHRAG' | 'FUSED'
+export interface KnowledgeGraphNode {
+  id: string
+  name: string
+  type: string
+  source?: string
+}
+export interface KnowledgeGraphEdge {
+  source: string
+  target: string
+  type: string
+  documentSource?: string
 }
 
 export interface AiQueryResult {
@@ -20,6 +35,8 @@ export interface AiQueryResult {
   dataTimeRange?: string
   fallback?: boolean
   message?: string
+  graphNodes?: KnowledgeGraphNode[]
+  graphEdges?: KnowledgeGraphEdge[]
 }
 
 export interface AiStreamStatus {
@@ -34,6 +51,19 @@ export interface AiStreamStatus {
   fallback?: boolean
   sources?: string[]
   message?: string
+  graphNodes?: KnowledgeGraphNode[]
+  graphEdges?: KnowledgeGraphEdge[]
+}
+
+export interface AiKnowledgeFile {
+  documentId: number
+  name: string
+  scope: 'PUBLIC' | 'PRIVATE'
+  mimeType?: string
+  size?: number
+  chunkCount?: number
+  indexStatus: string
+  indexedAt?: string
 }
 
 export interface AiPlanSuggestion {
@@ -109,8 +139,37 @@ export function getAiKnowledgeTask(taskId: string) {
   return request.get<AiKnowledgeTask>(`${BASE}/knowledge/tasks/${encodeURIComponent(taskId)}`)
 }
 
+export function listAiKnowledgeFiles(scope?: 'PUBLIC' | 'PRIVATE') {
+  return request.get<AiKnowledgeFile[]>(`${BASE}/knowledge/files`, { params: scope ? { scope } : undefined })
+}
+
+export function uploadAiKnowledgeFile(file: File, scope: 'PUBLIC' | 'PRIVATE') {
+  const body = new FormData()
+  body.append('file', file)
+  return request.post<AiKnowledgeFile>(`${BASE}/knowledge/files`, body, {
+    params: { scope },
+    headers: { 'Content-Type': 'multipart/form-data' }
+  })
+}
+
+export function replaceAiKnowledgeFile(documentId: number, file: File) {
+  const body = new FormData()
+  body.append('file', file)
+  return request.put<AiKnowledgeFile>(`${BASE}/knowledge/files/${documentId}`, body, {
+    headers: { 'Content-Type': 'multipart/form-data' }
+  })
+}
+
+export function deleteAiKnowledgeFile(documentId: number) {
+  return request.delete<void>(`${BASE}/knowledge/files/${documentId}`)
+}
+
+export function downloadAiKnowledgeFile(documentId: number) {
+  return request.exportBlob(`${BASE}/knowledge/files/${documentId}/download`)
+}
+
 export function startAiStream(data: AiQueryRequest) {
-  const action = `ai-stream:${data.question}:${data.days ?? 7}`
+  const action = `ai-stream:${data.question}:${data.days ?? 7}:${data.retrievalMode ?? 'RAG'}`
   const key = idempotencyKey.getOrCreate(action)
   return request.post<{ requestId: string }>(`${BASE}/stream`, data, {
     headers: { 'Idempotency-Key': key }

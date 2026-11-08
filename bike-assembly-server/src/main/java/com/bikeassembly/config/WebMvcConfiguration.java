@@ -49,10 +49,12 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
                 .addPathPatterns("/admin/**", "/app/**")
                 .excludePathPatterns(
                         "/admin/user/login",
+                        "/admin/user/face-login",
                         "/admin/user/logout",
                         "/admin/user/refresh-token",
                         "/app/user/wx-login",
                         "/app/user/login",
+                        "/app/user/face-login",
                         "/app/user/refresh-token",
                         "/app/user/logout"
                 );
@@ -63,6 +65,7 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
                 .addPathPatterns("/admin/**")
                 .excludePathPatterns(
                         "/admin/user/login",          // 登录接口：不需要 Token
+                        "/admin/user/face-login",
                         "/admin/user/logout",          // 退出接口：拦截器内部从 BaseContext 获取 tokenJti
                         "/admin/user/refresh-token",   // Token 刷新：使用 Refresh Token 而非 Access Token
                         "/admin/health",               // 健康检查
@@ -76,6 +79,7 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
                 .excludePathPatterns(
                         "/app/user/wx-login",          // 微信登录：通过 code 换取 openid
                         "/app/user/login",             // App 端用户名密码登录
+                        "/app/user/face-login",
                         "/app/user/refresh-token",     // App 端 Token 刷新
                         "/app/user/logout"
                 );

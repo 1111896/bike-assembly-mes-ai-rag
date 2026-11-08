@@ -1,6 +1,9 @@
 package com.bikeassembly.ai;
 
 import com.bikeassembly.service.AiDocumentIndexService;
+import com.bikeassembly.entity.AiKnowledgeDocument;
+import com.bikeassembly.mapper.AiKnowledgeDocumentMapper;
+import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.beans.factory.ObjectProvider;
@@ -100,5 +103,28 @@ class AiDocumentIndexServiceTest {
         assertTrue(result.failures().get(0).contains("实际 768"));
         assertTrue(result.failures().get(0).contains("配置 1024"));
         org.mockito.Mockito.verify(vectorStore, never()).add(any(List.class));
+    }
+
+    @Test
+    void doesNotDeleteUploadedPublicFilesDuringDocsDirectoryReconciliation() throws Exception {
+        Path root = Files.createTempDirectory("mes-ai-uploaded-files");
+        AiKnowledgeDocument uploaded = new AiKnowledgeDocument();
+        uploaded.setSource("uploads/managed-file.md");
+        uploaded.setScope("PUBLIC");
+        uploaded.setStoragePath(root.resolve("managed-file.md").toString());
+        uploaded.setIndexStatus("INDEXED");
+        uploaded.setContentHash("persisted-hash");
+
+        AiKnowledgeDocumentMapper mapper = mock(AiKnowledgeDocumentMapper.class);
+        org.mockito.Mockito.when(mapper.selectList(any())).thenReturn(List.of(uploaded));
+        ObjectProvider<VectorStore> provider = mock(ObjectProvider.class);
+        org.mockito.Mockito.when(provider.getIfAvailable()).thenReturn(null);
+        AiDocumentIndexService service = new AiDocumentIndexService(provider);
+        ReflectionTestUtils.setField(service, "knowledgePath", root.toString());
+        ReflectionTestUtils.setField(service, "documentMapper", mapper);
+
+        service.indexKnowledge(200, 0);
+
+        verify(mapper, never()).delete(any(Wrapper.class));
     }
 }

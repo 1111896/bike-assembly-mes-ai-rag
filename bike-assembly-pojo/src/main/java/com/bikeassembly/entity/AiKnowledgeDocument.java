@@ -26,4 +26,6 @@ public class AiKnowledgeDocument implements Serializable {
     private LocalDateTime lastModifiedAt;
     private LocalDateTime indexedAt;
     private String errorMessage;
+    private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
 }

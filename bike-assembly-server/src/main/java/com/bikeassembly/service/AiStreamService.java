@@ -70,7 +70,8 @@ public class AiStreamService {
     public String submit(Long userId, String idempotencyKey, AiQueryDTO request) {
         String key = userId + ":" + idempotencyKey;
         RequestFingerprint fingerprint = new RequestFingerprint(
-                request.getQuestion(), request.getDays(), request.getSessionId());
+                request.getQuestion(), request.getDays(), request.getSessionId(),
+                request.getRetrievalMode() == null ? "RAG" : request.getRetrievalMode().name());
         boolean sharedRedis = redisAvailable();
         if (sharedRedis) {
             RedisSubmission remote = redisService.get(submissionRedisKey(key), RedisSubmission.class);
@@ -162,7 +163,8 @@ public class AiStreamService {
                 context = new AiQueryService.StreamContext("", List.of(),
                         state.dataScope, "");
             }
-            state.setContext(context.sources(), context.dataTimeRange(), context.dataScope());
+            state.setContext(context.sources(), context.dataTimeRange(), context.dataScope(),
+                    context.graphNodes(), context.graphEdges());
             if (!aiConfigured()) {
                 // 未配置模型时仍然返回结构化 MES 本地摘要，避免流式入口只能报错。
                 var fallback = aiQueryService.ask(request);
@@ -180,7 +182,8 @@ public class AiStreamService {
                     push(userId, WsMessageDTO.EVENT_AI_DELTA,
                             Map.of("requestId", requestId, "sessionId", sessionId,
                                     "seq", seq, "delta", answer, "sources", state.sources(),
-                                    "fallback", true));
+                                    "fallback", true, "graphNodes", state.graphNodes(),
+                                    "graphEdges", state.graphEdges()));
                 }
                 if (cancelledAcrossInstances(requestId, state)) return;
                 state.complete();
@@ -191,7 +194,8 @@ public class AiStreamService {
                                 "seq", state.sequence(), "sources", state.sources(),
                                 "dataTimeRange", state.dataTimeRange(), "model", state.model(),
                                 "fallback", true, "message",
-                                fallback.getMessage() == null ? "" : fallback.getMessage()));
+                                fallback.getMessage() == null ? "" : fallback.getMessage(),
+                                "graphNodes", state.graphNodes(), "graphEdges", state.graphEdges()));
                 return;
             }
             state.setModel(model);
@@ -208,7 +212,8 @@ public class AiStreamService {
                         push(userId, WsMessageDTO.EVENT_AI_DELTA,
                                 Map.of("requestId", requestId, "sessionId", sessionId,
                                         "seq", seq, "delta", delta, "sources", state.sources(),
-                                        "fallback", state.fallback()));
+                                        "fallback", state.fallback(), "graphNodes", state.graphNodes(),
+                                        "graphEdges", state.graphEdges()));
                     })
                     .doOnComplete(() -> {
                         if (cancelledAcrossInstances(requestId, state)) return;
@@ -219,7 +224,8 @@ public class AiStreamService {
                                 Map.of("requestId", requestId, "sessionId", sessionId,
                                         "seq", state.sequence(), "sources", state.sources(),
                                         "dataTimeRange", state.dataTimeRange(),
-                                        "model", model, "fallback", state.fallback()));
+                                        "model", model, "fallback", state.fallback(),
+                                        "graphNodes", state.graphNodes(), "graphEdges", state.graphEdges()));
                     })
                     .blockLast();
         } catch (Exception e) {
@@ -235,7 +241,8 @@ public class AiStreamService {
                         push(userId, WsMessageDTO.EVENT_AI_DELTA,
                                 Map.of("requestId", requestId, "sessionId", sessionId,
                                         "seq", seq, "delta", fallback, "sources", state.sources(),
-                                        "fallback", true));
+                                        "fallback", true, "graphNodes", state.graphNodes(),
+                                        "graphEdges", state.graphEdges()));
                         state.complete();
                         persist(state);
                         releaseActive(state);
@@ -243,7 +250,8 @@ public class AiStreamService {
                                 Map.of("requestId", requestId, "sessionId", sessionId,
                                         "seq", state.sequence(), "sources", state.sources(),
                                         "dataTimeRange", state.dataTimeRange(), "model", state.model(),
-                                        "fallback", true, "message", "模型暂时不可用，已返回 MES 数据摘要"));
+                                        "fallback", true, "message", "模型暂时不可用，已返回 MES 数据摘要",
+                                        "graphNodes", state.graphNodes(), "graphEdges", state.graphEdges()));
                         return;
                     }
                 } catch (Exception fallbackError) {
@@ -378,7 +386,8 @@ public class AiStreamService {
         webSocketNotifier.pushToAdminUser(userId, WsMessageDTO.BIZ_AI, eventType, data);
     }
 
-    private record RequestFingerprint(String question, Integer days, String sessionId) {}
+    private record RequestFingerprint(String question, Integer days, String sessionId,
+                                      String retrievalMode) {}
 
     private record Submission(String requestId, RequestFingerprint fingerprint) {}
 
@@ -389,6 +398,7 @@ public class AiStreamService {
         private String question;
         private Integer days;
         private String sessionId;
+        private String retrievalMode;
 
         private RedisSubmission() {
         }
@@ -398,10 +408,11 @@ public class AiStreamService {
             this.question = fingerprint.question();
             this.days = fingerprint.days();
             this.sessionId = fingerprint.sessionId();
+            this.retrievalMode = fingerprint.retrievalMode();
         }
 
         private RequestFingerprint fingerprint() {
-            return new RequestFingerprint(question, days, sessionId);
+            return new RequestFingerprint(question, days, sessionId, retrievalMode);
         }
     }
 
@@ -419,6 +430,8 @@ public class AiStreamService {
         private long sequence;
         private boolean fallback;
         private List<String> sources = List.of();
+        private List<com.bikeassembly.vo.KnowledgeGraphNodeVO> graphNodes = List.of();
+        private List<com.bikeassembly.vo.KnowledgeGraphEdgeVO> graphEdges = List.of();
         private String model;
         private LocalDateTime startedAt = LocalDateTime.now();
         private LocalDateTime completedAt;
@@ -472,6 +485,8 @@ public class AiStreamService {
                     .model(model)
                     .fallback(fallback)
                     .sources(sources)
+                    .graphNodes(graphNodes)
+                    .graphEdges(graphEdges)
                     .startedAt(startedAt)
                     .completedAt(completedAt)
                     .message(message)
@@ -480,6 +495,8 @@ public class AiStreamService {
 
         private synchronized long sequence() { return sequence; }
         private synchronized List<String> sources() { return sources; }
+        private synchronized List<com.bikeassembly.vo.KnowledgeGraphNodeVO> graphNodes() { return graphNodes; }
+        private synchronized List<com.bikeassembly.vo.KnowledgeGraphEdgeVO> graphEdges() { return graphEdges; }
         private synchronized boolean fallback() { return fallback; }
         private synchronized boolean cancelled() { return "CANCELLED".equals(status); }
         private synchronized String model() { return model; }
@@ -490,8 +507,12 @@ public class AiStreamService {
             model = modelName;
         }
         private synchronized void setContext(List<String> sourceList, String timeRange,
-                                             String resolvedScope) {
+                                             String resolvedScope,
+                                             List<com.bikeassembly.vo.KnowledgeGraphNodeVO> nodes,
+                                             List<com.bikeassembly.vo.KnowledgeGraphEdgeVO> edges) {
             sources = sourceList == null ? List.of() : List.copyOf(sourceList);
+            graphNodes = nodes == null ? List.of() : List.copyOf(nodes);
+            graphEdges = edges == null ? List.of() : List.copyOf(edges);
             dataTimeRange = timeRange;
             if (resolvedScope != null && !resolvedScope.isBlank()) {
                 dataScope = resolvedScope;

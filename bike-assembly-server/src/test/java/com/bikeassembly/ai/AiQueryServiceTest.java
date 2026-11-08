@@ -56,7 +56,8 @@ class AiQueryServiceTest {
     })
     void proceduralQuestionsIncludeRetrievedEvidence(String question) {
         when(vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(List.of(
-                new Document("retrieved-evidence", Map.of("relativeSource", "guide.md"))));
+                new Document("retrieved-evidence",
+                        Map.of("relativeSource", "guide.md", "scope", "PUBLIC"))));
 
         var context = service.buildStreamContext(request(question));
 
@@ -81,6 +82,25 @@ class AiQueryServiceTest {
         verify(vectorStore).similaritySearch(any(SearchRequest.class));
         assertFalse(context.sources().stream().anyMatch(source -> source.startsWith("[来源")));
         assertTrue(context.prompt().contains("未检索到相关文档"));
+    }
+
+    @Test
+    void filtersPrivateAndUnscopedDocumentsEvenIfVectorStoreReturnsThem() {
+        when(vectorStore.similaritySearch(any(SearchRequest.class))).thenReturn(List.of(
+                new Document("public evidence", Map.of("scope", "PUBLIC", "source", "public.md")),
+                new Document("own evidence", Map.of("scope", "PRIVATE", "ownerId", 1L, "source", "own.md")),
+                new Document("other user's evidence",
+                        Map.of("scope", "PRIVATE", "ownerId", 2L, "source", "other.md")),
+                new Document("unscoped legacy evidence", Map.of("source", "legacy.md"))));
+
+        var context = service.buildStreamContext(request("请依据知识库说明作业指导流程"));
+
+        assertTrue(context.prompt().contains("public evidence"));
+        assertTrue(context.prompt().contains("own evidence"));
+        assertFalse(context.prompt().contains("other user's evidence"));
+        assertFalse(context.prompt().contains("unscoped legacy evidence"));
+        assertFalse(context.sources().stream().anyMatch(source -> source.contains("other.md")));
+        assertFalse(context.sources().stream().anyMatch(source -> source.contains("legacy.md")));
     }
 
     private AiQueryDTO request(String question) {
