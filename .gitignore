@@ -100,3 +100,19 @@ hs_err_pid*
 
 # Local document rendering workspace
 .codex-doc-work/
+
+# Public portfolio safety defaults
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+node_modules/
+**/node_modules/
+.cache/
+target/
+dist/
+*.log
+*.pyc
+__pycache__/
