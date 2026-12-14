@@ -20,6 +20,7 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
     private final JwtTokenAdminInterceptor jwtTokenAdminInterceptor;
     private final JwtTokenAppInterceptor jwtTokenAppInterceptor;
     private final IdempotencyInterceptor idempotencyInterceptor;
+    private final com.bikeassembly.interceptor.FaceCaptureRateLimitInterceptor faceCaptureRateLimitInterceptor;
 
     /** CORS 允许来源白名单，默认仅本机开发端口 */
     @Value("${bike.cors.allowed-origins:http://localhost:5173}")
@@ -43,6 +44,9 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
      */
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(faceCaptureRateLimitInterceptor)
+                .addPathPatterns("/admin/user/face-detection", "/app/user/face-detection",
+                        "/admin/user/face-challenge", "/app/user/face-challenge", "/admin/user/face-login", "/app/user/face-login");
         // [幂等] 幂等键拦截器：在所有 JWT 拦截器之前执行，提取 Idempotency-Key 请求头
         log.info("注册幂等键拦截器...");
         registry.addInterceptor(idempotencyInterceptor)
@@ -50,11 +54,18 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
                 .excludePathPatterns(
                         "/admin/user/login",
                         "/admin/user/face-login",
+                        "/admin/user/face-challenge",
+                        "/admin/user/face-detection",
+                        "/admin/user/face-readiness",
                         "/admin/user/logout",
                         "/admin/user/refresh-token",
                         "/app/user/wx-login",
                         "/app/user/login",
                         "/app/user/face-login",
+                        "/app/user/face-challenge",
+                        "/app/user/face-detection",
+                        "/app/user/face-readiness",
+                        "/app/user/face-readiness/detail",
                         "/app/user/refresh-token",
                         "/app/user/logout"
                 );
@@ -66,6 +77,9 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
                 .excludePathPatterns(
                         "/admin/user/login",          // 登录接口：不需要 Token
                         "/admin/user/face-login",
+                        "/admin/user/face-challenge",
+                        "/admin/user/face-detection",
+                        "/admin/user/face-readiness",
                         "/admin/user/logout",          // 退出接口：拦截器内部从 BaseContext 获取 tokenJti
                         "/admin/user/refresh-token",   // Token 刷新：使用 Refresh Token 而非 Access Token
                         "/admin/health",               // 健康检查
@@ -80,6 +94,10 @@ public class WebMvcConfiguration implements WebMvcConfigurer {
                         "/app/user/wx-login",          // 微信登录：通过 code 换取 openid
                         "/app/user/login",             // App 端用户名密码登录
                         "/app/user/face-login",
+                        "/app/user/face-challenge",
+                        "/app/user/face-detection",
+                        "/app/user/face-readiness",
+                        "/app/user/face-readiness/detail",
                         "/app/user/refresh-token",     // App 端 Token 刷新
                         "/app/user/logout"
                 );

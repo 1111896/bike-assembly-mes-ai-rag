@@ -1,5 +1,6 @@
 package com.bikeassembly.dashboard;
 
+import com.bikeassembly.AbstractMySqlContainerIntegrationTest;
 import com.bikeassembly.mapper.ProWorkOrderMapper;
 import com.bikeassembly.service.DashboardService;
 import com.bikeassembly.vo.DashboardVO;
@@ -18,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 @SpringBootTest
 @ActiveProfiles("test")
 @DisplayName("生产运营看板集成测试")
-class DashboardServiceIntegrationTest {
+class DashboardServiceIntegrationTest extends AbstractMySqlContainerIntegrationTest {
 
     @Autowired
     private DashboardService dashboardService;

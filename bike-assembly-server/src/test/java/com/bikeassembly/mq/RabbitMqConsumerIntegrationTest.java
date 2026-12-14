@@ -1,6 +1,7 @@
 package com.bikeassembly.mq;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.bikeassembly.AbstractMySqlContainerIntegrationTest;
 import com.bikeassembly.constant.MessageQueueConstant;
 import com.bikeassembly.dto.message.AndonMessageDTO;
 import com.bikeassembly.dto.message.WorkOrderMessageDTO;
@@ -53,7 +54,7 @@ import static org.mockito.Mockito.verify;
         "spring.rabbitmq.listener.simple.auto-startup=true"
 })
 @DisplayName("RabbitMQ 真实消费集成测试")
-class RabbitMqConsumerIntegrationTest {
+class RabbitMqConsumerIntegrationTest extends AbstractMySqlContainerIntegrationTest {
 
     @Container
     static final RabbitMQContainer RABBIT =
@@ -78,6 +79,12 @@ class RabbitMqConsumerIntegrationTest {
 
     @SpyBean
     private WebSocketNotifier webSocketNotifier;
+
+    @org.junit.jupiter.api.BeforeAll
+    static void seedMessageFixtures() throws Exception {
+        executeSql("sql/dev_seed_full.sql");
+        executeSql("sql/test/seed_production_flow.sql");
+    }
 
     @Test
     @DisplayName("工单消息：首次消费执行并推送 WebSocket，重复投递只执行一次")

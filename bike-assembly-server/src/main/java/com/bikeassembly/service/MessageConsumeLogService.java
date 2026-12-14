@@ -21,6 +21,11 @@ public interface MessageConsumeLogService {
      * @param messageBody   消息体（序列化为 JSON 快照）
      * @return true=首次消费（业务应继续执行）；false=该事件已消费过（重复投递，业务应跳过）
      */
-    boolean tryConsume(String aggregateType, Long aggregateId, Long workOrderId,
+    default boolean tryConsume(String aggregateType, Long aggregateId, Long workOrderId,
+                               String eventType, LocalDateTime eventTime, Object messageBody) {
+        return tryConsume(null, aggregateType, aggregateId, workOrderId, eventType, eventTime, messageBody);
+    }
+
+    boolean tryConsume(String eventId, String aggregateType, Long aggregateId, Long workOrderId,
                        String eventType, LocalDateTime eventTime, Object messageBody);
 }

@@ -1,6 +1,7 @@
 package com.bikeassembly.production;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.bikeassembly.AbstractMySqlContainerIntegrationTest;
 import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.dto.ProWorkOrderDTO;
 import com.bikeassembly.dto.QmsInspectionDTO;
@@ -47,7 +48,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @ActiveProfiles("test")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 @DisplayName("质检合格主流程集成测试")
-public class QcPassMainFlowIntegrationTest {
+public class QcPassMainFlowIntegrationTest extends AbstractMySqlContainerIntegrationTest {
 
     private static final Long ADMIN_USER_ID = 1L;
     private static final Long OPERATOR_USER_ID = 1002L;
@@ -62,6 +63,12 @@ public class QcPassMainFlowIntegrationTest {
     @Autowired private ProWorkOrderMapper proWorkOrderMapper;
     @Autowired private ProWorkProcessMapper proWorkProcessMapper;
     @Autowired private QmsInspectionMapper qmsInspectionMapper;
+
+    @BeforeAll
+    static void seedProductionFixtures() throws Exception {
+        executeSql("sql/dev_seed_full.sql");
+        executeSql("sql/test/seed_production_flow.sql");
+    }
 
     private Long workOrderId;
     private Long p1RecordId;  // 第一道工序 processRecordId
@@ -544,13 +551,13 @@ public class QcPassMainFlowIntegrationTest {
         assertEquals(WorkOrderStatus.RELEASED.getCode(), wo.getStatus(),
                 "NEG-07: processCode+stepSeq格式的路由应正常下达");
 
-        // 验证生成的工序数量（route_id=1 有 7 步）
+        // 验证生成的工序数量（demo route_id=1 有 8 步）
         List<ProWorkProcess> processes = getProcessesByWorkOrder(woId);
-        assertEquals(7, processes.size(), "NEG-07: 应生成7道工序");
+        assertEquals(8, processes.size(), "NEG-07: 应生成8道工序");
         assertEquals(WorkProcessStatus.READY.getCode(), processes.get(0).getStatus(),
                 "NEG-07: 第一道=READY");
         assertEquals(1, processes.get(0).getStepSeq(), "NEG-07: 第一道stepSeq=1");
-        assertEquals(7, processes.get(6).getStepSeq(), "NEG-07: 最后一道stepSeq=7");
+        assertEquals(8, processes.get(7).getStepSeq(), "NEG-07: 最后一道stepSeq=8");
 
         System.out.println("[NEG-07 PASS] processCode+stepSeq格式路由正常下达，生成" + processes.size() + "道工序\n");
 

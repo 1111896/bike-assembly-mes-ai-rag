@@ -5,6 +5,7 @@ import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.entity.SysUser;
 import com.bikeassembly.mapper.SysUserMapper;
 import com.bikeassembly.service.PermissionService;
+import com.bikeassembly.service.StickyReadCoordinator;
 import com.bikeassembly.utils.JwtUtil;
 import com.bikeassembly.utils.ErrorResponseWriter;
 import io.jsonwebtoken.Claims;
@@ -35,12 +36,14 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
     private final JwtUtil jwtUtil;
     private final PermissionService permissionService;
     private final SysUserMapper sysUserMapper;
+    private final StickyReadCoordinator stickyReadCoordinator;
 
     public JwtTokenAdminInterceptor(JwtUtil jwtUtil, PermissionService permissionService,
-                                     SysUserMapper sysUserMapper) {
+                                     SysUserMapper sysUserMapper, StickyReadCoordinator stickyReadCoordinator) {
         this.jwtUtil = jwtUtil;
         this.permissionService = permissionService;
         this.sysUserMapper = sysUserMapper;
+        this.stickyReadCoordinator = stickyReadCoordinator;
     }
 
     /**
@@ -165,6 +168,20 @@ public class JwtTokenAdminInterceptor implements HandlerInterceptor {
             log.error("JWT 解析异常，URI={}", request.getRequestURI(), e);
             ErrorResponseWriter.write(response, HttpStatus.UNAUTHORIZED, MessageConstant.TOKEN_INVALID, null, request);
             return false;
+        }
+    }
+
+    @Override
+    public void postHandle(HttpServletRequest request, HttpServletResponse response, Object handler,
+                           org.springframework.web.servlet.ModelAndView modelAndView) {
+        markSuccessfulWrite(request, response);
+    }
+
+    private void markSuccessfulWrite(HttpServletRequest request, HttpServletResponse response) {
+        String method = request.getMethod();
+        if (response.getStatus() < 400 && !"GET".equalsIgnoreCase(method)
+                && !"HEAD".equalsIgnoreCase(method) && !"OPTIONS".equalsIgnoreCase(method)) {
+            stickyReadCoordinator.markAfterSuccessfulResponse(BaseContext.getCurrentId());
         }
     }
 

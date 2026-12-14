@@ -1,5 +1,6 @@
 import os
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -25,13 +26,15 @@ class EmbeddingRuntime:
     def __init__(self) -> None:
         self.model: Any | None = None
         self.error = "Model is not loaded."
+        self.load_seconds: float | None = None
         self.lock = threading.Lock()
 
     def load(self) -> None:
-        if not MODEL_PATH.is_dir():
-            self.error = "Local embedding model directory is missing."
-            return
+        started = time.perf_counter()
         try:
+            if not MODEL_PATH.is_dir():
+                self.error = "Local embedding model directory is missing."
+                return
             from FlagEmbedding import BGEM3FlagModel
 
             self.model = BGEM3FlagModel(
@@ -43,6 +46,8 @@ class EmbeddingRuntime:
         except Exception as error:
             self.model = None
             self.error = error.__class__.__name__
+        finally:
+            self.load_seconds = round(time.perf_counter() - started, 4)
 
     def encode(self, texts: list[str]) -> list[list[float]]:
         if self.model is None:
@@ -82,7 +87,13 @@ def load_model() -> None:
 def health() -> dict[str, Any]:
     if runtime.model is None:
         raise HTTPException(status_code=503, detail="Local embedding model is not ready.")
-    return {"status": "UP", "ready": True}
+    return {
+        "status": "UP",
+        "ready": True,
+        "model": MODEL_NAME,
+        "dimensions": 1024,
+        "loadSeconds": runtime.load_seconds,
+    }
 
 
 @app.post("/v1/embeddings")

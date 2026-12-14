@@ -77,8 +77,8 @@ public class IdempotencyServiceImpl implements IdempotencyService {
         }
         if (ProIdempotencyRecord.STATUS_FAILED.equals(status)
                 || (ProIdempotencyRecord.STATUS_PROCESSING.equals(status) && isProcessingTimedOut(existing))) {
-            LocalDateTime cutoff = LocalDateTime.now().minusMinutes(ProIdempotencyRecord.PROCESSING_TIMEOUT_MINUTES);
-            if (idempotencyRecordMapper.reacquire(existing.getId(), status, cutoff) == 1) {
+            if (idempotencyRecordMapper.reacquire(existing.getId(), status,
+                    ProIdempotencyRecord.PROCESSING_TIMEOUT_MINUTES) == 1) {
                 return IdempotentResult.acquired(existing.getId());
             }
             existing = getExisting(validatedKey, businessType, action, operatorId);

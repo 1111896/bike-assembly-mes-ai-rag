@@ -1,0 +1,21 @@
+// Shared geometry for the seven workbench views; independent of the color theme.
+@mixin tokens {
+  --ai-content-max: 1280px;
+  --ai-reading-max: 820px;
+  --ai-page-gutter: 32px;
+  --ai-section-gap: 32px;
+  --ai-page-title: 28px;
+  --ai-heading-font: "Songti SC", "STSong", "SimSun", serif;
+}
+
+@mixin page-padding {
+  padding: 32px max(var(--ai-page-gutter), calc((100% - var(--ai-content-max)) / 2));
+}
+
+@mixin page-heading {
+  font-family: var(--ai-heading-font);
+  font-size: var(--ai-page-title);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0;
+}

@@ -11,11 +11,14 @@ import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.BaseProcessMapper;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.BaseProcessService;
+import com.bikeassembly.service.OutboxPublisher;
+import com.bikeassembly.service.MasterDataCache;
 import com.bikeassembly.vo.BaseProcessVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -27,19 +30,27 @@ public class BaseProcessServiceImpl extends ServiceImpl<BaseProcessMapper, BaseP
 
     @Autowired
     private BaseProcessMapper baseProcessMapper;
+    @Autowired
+    private OutboxPublisher outboxPublisher;
+    @Autowired
+    private MasterDataCache masterDataCache;
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public BaseProcessVO saveProcess(BaseProcessDTO dto) {
         checkProcessCodeUnique(dto.getProcessCode(), null);
 
         BaseProcess entity = toEntity(dto);
         baseProcessMapper.insert(entity);
+        masterDataCache.evictAfterCommit("process", entity.getProcessId());
+        outboxPublisher.requestGraphRefresh("BASE_PROCESS");
         log.info("新增工序成功：processId={}, processCode={}", entity.getProcessId(), entity.getProcessCode());
 
         return toVO(entity);
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public BaseProcessVO updateProcess(Long id, BaseProcessDTO dto) {
         BaseProcess existing = baseProcessMapper.selectById(id);
         if (existing == null) {
@@ -51,6 +62,8 @@ public class BaseProcessServiceImpl extends ServiceImpl<BaseProcessMapper, BaseP
         BaseProcess entity = toEntity(dto);
         entity.setProcessId(id);
         baseProcessMapper.updateById(entity);
+        masterDataCache.evictAfterCommit("process", id);
+        outboxPublisher.requestGraphRefresh("BASE_PROCESS");
         log.info("修改工序成功：processId={}", id);
 
         BaseProcess updated = baseProcessMapper.selectById(id);
@@ -58,8 +71,9 @@ public class BaseProcessServiceImpl extends ServiceImpl<BaseProcessMapper, BaseP
     }
 
     @Override
+    @Transactional(readOnly = true)
     public BaseProcessVO getProcessById(Long id) {
-        BaseProcess entity = baseProcessMapper.selectById(id);
+        BaseProcess entity = masterDataCache.get("process", id, BaseProcess.class, () -> baseProcessMapper.selectById(id));
         if (entity == null) {
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
         }
@@ -67,6 +81,7 @@ public class BaseProcessServiceImpl extends ServiceImpl<BaseProcessMapper, BaseP
     }
 
     @Override
+    @Transactional(readOnly = true)
     public PageResult<BaseProcessVO> listProcesses(Long page, Long size) {
         Page<BaseProcess> pageParam = new Page<>(page, size);
         IPage<BaseProcess> pageResult = baseProcessMapper.selectPage(pageParam, null);
@@ -77,6 +92,7 @@ public class BaseProcessServiceImpl extends ServiceImpl<BaseProcessMapper, BaseP
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void deleteProcess(Long id) {
         BaseProcess existing = baseProcessMapper.selectById(id);
         if (existing == null) {
@@ -89,6 +105,8 @@ public class BaseProcessServiceImpl extends ServiceImpl<BaseProcessMapper, BaseP
         }
 
         baseProcessMapper.deleteById(id);
+        masterDataCache.evictAfterCommit("process", id);
+        outboxPublisher.requestGraphRefresh("BASE_PROCESS");
         log.info("删除工序成功：processId={}", id);
     }
 

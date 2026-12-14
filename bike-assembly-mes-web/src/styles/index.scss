@@ -1,34 +1,34 @@
 :root {
-  --mes-primary: #2563eb;
-  --mes-primary-hover: #1d4ed8;
-  --mes-primary-soft: #eff6ff;
-  --mes-bg-page: #f4f7fb;
-  --mes-bg-soft: #f8fafc;
+  --mes-primary: #397d70;
+  --mes-primary-hover: #2b695e;
+  --mes-primary-soft: #edf6f2;
+  --mes-bg-page: #f7f9f6;
+  --mes-bg-soft: #f8faf7;
   --mes-bg-card: #fff;
-  --mes-text-primary: #172033;
-  --mes-text-secondary: #526176;
-  --mes-text-muted: #7b8a9e;
-  --mes-text-placeholder: #9ba8b8;
-  --mes-border: #e1e7ef;
-  --mes-border-light: #e9eef4;
+  --mes-text-primary: #2c3a32;
+  --mes-text-secondary: #65746b;
+  --mes-text-muted: #8a988e;
+  --mes-text-placeholder: #a7b1a8;
+  --mes-border: #e2e8e0;
+  --mes-border-light: #edf1e9;
   --mes-radius-sm: 8px;
   --mes-radius-md: 11px;
   --mes-radius-lg: 14px;
   --mes-radius-xl: 17px;
   --mes-shadow-xs: 0 2px 8px rgb(20 40 70 / 4%);
-  --mes-shadow-sm: 0 6px 20px rgb(20 40 70 / 5%);
+  --mes-shadow-sm: 0 2px 12px rgb(37 60 35 / 3%);
   --mes-shadow-md: 0 14px 36px rgb(20 40 70 / 9%);
-  --mes-header-height: 68px;
-  --mes-sidebar-width: 238px;
-  --mes-sidebar-collapsed-width: 72px;
+  --mes-header-height: 56px;
+  --mes-sidebar-width: 218px;
+  --mes-sidebar-collapsed-width: 64px;
   --mes-transition-fast: 0.16s ease;
   --mes-transition: 0.22s ease;
 
   --el-color-primary: var(--mes-primary);
-  --el-color-primary-light-3: #5b86ed;
-  --el-color-primary-light-5: #8eacf3;
-  --el-color-primary-light-7: #bfd0f9;
-  --el-color-primary-light-8: #d7e3fc;
+  --el-color-primary-light-3: #6b9e90;
+  --el-color-primary-light-5: #9cbfb3;
+  --el-color-primary-light-7: #cedfd6;
+  --el-color-primary-light-8: #e0ece5;
   --el-color-primary-light-9: var(--mes-primary-soft);
   --el-color-primary-dark-2: var(--mes-primary-hover);
   --el-border-color: var(--mes-border);
@@ -39,7 +39,7 @@
   --el-text-color-primary: var(--mes-text-primary);
   --el-text-color-regular: var(--mes-text-secondary);
   --el-text-color-secondary: var(--mes-text-muted);
-  --el-fill-color-light: #f6f8fb;
+  --el-fill-color-light: #f5f8f2;
   --el-bg-color-page: var(--mes-bg-page);
 }
 
@@ -229,11 +229,11 @@ a:focus-visible {
 }
 
 .el-button:not(.is-link):not(.is-text):hover {
-  transform: translateY(-1px);
+  transform: none;
 }
 
 .el-button--primary:not(.is-link):not(.is-text) {
-  box-shadow: 0 5px 13px rgb(37 99 235 / 16%);
+  box-shadow: none;
 }
 
 .el-button.is-link {
@@ -540,4 +540,23 @@ a:focus-visible {
   .el-dialog__body {
     padding: 18px;
   }
+}
+
+// Appended to body by Element Plus; keep drawer constraints outside scoped styles.
+.copilot-drawer.el-drawer {
+  max-width: calc(100vw - 80px);
+  border-left: 1px solid #e5ece2;
+  box-shadow: -12px 0 50px rgb(45 65 36 / 5%);
+}
+.copilot-drawer .el-drawer__header {
+  margin-bottom: 0;
+  padding: 20px 24px;
+  color: #526b4a;
+  border-bottom: 1px solid #edf1e7;
+}
+.copilot-drawer .el-drawer__title { font-size: 15px; font-weight: 600; }
+.copilot-drawer .el-drawer__body { padding: 24px; overscroll-behavior: contain; }
+@media (max-width: 640px) {
+  .copilot-drawer.el-drawer { max-width: calc(100vw - 16px); }
+  .copilot-drawer .el-drawer__body { padding: 16px; }
 }

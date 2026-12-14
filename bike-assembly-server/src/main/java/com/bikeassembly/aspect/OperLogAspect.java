@@ -36,15 +36,16 @@ public class OperLogAspect {
     private final SysUserMapper sysUserMapper;
     private final HttpServletRequest request;
 
-    @Around("execution(public * com.bikeassembly.controller.admin..*(..)) && " +
+    @Around("(execution(public * com.bikeassembly.controller.admin..*(..)) && " +
             "(@annotation(org.springframework.web.bind.annotation.PostMapping) || " +
             "@annotation(org.springframework.web.bind.annotation.PutMapping) || " +
-            "@annotation(org.springframework.web.bind.annotation.DeleteMapping))")
+            "@annotation(org.springframework.web.bind.annotation.DeleteMapping))) || " +
+            "(execution(public * com.bikeassembly.controller.app..*(..)) && @annotation(com.bikeassembly.annotation.OperLog))")
     public Object around(ProceedingJoinPoint joinPoint) throws Throwable {
         // 跳过无需记录的控制器：登录认证、日志自身、dev 消息测试
         String uri = request.getRequestURI();
         String controllerName = joinPoint.getTarget().getClass().getSimpleName();
-        if (skipLogging(controllerName, uri)) {
+        if (getOperLog(joinPoint) == null && skipLogging(controllerName, uri)) {
             return joinPoint.proceed();
         }
 
@@ -81,7 +82,7 @@ public class OperLogAspect {
             return result;
         } catch (Throwable e) {
             logEntry.setStatus("1");
-            String errMsg = e.getMessage();
+            String errMsg = uri.contains("/face-") ? "人脸操作失败，请检查服务与录入状态" : e.getMessage();
             if (errMsg != null && errMsg.length() > 250) {
                 errMsg = errMsg.substring(0, 250) + "...";
             }

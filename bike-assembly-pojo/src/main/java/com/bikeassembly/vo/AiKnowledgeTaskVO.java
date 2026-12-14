@@ -11,6 +11,15 @@ import java.util.List;
 public class AiKnowledgeTaskVO {
     private String taskId;
     private String status;
+    private String operation;
+    private Long documentId;
+    private Long previousDocumentId;
+    private String scope;
+    private String source;
+    private String documentVersion;
+    private String embeddingModel;
+    private String retryOf;
+    private String idempotencyKey;
     private int scannedFiles;
     private int filesChanged;
     private int filesSkipped;

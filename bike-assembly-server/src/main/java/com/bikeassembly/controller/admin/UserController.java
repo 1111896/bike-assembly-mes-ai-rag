@@ -4,13 +4,25 @@ import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.dto.UserLoginDTO;
 import com.bikeassembly.dto.FaceLoginDTO;
 import com.bikeassembly.dto.FaceTemplateDTO;
+import com.bikeassembly.dto.HomePreferenceDTO;
 import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.RefreshTokenService;
 import com.bikeassembly.service.SysMenuService;
 import com.bikeassembly.service.SysUserService;
 import com.bikeassembly.service.FaceAuthService;
+import com.bikeassembly.service.FaceEmbeddingClient;
+import com.bikeassembly.service.FaceEventService;
+import com.bikeassembly.vo.FaceEventVO;
+import com.bikeassembly.vo.FaceEnrollmentReadinessVO;
+import com.bikeassembly.service.UserHomePreferenceService;
+import com.bikeassembly.dto.FaceDetectionDTO;
+import com.bikeassembly.vo.FaceDetectionVO;
+import com.bikeassembly.vo.FaceTemplateDetailVO;
+import com.bikeassembly.vo.FaceReadinessVO;
+import com.bikeassembly.vo.HomePreferenceVO;
 import com.bikeassembly.annotation.RequirePermission;
+import com.bikeassembly.annotation.OperLog;
 import com.bikeassembly.constant.PermissionConstant;
 import com.bikeassembly.utils.JwtUtil;
 import com.bikeassembly.vo.SysMenuVO;
@@ -21,6 +33,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -48,6 +61,12 @@ public class UserController {
     private SysMenuService sysMenuService;
     @Autowired
     private FaceAuthService faceAuthService;
+    @Autowired
+    private FaceEmbeddingClient faceEmbeddingClient;
+    @Autowired
+    private FaceEventService faceEventService;
+    @Autowired
+    private UserHomePreferenceService homePreferenceService;
 
     /**
      * [答辩入口] 管理端登录接口。
@@ -70,13 +89,30 @@ public class UserController {
         return Result.success(faceAuthService.login(dto, JwtUtil.CLIENT_TYPE_ADMIN));
     }
 
+    @PostMapping("/face-challenge")
+    public Result<Map<String, String>> faceChallenge() {
+        return Result.success(faceAuthService.issueChallenge());
+    }
+
+    @PostMapping("/face-detection")
+    public Result<FaceDetectionVO> faceDetection(@RequestBody @Valid FaceDetectionDTO dto) {
+        return Result.success(faceEmbeddingClient.detect(dto.getImageBase64()));
+    }
+
+    @GetMapping("/face-template/detail")
+    public Result<FaceTemplateDetailVO> ownFaceDetail() {
+        return Result.success(faceAuthService.detail(BaseContext.getCurrentId()));
+    }
+
     @PostMapping("/face-template")
+    @OperLog(module = "账号隐私", operType = "录入本人模板")
     public Result<Void> registerOwnFace(@RequestBody @Valid FaceTemplateDTO dto) {
         faceAuthService.register(BaseContext.getCurrentId(), dto);
         return Result.success();
     }
 
     @org.springframework.web.bind.annotation.DeleteMapping("/face-template")
+    @OperLog(module = "账号隐私", operType = "撤销本人模板")
     public Result<Void> revokeOwnFace() {
         faceAuthService.revoke(BaseContext.getCurrentId());
         return Result.success();
@@ -87,16 +123,62 @@ public class UserController {
         return Result.success(faceAuthService.isRegistered(BaseContext.getCurrentId()));
     }
 
+    @GetMapping("/face-readiness")
+    public Result<FaceEnrollmentReadinessVO> faceReadiness() {
+        return Result.success(faceAuthService.publicReadiness());
+    }
+
+    @RequirePermission(PermissionConstant.ADMIN_USER_MANAGE)
+    @GetMapping("/face-readiness/detail")
+    public Result<FaceReadinessVO> faceReadinessDetail() {
+        return Result.success(faceAuthService.readiness());
+    }
+
+    @GetMapping("/face-events")
+    public Result<List<FaceEventVO>> ownFaceEvents() {
+        return Result.success(faceEventService.recent(BaseContext.getCurrentId()));
+    }
+
+    @RequirePermission(PermissionConstant.ADMIN_USER_MANAGE)
+    @GetMapping("/{userId}/face-events")
+    public Result<List<FaceEventVO>> userFaceEvents(@org.springframework.web.bind.annotation.PathVariable Long userId) {
+        return Result.success(faceEventService.recent(userId));
+    }
+
+    @GetMapping("/home-preference")
+    public Result<HomePreferenceVO> homePreference() {
+        return Result.success(homePreferenceService.get(BaseContext.getCurrentId()));
+    }
+
+    @PutMapping("/home-preference")
+    public Result<HomePreferenceVO> saveHomePreference(@Valid @RequestBody HomePreferenceDTO dto) {
+        return Result.success(homePreferenceService.save(BaseContext.getCurrentId(), dto));
+    }
+
     @RequirePermission(PermissionConstant.ADMIN_USER_MANAGE)
     @PostMapping("/{userId}/face-template")
+    @OperLog(module = "用户管理", operType = "管理员录入人脸模板")
     public Result<Void> registerUserFace(@org.springframework.web.bind.annotation.PathVariable Long userId,
                                          @RequestBody @Valid FaceTemplateDTO dto) {
-        faceAuthService.register(userId, dto);
+        faceAuthService.register(userId, dto, true);
         return Result.success();
     }
 
     @RequirePermission(PermissionConstant.ADMIN_USER_MANAGE)
+    @GetMapping("/{userId}/face-template/detail")
+    public Result<FaceTemplateDetailVO> userFaceDetail(@org.springframework.web.bind.annotation.PathVariable Long userId) {
+        return Result.success(faceAuthService.detail(userId));
+    }
+
+    @RequirePermission(PermissionConstant.ADMIN_USER_MANAGE)
+    @GetMapping("/{userId}/face-template")
+    public Result<Boolean> userFaceStatus(@org.springframework.web.bind.annotation.PathVariable Long userId) {
+        return Result.success(faceAuthService.isRegistered(userId));
+    }
+
+    @RequirePermission(PermissionConstant.ADMIN_USER_MANAGE)
     @org.springframework.web.bind.annotation.DeleteMapping("/{userId}/face-template")
+    @OperLog(module = "用户管理", operType = "管理员撤销人脸模板")
     public Result<Void> revokeUserFace(@org.springframework.web.bind.annotation.PathVariable Long userId) {
         faceAuthService.revoke(userId);
         return Result.success();

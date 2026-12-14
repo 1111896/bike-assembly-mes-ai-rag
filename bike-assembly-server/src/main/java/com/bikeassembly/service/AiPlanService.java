@@ -3,6 +3,7 @@ package com.bikeassembly.service;
 import com.bikeassembly.dto.AiQueryDTO;
 import com.bikeassembly.dto.DashboardScreenQueryDTO;
 import com.bikeassembly.context.BaseContext;
+import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.entity.AiPlanSuggestion;
 import com.bikeassembly.mapper.AiPlanSuggestionMapper;
 import com.bikeassembly.mapper.AiMesDataMapper;
@@ -35,10 +36,30 @@ public class AiPlanService {
     private final ObjectMapper objectMapper;
     private final WebSocketNotifier webSocketNotifier;
     private final IdempotencyService idempotencyService;
+    private final com.bikeassembly.mapper.AiTaskMapper taskMapper;
+    private final AiTaskAccessService taskAccess;
+    private final org.springframework.transaction.PlatformTransactionManager transactions;
 
     public AiPlanSuggestionVO create(AiQueryDTO request) {
+        return create(request, null, null);
+    }
+
+    public AiPlanSuggestionVO create(AiQueryDTO request, java.util.function.Consumer<com.bikeassembly.vo.AiWorkflowRunStepVO> onStep,
+                                     java.util.function.Consumer<String> onDelta) {
+        return create(request, onStep, onDelta, null);
+    }
+
+    public AiPlanSuggestionVO create(AiQueryDTO request, java.util.function.Consumer<com.bikeassembly.vo.AiWorkflowRunStepVO> onStep,
+                                     java.util.function.Consumer<String> onDelta, String taskId) {
         Long operatorId = requireOperator();
-        var result = aiQueryService.ask(request);
+        request.setProvider(AiQueryDTO.Provider.CLOUD);
+        var result = onStep == null && onDelta == null ? aiQueryService.ask(request) : aiQueryService.ask(request, onStep, onDelta);
+        if (result == null || !result.isAvailable()) {
+            String reason = result == null || result.getMessage() == null || result.getMessage().isBlank()
+                    ? "LLM API 未能生成排产建议，未创建待确认方案"
+                    : result.getMessage();
+            throw new BaseException(reason);
+        }
         PlanningContext planning = buildPlanningContext(request);
         AiPlanSuggestion entity = new AiPlanSuggestion();
         entity.setPlanUuid(UUID.randomUUID().toString());
@@ -59,8 +80,17 @@ public class AiPlanService {
         entity.setRequestId(result.getRequestId());
         entity.setSessionId(request.getSessionId());
         entity.setStatus("PENDING_CONFIRMATION");
-        entity.setCreatedAt(LocalDateTime.now());
-        mapper.insert(entity);
+        entity.setCreatedAt(LocalDateTime.now(java.time.ZoneId.of("Asia/Shanghai")));
+        if (taskId == null) mapper.insert(entity);
+        else new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            var task = taskMapper.lockTask(taskId);
+            if (task == null || !operatorId.equals(task.getOwnerId()) || !"RUNNING".equals(task.getStatus())) throw new java.util.concurrent.CancellationException();
+            taskAccess.check(operatorId);
+            if (!taskAccess.fingerprint(operatorId).equals(task.getScopeFingerprint())) throw new IllegalStateException("任务权限范围已变化");
+            mapper.insert(entity);
+            task.setPlanId(entity.getPlanUuid()); task.setContent(entity.getSummary()); task.setStatus("NEEDS_REVIEW");
+            task.setUpdatedAt(LocalDateTime.now(java.time.ZoneId.of("Asia/Shanghai"))); task.setFinishedAt(LocalDateTime.now(java.time.ZoneId.of("Asia/Shanghai"))); taskMapper.updateById(task);
+        });
         webSocketNotifier.pushToAdminUser(operatorId, WsMessageDTO.BIZ_AI,
                 WsMessageDTO.EVENT_AI_PLAN_READY,
                 Map.of("planId", entity.getPlanUuid(),
@@ -76,6 +106,8 @@ public class AiPlanService {
     @Transactional(rollbackFor = Exception.class)
     public AiPlanSuggestionVO confirm(String planId) {
         Long operatorId = requireOperator();
+        taskAccess.refresh(operatorId);
+        checkTaskAccess(planId, operatorId);
         String key = BaseContext.getIdempotencyKey();
         IdempotentResult idempotency = idempotencyService.tryAcquire(
                 key, IdempotencyService.BIZ_TYPE_AI_PLAN,
@@ -97,7 +129,7 @@ public class AiPlanService {
         }
         AiPlanSuggestion updated = new AiPlanSuggestion();
         updated.setStatus("CONFIRMED_NO_AUTO_EXECUTION");
-        updated.setConfirmedAt(LocalDateTime.now());
+        updated.setConfirmedAt(LocalDateTime.now(java.time.ZoneId.of("Asia/Shanghai")));
         updated.setConfirmedBy(operatorId);
         int rows = mapper.update(updated, new LambdaUpdateWrapper<AiPlanSuggestion>()
                 .eq(AiPlanSuggestion::getPlanUuid, planId)
@@ -108,6 +140,10 @@ public class AiPlanService {
         plan.setConfirmedAt(updated.getConfirmedAt());
         plan.setConfirmedBy(updated.getConfirmedBy());
         AiPlanSuggestionVO result = toVO(plan);
+        taskMapper.update(null, new LambdaUpdateWrapper<com.bikeassembly.entity.AiTask>()
+                .eq(com.bikeassembly.entity.AiTask::getPlanId, planId).eq(com.bikeassembly.entity.AiTask::getOwnerId, operatorId)
+                .eq(com.bikeassembly.entity.AiTask::getStatus, "NEEDS_REVIEW")
+                .set(com.bikeassembly.entity.AiTask::getStatus, "COMPLETED").set(com.bikeassembly.entity.AiTask::getUpdatedAt, LocalDateTime.now(java.time.ZoneId.of("Asia/Shanghai"))));
         try {
             idempotencyService.markSuccess(idempotency.getRecordId(), plan.getPlanId(),
                     objectMapper.writeValueAsString(result));
@@ -118,8 +154,19 @@ public class AiPlanService {
     }
 
     public AiPlanSuggestionVO get(String planId) {
+        checkTaskAccess(planId, requireOperator());
         AiPlanSuggestion plan = mapper.selectByUuidAndOperator(planId, requireOperator());
         return plan == null ? null : toVO(plan);
+    }
+
+    private void checkTaskAccess(String planId, Long owner) {
+        var task = taskMapper.selectOne(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.bikeassembly.entity.AiTask>()
+                .eq(com.bikeassembly.entity.AiTask::getPlanId, planId));
+        if (task != null) {
+            taskAccess.check(owner);
+            if (!owner.equals(task.getOwnerId()) || !taskAccess.fingerprint(owner).equals(task.getScopeFingerprint()))
+                throw new IllegalArgumentException("关联任务不存在或权限范围已变化");
+        }
     }
 
     private Long requireOperator() {

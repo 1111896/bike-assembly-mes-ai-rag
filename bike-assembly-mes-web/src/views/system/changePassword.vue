@@ -124,10 +124,11 @@ const rules = computed<FormRules>(() => {
 })
 
 import { computed } from 'vue'
+import { authStorage } from '@/utils/authStorage'
 
 onMounted(() => {
   // 检查是否为强制改密场景
-  const userInfo = localStorage.getItem('userInfo')
+  const userInfo = authStorage.getItem('userInfo')
   if (userInfo) {
     try {
       const u = JSON.parse(userInfo)
@@ -165,9 +166,9 @@ async function handleSubmit() {
     // 清除登录状态
     userStore.logout()
     permissionStore.resetPermission()
-    localStorage.removeItem('token')
-    localStorage.removeItem('refreshToken')
-    localStorage.removeItem('userInfo')
+    authStorage.removeItem('token')
+    authStorage.removeItem('refreshToken')
+    authStorage.removeItem('userInfo')
 
     // 跳转登录页
     setTimeout(() => {

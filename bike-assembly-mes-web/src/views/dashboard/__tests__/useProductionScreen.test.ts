@@ -89,12 +89,23 @@ describe('production screen refresh lifecycle', () => {
     state.workUnitId.value = '99'
     await nextTick()
     await settle()
-    expect(state.appliedQuery.value).toEqual({ days: 7, workUnitId: '' })
+    expect(state.appliedQuery.value).toEqual({ days: 7, period: 'days', workUnitId: '' })
     expect(state.filtersPending.value).toBe(true)
     expect(state.data.value?.generatedAt).toBe('old data')
     await state.refresh()
-    expect(state.appliedQuery.value).toEqual({ days: 30, workUnitId: '99' })
+    expect(state.appliedQuery.value).toEqual({ days: 30, period: 'days', workUnitId: '99' })
     expect(state.filtersPending.value).toBe(false)
     expect(state.data.value?.generatedAt).toBe('new data')
+  })
+
+  it('requests the current calendar month without changing the legacy rolling-day option', async () => {
+    api.mockResolvedValue(fixture('month data'))
+    const state = mount()
+    await settle()
+    state.period.value = 'month'
+    await nextTick()
+    await settle()
+    expect(api).toHaveBeenLastCalledWith({ days: 7, period: 'month' })
+    expect(state.appliedQuery.value).toEqual({ days: 7, period: 'month', workUnitId: '' })
   })
 })

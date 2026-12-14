@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.multipart.MultipartFile;
@@ -57,10 +58,11 @@ public class AiKnowledgeController {
     @OperLog(module = "AI助手", operType = "上传知识文件")
     public Result<AiKnowledgeFileVO> upload(
             @RequestParam("file") MultipartFile file,
-            @RequestParam(defaultValue = "PRIVATE") String scope) {
+            @RequestParam(defaultValue = "PRIVATE") String scope,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
         return Result.success(fileService.upload(BaseContext.getCurrentId(), file, scope,
                 permissionService.hasPermission(BaseContext.getCurrentId(),
-                        PermissionConstant.ADMIN_AI_KNOWLEDGE_MANAGE)));
+                        PermissionConstant.ADMIN_AI_KNOWLEDGE_MANAGE), idempotencyKey));
     }
 
     @RequirePermission(PermissionConstant.ADMIN_AI_VIEW)
@@ -68,10 +70,11 @@ public class AiKnowledgeController {
     @OperLog(module = "AI助手", operType = "更新知识文件")
     public Result<AiKnowledgeFileVO> replace(
             @PathVariable Long documentId,
-            @RequestParam("file") MultipartFile file) {
+            @RequestParam("file") MultipartFile file,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
         return Result.success(fileService.replace(BaseContext.getCurrentId(), documentId, file,
                 permissionService.hasPermission(BaseContext.getCurrentId(),
-                        PermissionConstant.ADMIN_AI_KNOWLEDGE_MANAGE)));
+                        PermissionConstant.ADMIN_AI_KNOWLEDGE_MANAGE), idempotencyKey));
     }
 
     @RequirePermission(PermissionConstant.ADMIN_AI_VIEW)
@@ -82,6 +85,19 @@ public class AiKnowledgeController {
                 permissionService.hasPermission(BaseContext.getCurrentId(),
                         PermissionConstant.ADMIN_AI_KNOWLEDGE_MANAGE));
         return Result.success();
+    }
+
+    @RequirePermission(PermissionConstant.ADMIN_AI_VIEW)
+    @PostMapping("/files/{documentId}/retry")
+    @OperLog(module = "AI助手", operType = "重试文件索引")
+    public Result<AiKnowledgeFileVO> retryFile(@PathVariable Long documentId) {
+        try {
+            return Result.success(fileService.retry(BaseContext.getCurrentId(), documentId,
+                    permissionService.hasPermission(BaseContext.getCurrentId(),
+                            PermissionConstant.ADMIN_AI_KNOWLEDGE_MANAGE)));
+        } catch (IllegalArgumentException | IllegalStateException | com.bikeassembly.exception.BaseException e) {
+            return Result.error(e.getMessage());
+        }
     }
 
     @RequirePermission(PermissionConstant.ADMIN_AI_VIEW)
@@ -165,7 +181,18 @@ public class AiKnowledgeController {
     @RequirePermission(PermissionConstant.ADMIN_AI_VIEW)
     @GetMapping("/tasks/{taskId}")
     public Result<AiKnowledgeTaskVO> task(@org.springframework.web.bind.annotation.PathVariable String taskId) {
-        AiKnowledgeTaskVO task = taskService.get(taskId);
+        AiKnowledgeTaskVO task = taskService.get(taskId, BaseContext.getCurrentId());
         return task == null ? Result.error("索引任务不存在") : Result.success(task);
+    }
+
+    @RequirePermission(PermissionConstant.ADMIN_AI_KNOWLEDGE_MANAGE)
+    @PostMapping("/tasks/{taskId}/retry")
+    @OperLog(module = "AI助手", operType = "重试知识库索引")
+    public Result<AiKnowledgeTaskVO> retry(@PathVariable String taskId) {
+        try {
+            return Result.success(taskService.retry(taskId));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return Result.error(e.getMessage());
+        }
     }
 }

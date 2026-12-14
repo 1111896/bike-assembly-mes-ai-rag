@@ -15,4 +15,8 @@ public class UserFaceTemplate implements Serializable {
     private byte[] embeddingCiphertext;
     private LocalDateTime consentedAt;
     private LocalDateTime updatedAt;
+    private String templateVersion;
+    private String enrollmentSource;
+    private String indexStatus;
+    private boolean revoked;
 }

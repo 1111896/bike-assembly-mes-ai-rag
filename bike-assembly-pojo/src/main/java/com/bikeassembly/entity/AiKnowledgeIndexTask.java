@@ -14,6 +14,16 @@ public class AiKnowledgeIndexTask implements Serializable {
     @TableId(value = "task_id", type = IdType.INPUT)
     private String taskId;
     private String status;
+    private String operation;
+    private Long documentId;
+    private Long previousDocumentId;
+    private String scope;
+    private Long ownerId;
+    private String source;
+    private String documentVersion;
+    private String embeddingModel;
+    private String retryOf;
+    private String idempotencyKey;
     private Integer maxChars;
     private Integer overlapChars;
     private Integer scannedFiles;

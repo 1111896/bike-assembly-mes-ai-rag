@@ -3,6 +3,7 @@ import { ElMessage } from 'element-plus'
 import type { ApiResult } from '@/types/api'
 import { idempotencyKey } from '@/utils/idempotencyKey'
 import { disconnect } from '@/utils/useWebSocket'
+import { authStorage, clearAuthStorage } from '@/utils/authStorage'
 
 /** 幂等键扩展：写请求附加的本地 actionKey（用于成功后清除） */
 interface IdemRequestConfig extends InternalAxiosRequestConfig {
@@ -31,25 +32,23 @@ let pendingRequests: Array<{
   reject: (err: any) => void
 }> = []
 
-// [Token] 从 localStorage 读取 Access Token（key: "token"）
+// [Token] 从当前标签页读取 Access Token（key: "token"）
 function getAccessToken(): string | null {
-  return localStorage.getItem('token')
+  return authStorage.getItem('token')
 }
-// [Token] 从 localStorage 读取 Refresh Token（key: "refreshToken"）
+// [Token] 从当前标签页读取 Refresh Token（key: "refreshToken"）
 function getRefreshToken(): string | null {
-  return localStorage.getItem('refreshToken')
+  return authStorage.getItem('refreshToken')
 }
 // [Token] 刷新后同时更新两个 Token
 function saveTokens(accessToken: string, refreshToken: string) {
-  localStorage.setItem('token', accessToken)
-  localStorage.setItem('refreshToken', refreshToken)
+  authStorage.setItem('token', accessToken)
+  authStorage.setItem('refreshToken', refreshToken)
 }
 // [Token] 清除所有本地存储的认证信息
 function clearTokens() {
   disconnect()
-  localStorage.removeItem('token')
-  localStorage.removeItem('refreshToken')
-  localStorage.removeItem('userInfo')
+  clearAuthStorage()
 }
 
 // [Token] 实际执行 Token 刷新：用 Refresh Token 向 /admin/user/refresh-token 换取新的 Token 对
@@ -96,7 +95,7 @@ service.interceptors.request.use(
     if (config.url?.includes('/refresh-token')) {
       return config
     }
-    // [Token] 每次请求自动从 localStorage 取出 Access Token，放在请求头 token 中
+    // [Token] 每次请求自动从当前标签页取出 Access Token，放在请求头 token 中
     const token = getAccessToken()
     if (token) {
       config.headers['token'] = token
@@ -207,11 +206,11 @@ service.interceptors.response.use(
         if (errorCode === 'SECURITY_PASSWORD_CHANGE_REQUIRED') {
           ElMessage.warning('请先修改密码')
           try {
-            const raw = localStorage.getItem('userInfo')
+            const raw = authStorage.getItem('userInfo')
             if (raw) {
               const info = JSON.parse(raw)
               info.mustChangePassword = 1
-              localStorage.setItem('userInfo', JSON.stringify(info))
+              authStorage.setItem('userInfo', JSON.stringify(info))
             }
           } catch { /* ignore */ }
           if (window.location.pathname !== '/change-password') {
@@ -227,6 +226,9 @@ service.interceptors.response.use(
         break
       case 404:
         ElMessage.error(serverMsg || '请求的资源不存在')
+        break
+      case 413:
+        ElMessage.warning(serverMsg || '请求过大：人脸照片最多 3 张，每张不超过 4 MB')
         break
       case 500:
         ElMessage.error(serverMsg || '服务器内部错误')
@@ -257,3 +259,18 @@ const request = {
 }
 
 export default request
+
+/** Streaming fetch shares the API authentication refresh queue. */
+export async function authenticatedFetch(path: string, init: RequestInit): Promise<Response> {
+  const send = () => fetch(API_BASE_URL + path, { ...init, headers: { ...init.headers, token: getAccessToken() || '' } })
+  const response = await send()
+  if (response.status !== 401) return response
+  if (isRefreshing) await addPendingRequest()
+  else {
+    isRefreshing = true
+    try { resolvePendingRequests(await doRefreshToken()) }
+    catch (error) { rejectPendingRequests(error); clearTokens(); throw new Error('登录已失效，请重新登录') }
+    finally { isRefreshing = false }
+  }
+  return send()
+}

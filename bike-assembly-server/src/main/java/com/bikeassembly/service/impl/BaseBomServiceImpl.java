@@ -13,11 +13,14 @@ import com.bikeassembly.mapper.BaseBomMapper;
 import com.bikeassembly.mapper.BaseItemMapper;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.BaseBomService;
+import com.bikeassembly.service.OutboxPublisher;
+import com.bikeassembly.service.MasterDataCache;
 import com.bikeassembly.vo.BaseBomVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -32,20 +35,28 @@ public class BaseBomServiceImpl extends ServiceImpl<BaseBomMapper, BaseBom> impl
 
     @Autowired
     private BaseItemMapper baseItemMapper;
+    @Autowired
+    private OutboxPublisher outboxPublisher;
+    @Autowired
+    private MasterDataCache masterDataCache;
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public BaseBomVO saveBom(BaseBomDTO dto) {
         checkItemExists(dto.getItemId());
         checkBomCodeUnique(dto.getBomCode(), null);
 
         BaseBom entity = toEntity(dto);
         baseBomMapper.insert(entity);
+        masterDataCache.evictAfterCommit("bom", entity.getBomId());
+        outboxPublisher.requestGraphRefresh("BASE_BOM");
         log.info("新增BOM成功：bomId={}, bomCode={}", entity.getBomId(), entity.getBomCode());
 
         return toVO(entity);
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public BaseBomVO updateBom(Long id, BaseBomDTO dto) {
         BaseBom existing = baseBomMapper.selectById(id);
         if (existing == null) {
@@ -62,6 +73,8 @@ public class BaseBomServiceImpl extends ServiceImpl<BaseBomMapper, BaseBom> impl
         BaseBom entity = toEntity(dto);
         entity.setBomId(id);
         baseBomMapper.updateById(entity);
+        masterDataCache.evictAfterCommit("bom", id);
+        outboxPublisher.requestGraphRefresh("BASE_BOM");
         log.info("修改BOM成功：bomId={}", id);
 
         BaseBom updated = baseBomMapper.selectById(id);
@@ -69,8 +82,9 @@ public class BaseBomServiceImpl extends ServiceImpl<BaseBomMapper, BaseBom> impl
     }
 
     @Override
+    @Transactional(readOnly = true)
     public BaseBomVO getBomById(Long id) {
-        BaseBom entity = baseBomMapper.selectById(id);
+        BaseBom entity = masterDataCache.get("bom", id, BaseBom.class, () -> baseBomMapper.selectById(id));
         if (entity == null) {
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
         }
@@ -78,6 +92,7 @@ public class BaseBomServiceImpl extends ServiceImpl<BaseBomMapper, BaseBom> impl
     }
 
     @Override
+    @Transactional(readOnly = true)
     public PageResult<BaseBomVO> listBoms(Long page, Long size) {
         Page<BaseBom> pageParam = new Page<>(page, size);
         IPage<BaseBom> pageResult = baseBomMapper.selectPage(pageParam, null);
@@ -88,6 +103,7 @@ public class BaseBomServiceImpl extends ServiceImpl<BaseBomMapper, BaseBom> impl
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void deleteBom(Long id) {
         BaseBom existing = baseBomMapper.selectById(id);
         if (existing == null) {
@@ -95,6 +111,8 @@ public class BaseBomServiceImpl extends ServiceImpl<BaseBomMapper, BaseBom> impl
         }
 
         baseBomMapper.deleteById(id);
+        masterDataCache.evictAfterCommit("bom", id);
+        outboxPublisher.requestGraphRefresh("BASE_BOM");
         log.info("删除BOM成功：bomId={}", id);
     }
 

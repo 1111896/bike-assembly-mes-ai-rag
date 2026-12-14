@@ -10,6 +10,8 @@ import com.bikeassembly.ws.WsMessageDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.amqp.support.AmqpHeaders;
+import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -35,14 +37,14 @@ public class QualityMessageListener {
     private final WebSocketNotifier webSocketNotifier;
 
     @RabbitListener(queues = MessageQueueConstant.QUALITY_QUEUE)
-    public void handleQualityMessage(QualityMessageDTO message) {
+    public void handleQualityMessage(QualityMessageDTO message, @Header(value = AmqpHeaders.CORRELATION_ID, required = false) String eventId) {
         log.info(">>> [质检消息] 收到消息: inspectionId={}, workOrderId={}, result={}, eventType={}, time={}",
                 message.getInspectionId(),
                 message.getWorkOrderId(),
                 message.getResult(),
                 message.getEventType(),
                 message.getCreateTime());
-        boolean first = consumeLogService.tryConsume("INSPECTION", message.getInspectionId(),
+        boolean first = consumeLogService.tryConsume(eventId, "INSPECTION", message.getInspectionId(),
                 message.getWorkOrderId(), message.getEventType(), message.getCreateTime(), message);
         if (!first) {
             log.debug("重复质检消息，跳过业务处理: inspectionId={}, eventType={}",

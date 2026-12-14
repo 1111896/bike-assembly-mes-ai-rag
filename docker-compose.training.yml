@@ -1,0 +1,239 @@
+services:
+  mysql:
+    command: ["--server-id=1", "--log-bin=mysql-bin", "--binlog-format=ROW", "--gtid-mode=ON", "--enforce-gtid-consistency=ON"]
+    environment:
+      MYSQL_ROOT_HOST: "%"
+      MYSQL_REPLICATION_PASSWORD: ${MYSQL_REPLICATION_PASSWORD:-training-replication-change-me}
+      MYSQL_READER_PASSWORD: ${MYSQL_READER_PASSWORD:-training-readonly-change-me}
+    volumes:
+      - ./sql/patch_training_outbox.sql:/docker-entrypoint-initdb.d/11-training-outbox.sql:ro
+      - ./deploy/mysql/primary-replication.sh:/docker-entrypoint-initdb.d/12-primary-replication.sh:ro
+      - ./sql/patch_training_factory_archive.sql:/docker-entrypoint-initdb.d/13-training-factory-archive.sql:ro
+
+  mysql-replica:
+    image: mysql:8.0
+    restart: unless-stopped
+    command: ["--server-id=2", "--relay-log=mes-relay-bin", "--gtid-mode=ON", "--enforce-gtid-consistency=ON", "--read-only=ON", "--super-read-only=ON"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:-123456}
+      MYSQL_REPLICATION_PASSWORD: ${MYSQL_REPLICATION_PASSWORD:-training-replication-change-me}
+      MYSQL_READER_PASSWORD: ${MYSQL_READER_PASSWORD:-training-readonly-change-me}
+    volumes:
+      - mysql-replica-data:/var/lib/mysql
+      - ./deploy/mysql/replica-init.sh:/docker-entrypoint-initdb.d/01-replica-init.sh:ro
+    depends_on:
+      mysql: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+
+  memcached:
+    image: memcached:1.6-alpine
+    restart: unless-stopped
+    command: ["memcached", "-m", "128", "-I", "4m"]
+    ports:
+      - "127.0.0.1:${TRAINING_MEMCACHED_PORT:-11212}:11211"
+
+  minio:
+    image: minio/minio:RELEASE.2024-12-18T13-15-44Z
+    command: ["server", "/data", "--console-address", ":9001"]
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${TRAINING_MINIO_ACCESS_KEY:-mes-training}
+      MINIO_ROOT_PASSWORD: ${TRAINING_MINIO_SECRET_KEY:-training-minio-change-me}
+    volumes:
+      - training-minio-data:/data
+    ports:
+      - "127.0.0.1:${TRAINING_MINIO_API_PORT:-9000}:9000"
+      - "127.0.0.1:${TRAINING_MINIO_CONSOLE_PORT:-9001}:9001"
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    profiles: ["training"]
+    restart: unless-stopped
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d"]
+    volumes:
+      - ./deploy/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:${TRAINING_PROMETHEUS_PORT:-9090}:9090"
+
+  loki:
+    image: grafana/loki:3.3.2
+    profiles: ["training"]
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    volumes:
+      - loki-data:/loki
+
+  alloy:
+    image: grafana/alloy:v1.5.1
+    profiles: ["training"]
+    restart: unless-stopped
+    command: ["run", "/etc/alloy/config.alloy"]
+    volumes:
+      - ./deploy/observability/config.alloy:/etc/alloy/config.alloy:ro
+      - mes-log-a:/var/log/mes-a:ro
+      - mes-log-b:/var/log/mes-b:ro
+      - mes-log-c:/var/log/mes-c:ro
+    depends_on:
+      loki: { condition: service_started }
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    profiles: ["training"]
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${TRAINING_GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${TRAINING_GRAFANA_PASSWORD:-training-grafana-change-me}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./deploy/observability/grafana-datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro
+    ports:
+      - "127.0.0.1:${TRAINING_GRAFANA_PORT:-3000}:3000"
+    depends_on:
+      prometheus: { condition: service_started }
+      loki: { condition: service_started }
+
+  backend:
+    profiles: ["single-node"]
+    ports: !reset []
+
+  backend-a:
+    extends:
+      file: docker-compose.yml
+      service: backend
+    profiles: ["training"]
+    ports: !override
+      - "127.0.0.1:${TRAINING_BACKEND_A_PORT:-18082}:8080"
+    environment:
+      NODE_ID: backend-a
+      TRAINING_RMI_ENABLED: "true"
+      TRAINING_RMI_ADVERTISED_HOST: backend-a
+      TRAINING_MEMCACHED_ENABLED: ${TRAINING_MEMCACHED_ENABLED:-true}
+      MEMCACHED_HOST: memcached
+      TRAINING_OUTBOX_ENABLED: "true"
+      TRAINING_WEBSOCKET_CLUSTER_ENABLED: "true"
+      TRAINING_REPLICA_ENABLED: "true"
+      TRAINING_MINIO_ENABLED: "true"
+      TRAINING_MINIO_ENDPOINT: http://minio:9000
+      TRAINING_MINIO_ACCESS_KEY: ${TRAINING_MINIO_ACCESS_KEY:-mes-training}
+      TRAINING_MINIO_SECRET_KEY: ${TRAINING_MINIO_SECRET_KEY:-training-minio-change-me}
+      TRAINING_MINIO_CLEANUP_ENABLED: "true"
+      TRAINING_STICKY_READ_MS: ${TRAINING_STICKY_READ_MS:-5000}
+      TRAINING_REPLICA_DATASOURCE_URL: jdbc:mysql://mysql-replica:3306/bike_assembly_mes?useUnicode=true&characterEncoding=UTF-8&connectionCollation=utf8mb4_unicode_ci&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+      TRAINING_REPLICA_DATASOURCE_USERNAME: mes_reader
+      TRAINING_REPLICA_DATASOURCE_PASSWORD: ${MYSQL_READER_PASSWORD:-training-readonly-change-me}
+    depends_on:
+      mysql: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      memcached: { condition: service_started }
+      mysql-replica: { condition: service_healthy }
+      minio: { condition: service_started }
+    volumes:
+      - mes-log-a:/app/logs
+
+  backend-b:
+    extends:
+      file: docker-compose.yml
+      service: backend
+    profiles: ["training"]
+    ports: !override
+      - "127.0.0.1:${TRAINING_BACKEND_B_PORT:-18083}:8080"
+    environment:
+      NODE_ID: backend-b
+      TRAINING_RMI_ENABLED: "true"
+      TRAINING_RMI_ADVERTISED_HOST: backend-b
+      TRAINING_MEMCACHED_ENABLED: ${TRAINING_MEMCACHED_ENABLED:-true}
+      MEMCACHED_HOST: memcached
+      TRAINING_OUTBOX_ENABLED: "true"
+      TRAINING_WEBSOCKET_CLUSTER_ENABLED: "true"
+      TRAINING_REPLICA_ENABLED: "true"
+      TRAINING_MINIO_ENABLED: "true"
+      TRAINING_MINIO_ENDPOINT: http://minio:9000
+      TRAINING_MINIO_ACCESS_KEY: ${TRAINING_MINIO_ACCESS_KEY:-mes-training}
+      TRAINING_MINIO_SECRET_KEY: ${TRAINING_MINIO_SECRET_KEY:-training-minio-change-me}
+      TRAINING_MINIO_CLEANUP_ENABLED: "false"
+      TRAINING_REPLICA_DATASOURCE_URL: jdbc:mysql://mysql-replica:3306/bike_assembly_mes?useUnicode=true&characterEncoding=UTF-8&connectionCollation=utf8mb4_unicode_ci&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+      TRAINING_REPLICA_DATASOURCE_USERNAME: mes_reader
+      TRAINING_REPLICA_DATASOURCE_PASSWORD: ${MYSQL_READER_PASSWORD:-training-readonly-change-me}
+      TRAINING_STICKY_READ_MS: ${TRAINING_STICKY_READ_MS:-5000}
+    depends_on:
+      mysql: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      memcached: { condition: service_started }
+      mysql-replica: { condition: service_healthy }
+      minio: { condition: service_started }
+    volumes:
+      - mes-log-b:/app/logs
+
+  backend-c:
+    extends:
+      file: docker-compose.yml
+      service: backend
+    profiles: ["training"]
+    ports: !override
+      - "127.0.0.1:${TRAINING_BACKEND_C_PORT:-18084}:8080"
+    environment:
+      NODE_ID: backend-c
+      TRAINING_RMI_ENABLED: "true"
+      TRAINING_RMI_ADVERTISED_HOST: backend-c
+      TRAINING_MEMCACHED_ENABLED: ${TRAINING_MEMCACHED_ENABLED:-true}
+      MEMCACHED_HOST: memcached
+      TRAINING_OUTBOX_ENABLED: "true"
+      TRAINING_WEBSOCKET_CLUSTER_ENABLED: "true"
+      TRAINING_REPLICA_ENABLED: "true"
+      TRAINING_MINIO_ENABLED: "true"
+      TRAINING_MINIO_ENDPOINT: http://minio:9000
+      TRAINING_MINIO_ACCESS_KEY: ${TRAINING_MINIO_ACCESS_KEY:-mes-training}
+      TRAINING_MINIO_SECRET_KEY: ${TRAINING_MINIO_SECRET_KEY:-training-minio-change-me}
+      TRAINING_MINIO_CLEANUP_ENABLED: "false"
+      TRAINING_STICKY_READ_MS: ${TRAINING_STICKY_READ_MS:-5000}
+      TRAINING_REPLICA_DATASOURCE_URL: jdbc:mysql://mysql-replica:3306/bike_assembly_mes?useUnicode=true&characterEncoding=UTF-8&connectionCollation=utf8mb4_unicode_ci&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+      TRAINING_REPLICA_DATASOURCE_USERNAME: mes_reader
+      TRAINING_REPLICA_DATASOURCE_PASSWORD: ${MYSQL_READER_PASSWORD:-training-readonly-change-me}
+    depends_on:
+      mysql: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      memcached: { condition: service_started }
+      mysql-replica: { condition: service_healthy }
+      minio: { condition: service_started }
+    volumes:
+      - mes-log-c:/app/logs
+
+  reporting-service:
+    build:
+      context: ./reporting-service
+    restart: unless-stopped
+    environment:
+      REPORTING_CORE_BASE_URLS: http://backend-a:8080,http://backend-b:8080,http://backend-c:8080
+    depends_on:
+      backend-a: { condition: service_healthy }
+
+  web:
+    depends_on: !override
+      
+      backend-a: { condition: service_healthy }
+      backend-b: { condition: service_healthy }
+      backend-c: { condition: service_healthy }
+      reporting-service: { condition: service_started }
+    volumes:
+      - ./deploy/nginx/round-robin-3.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deploy/nginx/proxy-headers.inc:/etc/nginx/conf.d/proxy-headers.inc:ro
+
+volumes:
+  mysql-replica-data: {}
+  training-minio-data: {}
+  prometheus-data: {}
+  loki-data: {}
+  grafana-data: {}
+  mes-log-a: {}
+  mes-log-b: {}
+  mes-log-c: {}

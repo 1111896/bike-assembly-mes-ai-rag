@@ -1,0 +1,131 @@
+// Keep teleported AI dialogs usable on short screens in either theme.
+body:has(.workbench) .el-dialog {
+  display: flex;
+  flex-direction: column;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 32px);
+  margin: min(6vh, 48px) auto 16px;
+}
+body:has(.workbench) .el-dialog__header,
+body:has(.workbench) .el-dialog__footer { flex-shrink: 0; }
+body:has(.workbench) .el-dialog__body { min-height: 0; overflow: auto; }
+
+/* Applied only while the AI workbench is open, including its teleported overlays. */
+html.ai-workbench-dark {
+  color-scheme: dark;
+  --ai-surface: #1c1e1c;
+  --ai-rail: #171917;
+  --ai-soft: #242724;
+  --ai-hover: #2b2e2a;
+  --ai-selected: #32362f;
+  --ai-line: #373b34;
+  --ai-ink: #e8e7e0;
+  --ai-text: #c1c4b9;
+  --ai-muted: #a2a69a;
+  --ai-placeholder: #919787;
+  --ai-accent: #df947d;
+  --ai-on-accent: #1c1e1c;
+  --ai-success: #97bd9e;
+  --ai-success-soft: #26382e;
+  --ai-warning: #d9b474;
+  --ai-warning-soft: #383126;
+  --ai-danger: #e59c90;
+  --ai-danger-soft: #3b2926;
+  --ai-blue: #98b7dd;
+  --ai-blue-soft: #273342;
+  --ai-accent-soft: #382c28;
+  --ai-canvas-dot: #41473e;
+  --ai-glass: #1c1e1cf5;
+  --mes-bg-page: var(--ai-surface);
+  --mes-bg-soft: var(--ai-soft);
+  --mes-bg-card: var(--ai-surface);
+  --mes-bg-subtle: var(--ai-soft);
+  --mes-text-primary: var(--ai-ink);
+  --mes-text-secondary: var(--ai-muted);
+  --mes-text-muted: var(--ai-muted);
+  --mes-border: var(--ai-line);
+  --mes-border-light: var(--ai-line);
+  --mes-border-color: var(--ai-line);
+  --el-bg-color: var(--ai-surface);
+  --el-bg-color-page: var(--ai-rail);
+  --el-bg-color-overlay: #252824;
+  --el-text-color-primary: var(--ai-ink);
+  --el-text-color-regular: var(--ai-text);
+  --el-text-color-secondary: var(--ai-muted);
+  --el-text-color-placeholder: var(--ai-placeholder);
+  --el-text-color-disabled: #828778;
+  --el-border-color: var(--ai-line);
+  --el-border-color-light: var(--ai-line);
+  --el-border-color-lighter: #30342e;
+  --el-border-color-extra-light: #2c302b;
+  --el-border-color-dark: #484d42;
+  --el-fill-color: #32362f;
+  --el-fill-color-light: var(--ai-soft);
+  --el-fill-color-lighter: #222520;
+  --el-fill-color-extra-light: #20231e;
+  --el-fill-color-dark: #3c4137;
+  --el-fill-color-darker: #484d42;
+  --el-fill-color-blank: var(--ai-surface);
+  --el-color-primary: var(--ai-accent);
+  --el-color-primary-dark-2: #efb39e;
+  --el-color-white: var(--ai-on-accent);
+  --el-color-black: var(--ai-ink);
+  --el-disabled-bg-color: var(--ai-soft);
+  --el-disabled-text-color: #828778;
+  --el-disabled-border-color: var(--ai-line);
+  --el-mask-color: #171917d9;
+  --el-mask-color-extra-light: #171917b0;
+  --el-overlay-color-lighter: #0009;
+
+  @each $name, $color, $tint in
+    (primary, var(--ai-accent), var(--ai-accent-soft)),
+    (success, var(--ai-success), var(--ai-success-soft)),
+    (warning, var(--ai-warning), var(--ai-warning-soft)),
+    (danger, var(--ai-danger), var(--ai-danger-soft)),
+    (error, var(--ai-danger), var(--ai-danger-soft)),
+    (info, var(--ai-muted), var(--ai-soft)) {
+    --el-color-#{$name}: #{$color};
+    @each $level in 3, 5, 7, 8, 9 { --el-color-#{$name}-light-#{$level}: #{$tint}; }
+    --el-color-#{$name}-dark-2: #{$color};
+    .el-tag--#{$name} {
+      --el-tag-bg-color: #{$tint};
+      --el-tag-border-color: #{$tint};
+      --el-tag-text-color: #{$color};
+    }
+  }
+
+  // Keep local light-theme declarations from hiding inherited Element Plus tokens.
+  .is-ai-workbench, .workbench {
+    --el-color-primary-light-3: #bc7f6b;
+    --el-color-primary-light-5: #79584b;
+    --el-color-primary-light-7: #554034;
+    --el-color-primary-light-8: #44332b;
+    --el-color-primary-light-9: var(--ai-accent-soft);
+    --el-color-primary-dark-2: #efb39e;
+    --mes-bg-card: var(--ai-surface);
+    --mes-text-primary: var(--ai-ink);
+    --mes-text-secondary: var(--ai-muted);
+    --mes-border-color: var(--ai-line);
+  }
+  .is-ai-workbench .layout-header, .is-ai-workbench .layout-main { background: var(--ai-surface); border-color: var(--ai-line); }
+  .is-ai-workbench .collapse-button, .is-ai-workbench .user-copy strong, .is-ai-workbench .breadcrumb-line strong { color: var(--ai-text); }
+  .is-ai-workbench .collapse-button:hover, .is-ai-workbench .user-menu-trigger:hover { background: var(--ai-hover); }
+  .is-ai-workbench .user-avatar { background: var(--ai-soft); border-color: var(--ai-line); color: var(--ai-text); }
+  .is-ai-workbench .breadcrumb-line, .is-ai-workbench .user-arrow { color: var(--ai-muted); }
+  .workbench .el-table { --el-table-header-bg-color: var(--ai-soft); --el-table-row-hover-bg-color: var(--ai-hover); --el-table-border-color: var(--ai-line); }
+  .workbench .el-table th.el-table__cell { color: var(--ai-muted); background: var(--ai-soft); }
+  .workbench .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell { background: var(--ai-soft); }
+  .workbench .composer-wrap { background: #222520; }
+  .workbench .el-button--primary, .workbench .send-button { color: var(--ai-on-accent); }
+  .workbench .send-button.is-disabled { background: var(--ai-soft); border-color: var(--ai-line); color: var(--ai-placeholder); }
+  .ai-business-drawer .el-menu { background: transparent; }
+  .el-dialog, .el-drawer { --workspace-muted: var(--ai-muted); }
+  .el-input, .el-select, .el-textarea { --el-input-bg-color: var(--ai-soft); }
+  .el-message-box, .el-dialog { box-shadow: 0 16px 64px #0005; }
+  .page-header, .pagination-bar, .el-dialog__header, .el-dialog__footer, .el-card__header { border-color: var(--ai-line); }
+  .el-descriptions__label.el-descriptions__cell.is-bordered-label { background: var(--ai-soft); }
+  button:focus-visible, a:focus-visible { outline-color: var(--ai-accent); }
+  ::selection { color: var(--ai-ink); background: #79584b; }
+  ::-webkit-scrollbar-thumb { background-color: #4a5044; }
+  ::-webkit-scrollbar-thumb:hover { background-color: #656d5d; }
+}

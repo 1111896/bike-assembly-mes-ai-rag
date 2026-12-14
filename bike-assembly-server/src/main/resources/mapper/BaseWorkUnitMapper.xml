@@ -30,4 +30,16 @@
         SELECT unit_id FROM unit_tree
     </select>
 
+    <update id="assignFactoryToDescendants">
+        UPDATE base_work_unit SET factory_id = #{factoryId}
+        WHERE unit_id IN
+        <foreach collection="unitIds" item="unitId" open="(" separator="," close=")">
+            #{unitId}
+        </foreach>
+    </update>
+
+    <select id="selectFactoryRootUnitIds" resultType="long">
+        SELECT unit_id FROM base_work_unit WHERE factory_id=#{factoryId} AND unit_type='W' AND status='0' ORDER BY unit_id
+    </select>
+
 </mapper>

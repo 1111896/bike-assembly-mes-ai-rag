@@ -18,6 +18,14 @@ public interface AiMesDataMapper {
                                                 @Param("userId") Long userId,
                                                 @Param("unitIds") List<Long> unitIds);
 
+    List<Map<String, Object>> qualityByInspector(@Param("start") LocalDateTime start,
+                                                  @Param("end") LocalDateTime end,
+                                                  @Param("userId") Long userId);
+
+    List<Map<String, Object>> productionByAssignee(@Param("start") LocalDateTime start,
+                                                    @Param("end") LocalDateTime end,
+                                                    @Param("userId") Long userId);
+
     List<Map<String, Object>> inventorySummary(@Param("userId") Long userId,
                                                 @Param("unitIds") List<Long> unitIds);
 

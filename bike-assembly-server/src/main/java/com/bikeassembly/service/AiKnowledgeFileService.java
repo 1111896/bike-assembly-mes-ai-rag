@@ -7,6 +7,7 @@ import com.bikeassembly.mapper.AiKnowledgeDocumentMapper;
 import com.bikeassembly.vo.AiKnowledgeFileVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
 import org.springframework.stereotype.Service;
@@ -37,6 +38,9 @@ public class AiKnowledgeFileService {
     private final AiKnowledgeDocumentMapper documentMapper;
     private final AiDocumentIndexService indexService;
 
+    @Autowired(required = false)
+    private AiKnowledgeTaskService taskService;
+
     @Value("${ai.knowledge.public-upload-path:${AI_PUBLIC_KNOWLEDGE_UPLOAD_PATH:data/ai/public-uploads}}")
     private String publicUploadPath;
     @Value("${ai.knowledge.private-path:${AI_PRIVATE_KNOWLEDGE_PATH:data/ai/private}}")
@@ -59,6 +63,11 @@ public class AiKnowledgeFileService {
 
     public AiKnowledgeFileVO upload(Long userId, MultipartFile file, String scope,
                                     boolean canManagePublic) {
+        return upload(userId, file, scope, canManagePublic, null);
+    }
+
+    public AiKnowledgeFileVO upload(Long userId, MultipartFile file, String scope,
+                                    boolean canManagePublic, String idempotencyKey) {
         String normalizedScope = normalizeScope(scope);
         if ("PUBLIC".equals(normalizedScope) && !canManagePublic) {
             throw new BaseException("只有知识库管理员可以上传公共资料");
@@ -66,6 +75,9 @@ public class AiKnowledgeFileService {
         if ("PRIVATE".equals(normalizedScope) && userId == null) {
             throw new BaseException("未获取当前用户");
         }
+        AiKnowledgeFileVO duplicate = findDuplicate(idempotencyKey,
+                "PRIVATE".equals(normalizedScope) ? userId : null);
+        if (duplicate != null) return duplicate;
         validateFile(file);
         String originalName = cleanName(file.getOriginalFilename());
         String extension = extension(originalName);
@@ -100,12 +112,7 @@ public class AiKnowledgeFileService {
                 deleteQuietly(target);
                 throw e;
             }
-            AiDocumentIndexService.FileIndexResult result = indexService.indexStoredDocument(document);
-            if (!result.indexed() && document.getErrorMessage() == null) {
-                document.setIndexStatus("FAILED");
-                document.setErrorMessage(result.error());
-                documentMapper.updateById(document);
-            }
+            submitIndex("UPLOAD", document, null, idempotencyKey);
             return toVO(document);
         } catch (IOException e) {
             deleteQuietly(target);
@@ -115,7 +122,14 @@ public class AiKnowledgeFileService {
 
     public AiKnowledgeFileVO replace(Long userId, Long documentId, MultipartFile file,
                                      boolean canManagePublic) {
+        return replace(userId, documentId, file, canManagePublic, null);
+    }
+
+    public AiKnowledgeFileVO replace(Long userId, Long documentId, MultipartFile file,
+                                     boolean canManagePublic, String idempotencyKey) {
         AiKnowledgeDocument existing = requireAccessible(userId, documentId, true, canManagePublic);
+        AiKnowledgeFileVO duplicate = findDuplicate(idempotencyKey, existing.getOwnerId());
+        if (duplicate != null) return duplicate;
         validateFile(file);
         Path oldStorage = existing.getStoragePath() == null ? null : storedPath(existing);
         String originalName = cleanName(file.getOriginalFilename());
@@ -129,24 +143,83 @@ public class AiKnowledgeFileService {
             try (InputStream input = file.getInputStream()) {
                 Files.copy(input, target, StandardCopyOption.REPLACE_EXISTING);
             }
-            existing.setOriginalName(originalName);
-            existing.setMimeType(file.getContentType());
-            existing.setFileSize(file.getSize());
-            existing.setStoragePath(target.toString());
-            existing.setContentHash("");
-            existing.setChunkCount(0);
-            existing.setIndexStatus("PENDING");
-            existing.setErrorMessage(null);
-            existing.setUpdatedAt(LocalDateTime.now(ZONE));
-            documentMapper.updateById(existing);
-            indexService.deleteDocumentIndex(existing.getSource());
-            AiDocumentIndexService.FileIndexResult result = indexService.indexStoredDocument(existing);
-            if (!result.indexed()) documentMapper.updateById(existing);
-            if (oldStorage != null && !oldStorage.equals(target)) deleteQuietly(oldStorage);
-            return toVO(existing);
+            AiKnowledgeDocument candidate = new AiKnowledgeDocument();
+            candidate.setSource(("PUBLIC".equals(existing.getScope()) ? "uploads/" : "private/" + userId + "/")
+                    + UUID.randomUUID() + "." + extension);
+            candidate.setScope(existing.getScope());
+            candidate.setOwnerId(existing.getOwnerId());
+            candidate.setOriginalName(originalName);
+            candidate.setMimeType(file.getContentType());
+            candidate.setFileSize(file.getSize());
+            candidate.setStoragePath(target.toString());
+            candidate.setContentHash("");
+            candidate.setChunkCount(0);
+            candidate.setIndexStatus("PENDING");
+            candidate.setReplacementOf(existing.getDocumentId());
+            candidate.setCreatedAt(LocalDateTime.now(ZONE));
+            candidate.setUpdatedAt(LocalDateTime.now(ZONE));
+            documentMapper.insert(candidate);
+            submitIndex("REPLACE", candidate, existing, idempotencyKey);
+            return toVO(candidate);
         } catch (IOException e) {
             deleteQuietly(target);
             throw new BaseException("更新知识文件失败");
+        }
+    }
+
+    public AiKnowledgeFileVO retry(Long userId, Long documentId, boolean canManagePublic) {
+        AiKnowledgeDocument document = requireAccessible(userId, documentId, true, canManagePublic);
+        if (!"FAILED".equals(document.getIndexStatus())) throw new BaseException("只能重试失败的文件索引");
+        AiKnowledgeDocument previous = document.getReplacementOf() == null
+                ? null : documentMapper.selectById(document.getReplacementOf());
+        submitIndex(previous == null ? "UPLOAD" : "REPLACE", document, previous, null);
+        return toVO(document);
+    }
+
+    private AiKnowledgeFileVO findDuplicate(String idempotencyKey, Long userId) {
+        if (taskService == null || idempotencyKey == null || idempotencyKey.isBlank()) return null;
+        var task = taskService.findByIdempotencyKey(idempotencyKey, userId);
+        if (task == null || task.getDocumentId() == null) return null;
+        AiKnowledgeDocument document = documentMapper.selectById(task.getDocumentId());
+        return document == null ? null : toVO(document);
+    }
+
+    private void submitIndex(String operation, AiKnowledgeDocument candidate, AiKnowledgeDocument previous,
+                             String idempotencyKey) {
+        if (taskService == null) {
+            candidate.setIndexStatus("FAILED");
+            candidate.setErrorMessage("知识索引任务服务不可用");
+            documentMapper.updateById(candidate);
+            return;
+        }
+        Path oldStorage = previous == null || previous.getStoragePath() == null ? null : storedPath(previous);
+        Long previousId = previous == null ? null : previous.getDocumentId();
+        try {
+            taskService.submitDocumentOperation(operation, candidate, previousId, idempotencyKey, success -> {
+            AiKnowledgeDocument current = documentMapper.selectById(candidate.getDocumentId());
+            if (current == null) return;
+            if (!success) {
+                current.setActiveTaskId(null);
+                current.setUpdatedAt(LocalDateTime.now(ZONE));
+                documentMapper.updateById(current);
+                return;
+            }
+            if (previous != null) {
+                indexService.deleteDocumentIndex(previous.getSource());
+                documentMapper.deleteById(previous.getDocumentId());
+                if (oldStorage != null && !oldStorage.equals(Path.of(current.getStoragePath()))) deleteQuietly(oldStorage);
+                current.setReplacementOf(null);
+            }
+            current.setActiveTaskId(null);
+            current.setUpdatedAt(LocalDateTime.now(ZONE));
+            documentMapper.updateById(current);
+            });
+        } catch (RuntimeException e) {
+            candidate.setActiveTaskId(null);
+            candidate.setIndexStatus("FAILED");
+            candidate.setErrorMessage("索引任务提交失败，请稍后重试");
+            candidate.setUpdatedAt(LocalDateTime.now(ZONE));
+            documentMapper.updateById(candidate);
         }
     }
 
@@ -155,6 +228,9 @@ public class AiKnowledgeFileService {
         indexService.deleteDocumentIndex(document.getSource());
         deleteStorage(document);
         documentMapper.deleteById(documentId);
+        if (taskService != null) {
+            taskService.recordDocumentOperation("DELETE", document, true, null, 0);
+        }
     }
 
     public DownloadedFile download(Long userId, Long documentId) {
@@ -259,6 +335,8 @@ public class AiKnowledgeFileService {
                 .chunkCount(document.getChunkCount())
                 .indexStatus(document.getIndexStatus())
                 .indexedAt(document.getIndexedAt())
+                .errorMessage(document.getErrorMessage())
+                .taskId(document.getActiveTaskId())
                 .build();
     }
 

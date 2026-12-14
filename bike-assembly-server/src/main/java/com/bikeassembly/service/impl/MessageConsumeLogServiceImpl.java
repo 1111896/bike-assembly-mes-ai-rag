@@ -21,10 +21,11 @@ public class MessageConsumeLogServiceImpl implements MessageConsumeLogService {
     private final ProMessageConsumeLogMapper consumeLogMapper;
 
     @Override
-    public boolean tryConsume(String aggregateType, Long aggregateId, Long workOrderId,
+    public boolean tryConsume(String suppliedEventId, String aggregateType, Long aggregateId, Long workOrderId,
                               String eventType, LocalDateTime eventTime, Object messageBody) {
         LocalDateTime time = eventTime != null ? eventTime : LocalDateTime.now();
-        String eventId = buildEventId(aggregateType, aggregateId, eventType, time);
+        String eventId = suppliedEventId == null || suppliedEventId.isBlank()
+                ? buildEventId(aggregateType, aggregateId, eventType, time) : suppliedEventId;
         try {
             ProMessageConsumeLog entity = new ProMessageConsumeLog();
             entity.setEventId(eventId);

@@ -1,5 +1,6 @@
 package com.bikeassembly.review;
 
+import com.bikeassembly.AbstractMySqlContainerIntegrationTest;
 import com.bikeassembly.dto.WxBindDTO;
 import com.bikeassembly.dto.WxLoginDTO;
 import com.bikeassembly.entity.SysUser;
@@ -22,7 +23,7 @@ import static org.mockito.Mockito.when;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("dev")
 @Transactional
-class WechatBindingDatabaseTest {
+class WechatBindingDatabaseTest extends AbstractMySqlContainerIntegrationTest {
     @Autowired private SysUserService service;
     @Autowired private SysUserMapper users;
     @MockBean private WechatService wechat;

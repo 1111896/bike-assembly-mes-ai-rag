@@ -137,6 +137,16 @@ CREATE TABLE `sys_user` (
   UNIQUE KEY `uk_sys_user_openid` (`openid`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户信息表';
 
+-- 用户个人工作台配置；只保存功能键，不承载权限授予。
+CREATE TABLE `user_home_preference` (
+  `user_id` BIGINT NOT NULL,
+  `shortcut_keys` JSON NOT NULL,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`user_id`),
+  CONSTRAINT `fk_user_home_preference_user` FOREIGN KEY (`user_id`)
+    REFERENCES `sys_user` (`user_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户个人工作台快捷入口配置';
+
 -- 系统管理 / 角色菜单关联表
 CREATE TABLE `sys_role_menu` (
   `role_menu_id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
@@ -260,7 +270,8 @@ CREATE TABLE `base_bom` (
   `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time` DATETIME NULL ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`bom_id`),
-  UNIQUE KEY `uk_base_bom_bom_code` (`bom_code`)
+  UNIQUE KEY `uk_base_bom_bom_code` (`bom_code`),
+  INDEX `idx_base_bom_item_status_id` (`item_id`, `status`, `bom_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='BOM主表';
 
 -- 基础数据 / 工艺路线主表
@@ -317,7 +328,9 @@ CREATE TABLE `pro_work_order` (
   PRIMARY KEY (`work_order_id`),
   UNIQUE KEY `uk_pro_work_order_work_order_no` (`work_order_no`),
   INDEX `idx_pwo_assignee` (`assignee_user_id`),
-  INDEX `idx_pwo_status` (`status`)
+  INDEX `idx_pwo_status` (`status`),
+  INDEX `idx_pwo_unit_status_item` (`work_unit_id`, `status`, `item_id`),
+  INDEX `idx_pwo_assignee_status_item` (`assignee_user_id`, `status`, `item_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='生产工单表';
 
 -- 生产执行 / 工序流转表
@@ -343,7 +356,8 @@ CREATE TABLE `pro_work_process` (
   UNIQUE KEY `uk_wp_wo_step` (`work_order_id`, `step_seq`),
   INDEX `idx_pwp_operator` (`operator_user_id`),
   INDEX `idx_pwp_work_order` (`work_order_id`),
-  INDEX `idx_pwp_status` (`status`)
+  INDEX `idx_pwp_status` (`status`),
+  INDEX `idx_pwp_process_status_end` (`process_id`, `status`, `end_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='工序流转表';
 
 -- 生产执行 / 幂等记录表
@@ -465,7 +479,8 @@ CREATE TABLE `qms_defect` (
   `handle_result` VARCHAR(255) NULL COMMENT '处理结果',
   `status` CHAR(1) NOT NULL DEFAULT '0' COMMENT '状态（0=待处理 1=已处理）',
   `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  PRIMARY KEY (`defect_id`)
+  PRIMARY KEY (`defect_id`),
+  INDEX `idx_qms_defect_created_order` (`create_time`, `work_order_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='不合格品表';
 
 -- ==================================================================
@@ -711,7 +726,7 @@ ON DUPLICATE KEY UPDATE `role_name` = VALUES(`role_name`), `data_scope` = VALUES
 
 -- ==================== 4.2 菜单/权限种子数据 ====================
 
--- ===== Section A: 小程序端权限 (ID 100-701, M=模块, F=权限) =====
+-- ===== Section A: 小程序端权限 (ID 100-702, M=模块, F=权限) =====
 INSERT INTO `sys_menu` (`menu_id`, `parent_id`, `menu_name`, `path`, `component`, `icon`, `visible`, `keep_alive`, `redirect`, `perms`, `menu_type`, `order_num`, `status`) VALUES
 -- 首页
 (100, 0, '首页', NULL, NULL, NULL, '0', '0', NULL, NULL, 'M', 1, '0'),
@@ -739,6 +754,7 @@ INSERT INTO `sys_menu` (`menu_id`, `parent_id`, `menu_name`, `path`, `component`
 (402, 400, '查看全部', NULL, NULL, NULL, '0', '0', NULL, 'app:inspection:view-all', 'F', 2, '0'),
 (403, 400, '录入检验', NULL, NULL, NULL, '0', '0', NULL, 'app:inspection:create', 'F', 3, '0'),
 (404, 400, '确认结果', NULL, NULL, NULL, '0', '0', NULL, 'app:inspection:confirm', 'F', 4, '0'),
+(405, 400, '查看待检', NULL, NULL, NULL, '0', '0', NULL, 'app:inspection:view-pending', 'F', 5, '0'),
 
 -- 安灯告警
 (500, 0, '安灯告警', NULL, NULL, NULL, '0', '0', NULL, NULL, 'M', 5, '0'),
@@ -760,7 +776,10 @@ INSERT INTO `sys_menu` (`menu_id`, `parent_id`, `menu_name`, `path`, `component`
 
 -- 库存查询
 (700, 0, '库存查询', NULL, NULL, NULL, '0', '0', NULL, NULL, 'M', 7, '0'),
-(701, 700, '查看库存', NULL, NULL, NULL, '0', '0', NULL, 'app:inventory:view', 'F', 1, '0')
+(701, 700, '查看库存', NULL, NULL, NULL, '0', '0', NULL, 'app:inventory:view', 'F', 1, '0'),
+
+-- AI 助手
+(702, 0, 'AI 助手', NULL, NULL, NULL, '0', '0', NULL, 'app:ai:view', 'F', 8, '0')
 
 ON DUPLICATE KEY UPDATE `menu_name` = VALUES(`menu_name`), `path` = VALUES(`path`), `component` = VALUES(`component`), `icon` = VALUES(`icon`), `visible` = VALUES(`visible`), `keep_alive` = VALUES(`keep_alive`), `redirect` = VALUES(`redirect`), `perms` = VALUES(`perms`), `menu_type` = VALUES(`menu_type`), `order_num` = VALUES(`order_num`), `status` = VALUES(`status`);
 
@@ -1024,7 +1043,7 @@ WHERE r.role_key = 'operator' AND m.perms IN (
     'app:work-process:rework-start', 'app:work-process:rework-complete',
     'app:andon:view', 'app:andon:view-pending', 'app:andon:create',
     'app:repair:view', 'app:repair:create',
-    'app:inventory:view'
+    'app:inventory:view', 'app:ai:view'
 ) AND NOT EXISTS (SELECT 1 FROM sys_role_menu rm WHERE rm.role_id = r.role_id AND rm.menu_id = m.menu_id);
 
 -- 质量检验员：检验全权限 + 基础功能
@@ -1035,8 +1054,8 @@ WHERE r.role_key = 'inspector' AND m.perms IN (
     'app:work-process:view',
     'app:andon:view',
     'app:inspection:view', 'app:inspection:view-all',
-    'app:inspection:create', 'app:inspection:confirm',
-    'app:inventory:view'
+    'app:inspection:create', 'app:inspection:confirm', 'app:inspection:view-pending',
+    'app:inventory:view', 'app:ai:view'
 ) AND NOT EXISTS (SELECT 1 FROM sys_role_menu rm WHERE rm.role_id = r.role_id AND rm.menu_id = m.menu_id);
 
 -- 设备维修员：报修全权限 + 基础功能
@@ -1080,6 +1099,23 @@ SELECT r.role_id, m.menu_id FROM sys_role r, sys_menu m
 WHERE r.role_key = 'warehouse' AND m.perms IN (
     'app:home:view', 'app:inventory:view'
 ) AND NOT EXISTS (SELECT 1 FROM sys_role_menu rm WHERE rm.role_id = r.role_id AND rm.menu_id = m.menu_id);
+
+-- 管理端演示：为操作员和质检员分配各自只读工作台页面，避免登录后无菜单进入 403。
+INSERT INTO `sys_role_menu` (`role_id`, `menu_id`)
+SELECT r.role_id, grant_menu.menu_id
+FROM sys_role r
+JOIN (
+  SELECT 'operator' AS role_key, 1600 AS menu_id UNION ALL
+  SELECT 'operator', 1201 UNION ALL
+  SELECT 'operator', 1202 UNION ALL
+  SELECT 'inspector', 1600 UNION ALL
+  SELECT 'inspector', 1401 UNION ALL
+  SELECT 'inspector', 1402
+) grant_menu ON grant_menu.role_key = r.role_key
+JOIN sys_menu m ON m.menu_id = grant_menu.menu_id AND m.status = '0'
+WHERE NOT EXISTS (
+  SELECT 1 FROM sys_role_menu rm WHERE rm.role_id = r.role_id AND rm.menu_id = m.menu_id
+);
 
 -- ==================== 4.5.1 补全角色菜单父目录（D） ====================
 -- 角色被授予菜单页（C）时，若父目录（D）未分配，自动补齐，

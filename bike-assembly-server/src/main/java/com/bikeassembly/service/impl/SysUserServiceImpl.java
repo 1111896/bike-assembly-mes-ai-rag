@@ -65,6 +65,10 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     private LoginFailService loginFailService;
     @Autowired
     private SysConfigService sysConfigService;
+    @Autowired
+    private com.bikeassembly.service.FaceTemplateStore faceTemplateStore;
+    @org.springframework.beans.factory.annotation.Value("${ai.face.vector-enabled:false}")
+    private boolean faceVectorEnabled;
 
     // ========== 登录逻辑 ==========
 
@@ -524,11 +528,13 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void deleteUser(Long id) {
         SysUser existing = sysUserMapper.selectById(id);
         if (existing == null) {
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
         }
+        if (faceVectorEnabled) faceTemplateStore.revoke(id);
         sysUserMapper.deleteById(id);
         log.info("删除用户成功：userId={}", id);
     }

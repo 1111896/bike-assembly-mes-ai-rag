@@ -33,9 +33,10 @@
         </template>
       </el-table-column>
       <el-table-column prop="createTime" label="创建时间" width="180" />
-      <el-table-column label="操作" min-width="220" fixed="right">
+      <el-table-column label="操作" min-width="310" fixed="right">
         <template #default="{ row }">
           <el-button type="primary" link size="small" @click="handleEdit(row)" v-permission="'admin:user:manage'">编辑</el-button>
+          <el-button type="primary" link size="small" @click="openFaceDialog(row)" v-permission="'admin:user:manage'">人脸模板</el-button>
           <el-button
             v-if="row.loginFailCount >= 5"
             type="warning" link size="small"
@@ -93,6 +94,39 @@
       </template>
     </el-dialog>
 
+    <el-dialog v-model="faceDialogVisible" title="录入人脸模板" width="520px" :close-on-click-modal="false" :close-on-press-escape="!faceSubmitting" :show-close="!faceSubmitting">
+      <el-alert type="info" :closable="false" show-icon>
+        {{ faceTarget?.username }}：选择 1～3 张清晰的本人照片。只保存加密特征和可检索向量，不保存原图。
+      </el-alert>
+      <el-alert v-if="faceDetail" :type="faceStatus.type" :closable="false" show-icon>
+        {{ faceStatus.label }} · {{ faceStatus.description }}
+        <span> · 来源：{{ faceDetail.enrollmentSource === 'ADMIN_UPLOAD' ? '管理员代录入' : faceDetail.enrollmentSource === 'SELF_CAMERA' ? '本人摄像头' : '本人上传' }}</span>
+        <span v-if="faceDetail.updatedAt"> · 更新时间：{{ faceDetail.updatedAt }}</span>
+      </el-alert>
+      <FaceEventTimeline :events="faceEvents" :error="faceEventsError" />
+      <details v-if="faceReadiness" class="face-diagnostics"><summary>管理员诊断</summary>
+        <p>{{ faceReadiness.reason }}</p>
+        <p>模型：{{ faceReadiness.weightsLoaded ? '就绪' : '未就绪' }} · 向量库：{{ faceReadiness.vectorStoreReady ? '就绪' : '未就绪' }} · 密钥：{{ faceReadiness.encryptionKeyConfigured ? '已配置' : '未配置' }} · 阈值：{{ faceReadiness.effectiveThreshold }}（{{ faceReadiness.thresholdCalibrated ? '已标定' : faceReadiness.demoMode ? '演示模式，未标定' : '待标定' }}）</p>
+      </details>
+      <input ref="faceFileInput" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden @change="handleFaceFiles" />
+      <div class="face-upload-row">
+        <el-button @click="faceFileInput?.click()" :disabled="faceSubmitting || faceImages.length >= 3">选择图片</el-button>
+        <span>{{ faceImages.length }} / 3</span>
+      </div>
+      <ul class="face-file-list">
+        <li v-for="(file, index) in faceImages" :key="index">
+          <img :src="file.preview" :alt="file.name" class="face-thumbnail" /><span>{{ file.name }}</span>
+          <el-button text type="danger" :disabled="faceSubmitting" @click="faceImages.splice(index, 1)">移除</el-button>
+        </li>
+      </ul>
+      <el-checkbox v-model="faceConsent" :disabled="faceSubmitting">我已确认获得该用户本人授权，并已告知人脸模板用途。</el-checkbox>
+      <template #footer>
+        <el-button :disabled="faceSubmitting" @click="faceDialogVisible = false">关闭</el-button>
+        <el-button type="primary" :loading="faceSubmitting" :disabled="!faceConsent || !faceImages.length" @click="submitFaceTemplate">保存模板</el-button>
+        <el-button v-if="faceHasTemplate" type="danger" plain :loading="faceSubmitting" @click="removeFaceTemplate">撤销模板</el-button>
+      </template>
+    </el-dialog>
+
     <!-- 新增/编辑对话框 -->
     <el-dialog
       v-model="dialogVisible"
@@ -139,13 +173,16 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, computed, onMounted } from 'vue'
+import { reactive, ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
 import { getSysUserList, createSysUser, updateSysUser, deleteSysUser } from '@/api/sysUser'
 import { getSysRoleList } from '@/api/sysRole'
 import request from '@/api/request'
+import { getFaceTemplateDetail, getFaceDiagnostics, getFaceEvents, registerUserFaceTemplate, revokeUserFaceTemplate, type FaceEvent } from '@/api/face'
+import { facePresentation } from '@/utils/facePresentation'
+import FaceEventTimeline from '@/components/FaceEventTimeline.vue'
 import type { SysUser, SysRole } from '@/types/api'
 
 const tableData = ref<SysUser[]>([])
@@ -164,6 +201,38 @@ const searchForm = reactive({
 })
 const query = reactive({ page: 1, size: 15 })
 const total = ref(0)
+const faceDialogVisible = ref(false)
+const faceSubmitting = ref(false)
+const faceConsent = ref(false)
+const faceHasTemplate = ref(false)
+const faceTarget = ref<SysUser | null>(null)
+const faceFileInput = ref<HTMLInputElement>()
+const faceImages = ref<{ name: string; imageBase64: string; preview: string }[]>([])
+const faceDetail = ref<Awaited<ReturnType<typeof getFaceTemplateDetail>> | null>(null)
+const faceReadiness = ref<Awaited<ReturnType<typeof getFaceDiagnostics>> | null>(null)
+const faceStatus = computed(() => facePresentation(faceDetail.value, faceReadiness.value))
+const faceEvents = ref<FaceEvent[]>([])
+const faceEventsError = ref('')
+let faceGeneration = 0
+let facePoll = 0
+watch(faceDialogVisible, visible => {
+  if (!visible) { faceGeneration += 1; faceSubmitting.value = false; faceImages.value = []; faceConsent.value = false; window.clearInterval(facePoll) }
+})
+onBeforeUnmount(() => { faceGeneration += 1; faceImages.value = []; window.clearInterval(facePoll) })
+async function refreshFaceDetail(id: number, generation: number) {
+  try {
+    const detail = await getFaceTemplateDetail(id)
+    if (generation === faceGeneration && faceDialogVisible.value) { faceDetail.value = detail; faceHasTemplate.value = detail.registered }
+  } catch { /* Request layer reports errors. */ }
+}
+
+async function refreshFaceEvents(id: number, generation: number) {
+  try {
+    const result = await getFaceEvents(id)
+    if (generation === faceGeneration && faceDialogVisible.value) { faceEvents.value = result; faceEventsError.value = '' }
+  } catch { if (generation === faceGeneration && faceDialogVisible.value) faceEventsError.value = '记录暂时无法读取，请稍后刷新。' }
+}
+
 
 const form = reactive<SysUser>({
   username: '',
@@ -213,6 +282,92 @@ async function fetchList() {
     total.value = res?.total ?? 0
   } catch { /* 已在 request 拦截器中处理 */ }
   finally { loading.value = false }
+}
+
+async function openFaceDialog(row: SysUser) {
+  if (faceSubmitting.value || !row.userId) return
+  const generation = ++faceGeneration
+  faceTarget.value = row; faceImages.value = []; faceConsent.value = false
+  faceHasTemplate.value = false; faceDetail.value = null; faceReadiness.value = null; faceEvents.value = []; faceEventsError.value = ''
+  faceDialogVisible.value = true
+  window.clearInterval(facePoll)
+  await refreshFaceDetail(row.userId, generation)
+  const readiness = await getFaceDiagnostics().catch(() => null)
+  if (generation !== faceGeneration) return
+  faceReadiness.value = readiness
+  await refreshFaceEvents(row.userId, generation)
+  if (generation !== faceGeneration || !faceDialogVisible.value) return
+  facePoll = window.setInterval(() => {
+    if (!document.hidden) {
+      void getFaceDiagnostics().then(value => { if (generation === faceGeneration) faceReadiness.value = value }).catch(() => { if (generation === faceGeneration) faceReadiness.value = null })
+      if (['PENDING', 'ERROR'].includes(faceDetail.value?.indexStatus || '') || ['PENDING', 'ERROR'].includes(faceDetail.value?.cleanupStatus || '')) {
+        void refreshFaceDetail(row.userId!, generation)
+        void refreshFaceEvents(row.userId!, generation)
+      }
+    }
+  }, 5000)
+}
+
+async function handleFaceFiles(event: Event) {
+  if (faceSubmitting.value) return
+  const generation = faceGeneration
+  const input = event.target as HTMLInputElement
+  const files = Array.from(input.files || [])
+  input.value = ''
+  if (files.length + faceImages.value.length > 3) {
+    ElMessage.warning('最多选择 3 张图片')
+    return
+  }
+  for (const file of files) {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 4 * 1024 * 1024) {
+      ElMessage.warning(`${file.name} 格式不支持或超过 4 MB`)
+      return
+    }
+  }
+  const loaded = await Promise.all(files.map(file => new Promise<{ name: string; imageBase64: string; preview: string }>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve({ name: file.name, imageBase64: String(reader.result).split(',')[1], preview: String(reader.result) })
+    reader.onerror = reject
+    reader.readAsDataURL(file)
+  })))
+  if (generation === faceGeneration && faceDialogVisible.value) faceImages.value.push(...loaded)
+}
+
+async function submitFaceTemplate() {
+  if (faceSubmitting.value || !faceTarget.value?.userId || !faceConsent.value || !faceImages.value.length) return
+  const target = faceTarget.value.userId
+  const generation = faceGeneration
+  faceSubmitting.value = true
+  try {
+    if (faceHasTemplate.value) {
+      await ElMessageBox.confirm('该账号已有模板，继续将永久替换原模板。', '确认替换', { type: 'warning' })
+    }
+    if (generation !== faceGeneration || !faceDialogVisible.value || !faceConsent.value) return
+    await registerUserFaceTemplate(target, {
+      images: faceImages.value.map(item => item.imageBase64),
+      consent: true
+    })
+    if (generation !== faceGeneration || !faceDialogVisible.value) return
+    faceImages.value = []; faceConsent.value = false
+    await Promise.all([refreshFaceDetail(target, generation), refreshFaceEvents(target, generation)])
+    if (generation === faceGeneration && faceDialogVisible.value) ElMessage.success('人脸特征已保存，正在同步向量库')
+  } catch { if (generation === faceGeneration && faceDialogVisible.value) void refreshFaceEvents(target, generation) }
+  finally { if (generation === faceGeneration) faceSubmitting.value = false }
+}
+
+async function removeFaceTemplate() {
+  if (faceSubmitting.value || !faceTarget.value?.userId) return
+  const target = faceTarget.value.userId
+  const generation = faceGeneration
+  faceSubmitting.value = true
+  try {
+    await ElMessageBox.confirm('撤销后该用户将无法使用人脸登录。', '撤销人脸模板', { type: 'warning' })
+    if (generation !== faceGeneration || !faceDialogVisible.value) return
+    await revokeUserFaceTemplate(target)
+    await Promise.all([refreshFaceDetail(target, generation), refreshFaceEvents(target, generation)])
+    if (generation === faceGeneration && faceDialogVisible.value) ElMessage.success('人脸模板已撤销，特征正在清理')
+  } catch { if (generation === faceGeneration && faceDialogVisible.value) void refreshFaceEvents(target, generation) }
+  finally { if (generation === faceGeneration) faceSubmitting.value = false }
 }
 
 
@@ -335,3 +490,11 @@ async function handleUnlock(row: SysUser) {
   }
 }
 </script>
+
+<style scoped>
+.face-thumbnail { width: 72px; height: 72px; object-fit: cover; border-radius: 6px; margin: 6px 12px 6px 0; }
+.face-diagnostics { margin-top: 12px; font-size: 12px; color: var(--el-text-color-secondary); }
+.face-upload-row { display: flex; align-items: center; gap: 12px; margin: 18px 0 8px; color: var(--el-text-color-secondary); font-size: 13px; }
+.face-file-list { margin: 0 0 14px; padding: 0; list-style: none; }
+.face-file-list li { display: flex; align-items: center; justify-content: space-between; min-height: 34px; border-bottom: 1px solid var(--el-border-color-lighter); }
+</style>

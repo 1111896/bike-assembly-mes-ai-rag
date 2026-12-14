@@ -84,6 +84,21 @@ jobs:
       - run: npm run type-check
       - run: npm run build:mp-weixin
 
+  face-service:
+    name: Face service (unit tests)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: face-service/requirements-test.txt
+      - name: Install face service test dependencies
+        run: python -m pip install -r face-service/requirements-test.txt
+      - name: Run face service tests
+        run: python -m unittest discover -s face-service/tests -v
+
   docker-build:
     name: Docker images build
     runs-on: ubuntu-24.04
@@ -93,3 +108,5 @@ jobs:
         run: docker build -t bike-assembly-mes:ci .
       - name: Build web image
         run: docker build -t bike-assembly-mes-web:ci ./bike-assembly-mes-web
+      - name: Build face service image
+        run: docker build -t bike-assembly-face:ci ./face-service

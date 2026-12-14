@@ -1,4 +1,5 @@
 import http from '@/utils/request'
+import { API_BASE_URL, STORAGE_KEYS } from '@/constants'
 import type { LoginRequest, LoginResponse, WxLoginRequest, WxLoginResponse, WxBindRequest, WxBindResponse, UserProfileVO } from '@/types/api'
 
 /**
@@ -55,14 +56,65 @@ export function appLoginApi(data: LoginRequest): Promise<LoginResponse> {
   })
 }
 
-export function faceLoginApi(data: { username?: string; imageBase64: string }): Promise<LoginResponse> {
+export function faceChallengeApi(): Promise<{ challengeId: string; expiresIn: string }> {
+  return http.post('/app/user/face-challenge', {}, { showLoading: false })
+}
+
+export function faceDetectionApi(imageBase64: string): Promise<{ faceCount: number; boxes: Array<{ x: number; y: number; width: number; height: number }>; quality: boolean; code: string; message: string }> {
+  // Public preview requests deliberately avoid token refresh, loading overlays and toast spam.
+  return new Promise((resolve, reject) => uni.request({
+    url: API_BASE_URL + '/app/user/face-detection', method: 'POST',
+    header: { 'Content-Type': 'application/json' }, data: { imageBase64 }, timeout: 8000,
+    success: response => {
+      const body = response.data as any
+      if (response.statusCode === 200 && body?.code === 1) resolve(body.data)
+      else {
+        const message = body?.msg || '实时检测暂不可用'
+        const code = body?.code
+        const status = response.statusCode
+        reject(new Error(code === undefined ? `${message}（HTTP ${status}）` : `${message}（接口码 ${code}，HTTP ${status}）`))
+      }
+    },
+    fail: (error: any) => {
+      const detail = error?.errMsg || '网络请求失败'
+      const code = error?.errCode ?? error?.errno ?? error?.code
+      reject(new Error(code === undefined || String(detail).includes(String(code))
+        ? `实时检测请求失败：${detail}`
+        : `实时检测请求失败：${detail}（${code}）`))
+    },
+  }))
+}
+
+export interface FaceTemplateDetail {
+  registered: boolean; usable: boolean; indexStatus: string
+  cleanupStatus?: 'NOT_REQUIRED' | 'PENDING' | 'ERROR' | 'COMPLETED'
+  enrollmentSource?: string; updatedAt?: string; consentedAt?: string
+}
+
+export type ShortcutKey = 'workOrder' | 'workProcess' | 'inspection' | 'andon' | 'repair' | 'inventory' | 'aiAssistant'
+export interface HomePreference { shortcutKeys: ShortcutKey[] }
+export function getHomePreferenceApi(): Promise<HomePreference> {
+  return http.get('/app/user/home-preference', { showLoading: false })
+}
+export function saveHomePreferenceApi(shortcutKeys: ShortcutKey[]): Promise<HomePreference> {
+  return http.put('/app/user/home-preference', { shortcutKeys }, { showLoading: true, loadingText: '保存工作台设置...' })
+}
+
+export function getFaceTemplateDetailApi(): Promise<FaceTemplateDetail> {
+  return http.get('/app/user/face-template/detail', { showLoading: false })
+}
+export function getFaceReadinessDetailApi(): Promise<{ ready: boolean; enrollmentReady: boolean; demoMode: boolean; reason: string }> {
+  return http.get('/app/user/face-readiness/detail', { showLoading: false })
+}
+
+export function faceLoginApi(data: { username?: string; challengeId: string; frames: [string, string, string] }): Promise<LoginResponse> {
   return http.post<LoginResponse>('/app/user/face-login', data, {
     showLoading: true,
     loadingText: '人脸识别中...',
   })
 }
 
-export function registerFaceTemplateApi(data: { imageBase64: string; consent: boolean }): Promise<void> {
+export function registerFaceTemplateApi(data: { imageBase64?: string; images?: string[]; frames?: string[]; consent: boolean }): Promise<void> {
   return http.post<void>('/app/user/face-template', data, {
     showLoading: true,
     loadingText: '注册人脸模板...',
@@ -75,6 +127,10 @@ export function revokeFaceTemplateApi(): Promise<void> {
 
 export function getFaceTemplateStatusApi(): Promise<boolean> {
   return http.get<boolean>('/app/user/face-template', { showLoading: false })
+}
+
+export function getFaceReadinessApi(): Promise<boolean> {
+  return http.get<boolean>('/app/user/face-readiness', { showLoading: false })
 }
 
 /**
@@ -92,5 +148,5 @@ export function getUserProfile(tokenOverride?: string): Promise<UserProfileVO> {
  * POST /app/user/logout
  */
 export function appLogoutApi(): Promise<void> {
-  return http.post<void>('/app/user/logout', undefined, { showLoading: false })
+  return http.post<void>('/app/user/logout', undefined, { showLoading: false, header: { token: uni.getStorageSync(STORAGE_KEYS.REFRESH_TOKEN) || '' } })
 }

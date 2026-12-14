@@ -34,7 +34,13 @@
         <view class="menu-divider" />
         <view class="menu-item" hover-class="menu-item--hover" @click="onTapItem('face')">
           <view class="menu-icon-wrap menu-icon-wrap--privacy"><image class="menu-icon" src="/static/icons/privacy.svg" mode="aspectFit" /></view>
-          <view class="menu-copy"><text class="menu-label">人脸登录</text><text class="menu-desc">{{ faceRegistered ? '模板已注册，可重新注册或撤销' : '授权注册加密的人脸模板' }}</text></view>
+          <view class="menu-copy"><text class="menu-label">人脸登录</text><text class="menu-desc">{{ faceStatusText }}</text></view>
+          <image class="menu-arrow" src="/static/icons/arrow-right.svg" mode="aspectFit" />
+        </view>
+        <view class="menu-divider" />
+        <view class="menu-item" hover-class="menu-item--hover" @click="onTapItem('homePreferences')">
+          <view class="menu-icon-wrap menu-icon-wrap--account"><image class="menu-icon" src="/static/icons/home.svg" mode="aspectFit" /></view>
+          <view class="menu-copy"><text class="menu-label">个性化工作台</text><text class="menu-desc">设置首页常用功能及显示顺序</text></view>
           <image class="menu-arrow" src="/static/icons/arrow-right.svg" mode="aspectFit" />
         </view>
       </view>
@@ -70,16 +76,19 @@
     <view class="logout-section"><view class="logout-btn" hover-class="logout-btn--hover" @click="handleLogout"><text class="logout-text">退出当前账号</text></view></view>
     <view class="bottom-placeholder" />
     <TabBar />
+    <FaceCapture ref="faceCapture" />
   </view>
 </template>
 
 <script setup lang="ts">
+import FaceCapture from '@/components/FaceCapture.vue'
 import { computed, ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { onHide, onUnload, onShow } from '@dcloudio/uni-app'
 import { useUserStore } from '@/stores/user'
 import {
   appLogoutApi,
-  getFaceTemplateStatusApi,
+  getFaceReadinessDetailApi,
+  getFaceTemplateDetailApi,
   registerFaceTemplateApi,
   revokeFaceTemplateApi,
 } from '@/api/auth'
@@ -88,6 +97,15 @@ import TabBar from '@/components/tab-bar/index.vue'
 
 const userStore = useUserStore()
 const faceRegistered = ref(false)
+const faceReady = ref(false)
+const faceCapture = ref<InstanceType<typeof FaceCapture>>()
+const faceStatusText = ref('正在检查录入状态')
+const faceBusy = ref(false)
+let faceAttempt = 0
+function cancelFaceCapture() { faceAttempt += 1; faceCapture.value?.cancel() }
+onHide(cancelFaceCapture)
+onUnload(cancelFaceCapture)
+
 
 /** 角色标签 */
 const roleLabel = computed(() => {
@@ -104,18 +122,32 @@ onShow(() => {
     return
   }
   void refreshFaceStatus()
+  void refreshFaceReadiness()
 })
 
 async function refreshFaceStatus(): Promise<void> {
   try {
-    faceRegistered.value = await getFaceTemplateStatusApi()
+    const [detail, readiness] = await Promise.all([getFaceTemplateDetailApi(), getFaceReadinessDetailApi()])
+    faceRegistered.value = detail.registered
+    const source = ({ ADMIN_UPLOAD: '管理员代录入', SELF_UPLOAD: '本人上传', SELF_CAMERA: '本人摄像头' } as Record<string, string>)[detail.enrollmentSource || ''] || '已有录入'
+    faceStatusText.value = detail.cleanupStatus === 'PENDING' ? '刷脸已停用，特征清理中' : detail.cleanupStatus === 'ERROR' ? '刷脸已停用，清理重试中' : detail.cleanupStatus === 'COMPLETED' ? '已撤销，特征已清理' : !detail.registered ? '尚未录入，可上传照片或实时采集' :
+      (detail.usable ? readiness.ready ? readiness.demoMode ? '演示可用 · 阈值未标定' : '可使用' : '模板已同步，登录未启用' : detail.indexStatus === 'ERROR' ? '同步失败，正在重试' : '处理中') + ' · ' + source + (detail.updatedAt ? ' · ' + detail.updatedAt.replace('T', ' ') : '')
   } catch {
     faceRegistered.value = false
   }
 }
 
+async function refreshFaceReadiness(): Promise<void> {
+  try { faceReady.value = (await getFaceReadinessDetailApi()).enrollmentReady }
+  catch { faceReady.value = false }
+}
+
 /** 菜单项点击 */
 function onTapItem(type: string): void {
+  if (type === 'homePreferences') {
+    uni.navigateTo({ url: '/pages/home-preferences/index' })
+    return
+  }
   if (type === 'face') {
     void handleFaceSettings()
     return
@@ -131,6 +163,15 @@ function onTapItem(type: string): void {
 }
 
 async function handleFaceSettings(): Promise<void> {
+  if (faceBusy.value) return
+  faceBusy.value = true
+  try { await editFaceSettings() } finally { faceBusy.value = false }
+}
+async function editFaceSettings(): Promise<void> {
+  if (!faceReady.value && !faceRegistered.value) {
+    uni.showToast({ title: '人脸服务或加密密钥未就绪', icon: 'none', duration: 2200 })
+    return
+  }
   if (faceRegistered.value) {
     const action = await new Promise<number>((resolve) => {
       uni.showActionSheet({
@@ -145,23 +186,37 @@ async function handleFaceSettings(): Promise<void> {
       try {
         await revokeFaceTemplateApi()
         faceRegistered.value = false
-        uni.showToast({ title: '人脸模板已撤销', icon: 'success' })
+        await refreshFaceStatus()
+        uni.showToast({ title: '刷脸登录已停用，正在清理特征', icon: 'none' })
       } catch { /* request 层统一提示 */ }
       return
     }
     if (action !== 0) return
   }
 
-  const consent = await confirmFaceConsent(
-    '注册时只上传本次摄像头画面用于识别。服务器仅保存加密特征模板，不保存照片。可随时撤销。'
-  )
+  if (!faceReady.value) { uni.showToast({ title: '录入暂不可用，请稍后重试', icon: 'none' }); return }
+  const consent = await confirmFaceConsent('确认录入本人照片。保存加密识别特征和可检索向量，不保存原图；可随时撤销。重新录入将立即停用旧模板，等待新模板同步。')
   if (!consent) return
-  const imageBase64 = await captureFaceImage()
-  if (!imageBase64) return
+  const source = await new Promise<number>(resolve => uni.showActionSheet({
+    itemList: ['上传 1～3 张照片', '摄像头实时采集'],
+    success: result => resolve(result.tapIndex),
+    fail: () => resolve(-1),
+  }))
+  if (source < 0) return
+  const id = ++faceAttempt
   try {
-    await registerFaceTemplateApi({ imageBase64, consent: true })
-    faceRegistered.value = true
-    uni.showToast({ title: '人脸模板已注册', icon: 'success' })
+    if (source === 0) {
+      const images = await captureFaceImages()
+      if (!images?.length || id !== faceAttempt) return
+      await registerFaceTemplateApi({ images, consent: true })
+    } else {
+      const capture = await faceCapture.value?.capture()
+      if (!capture || id !== faceAttempt) return
+      await registerFaceTemplateApi({ frames: capture.frames, consent: true })
+    }
+    if (id !== faceAttempt) return
+    await refreshFaceStatus()
+    uni.showToast({ title: '模板已提交，向量正在同步', icon: 'success' })
   } catch { /* request 层统一提示 */ }
 }
 
@@ -191,26 +246,38 @@ function confirmFaceConsent(content: string): Promise<boolean> {
   })
 }
 
-function captureFaceImage(): Promise<string | null> {
-  return new Promise((resolve) => {
-    uni.chooseMedia({
-      count: 1,
-      mediaType: ['image'],
-      sourceType: ['camera'],
-      camera: 'front',
-      success: (result) => {
-        const file = result.tempFiles?.[0]
-        if (!file?.tempFilePath) return resolve(null)
+function captureFaceImages(): Promise<string[] | null> {
+  return new Promise(resolve => uni.chooseMedia({
+    count: 3, mediaType: ['image'], sourceType: ['album'],
+    success: async result => {
+      const files = result.tempFiles?.slice(0, 3) || []
+      const cleanup = () => files.forEach(file => {
+        if (file.tempFilePath) uni.getFileSystemManager().unlink({ filePath: file.tempFilePath, fail: () => {} })
+      })
+      if (!files.length) return resolve(null)
+      if (files.some(file => (file.size || 0) > 4 * 1024 * 1024)) {
+        cleanup(); uni.showToast({ title: '每张照片不得超过 4 MB', icon: 'none' }); return resolve(null)
+      }
+      await new Promise<void>(done => uni.previewImage({
+        urls: files.map(file => file.tempFilePath), complete: () => done(),
+      }))
+      const confirmed = await new Promise<boolean>(done => uni.showModal({
+        title: '确认所选照片', content: '请确认所选照片均为本人，清晰且仅有一张人脸。',
+        success: res => done(res.confirm), fail: () => done(false),
+      }))
+      if (!confirmed) { cleanup(); return resolve(null) }
+      const values = await Promise.all(files.map(file => new Promise<string | null>(done => {
+        if (!file.tempFilePath) return done(null)
         uni.getFileSystemManager().readFile({
-          filePath: file.tempFilePath,
-          encoding: 'base64',
-          success: (readResult) => resolve(String(readResult.data)),
-          fail: () => resolve(null),
+          filePath: file.tempFilePath, encoding: 'base64',
+          success: read => done(String(read.data)), fail: () => done(null),
         })
-      },
-      fail: () => resolve(null),
-    })
-  })
+      })))
+      cleanup()
+      resolve(values.length && values.every(Boolean) ? values as string[] : null)
+    },
+    fail: () => resolve(null),
+  }))
 }
 
 /** 退出登录 */
@@ -242,6 +309,13 @@ async function handleLogout(): Promise<void> {
 </script>
 
 <style scoped>
+.face-camera-overlay { position: fixed; z-index: 1000; inset: 0; display: flex; flex-direction: column; background: #101820; }
+.face-camera { width: 100%; height: 100%; }
+.camera-challenge-panel { position: absolute; right: 28rpx; bottom: calc(env(safe-area-inset-bottom) + 40rpx); left: 28rpx; display: flex; flex-direction: column; align-items: center; padding: 28rpx; background: rgba(12,24,39,.88); }
+.camera-challenge-title, .camera-challenge-step { color: #fff; }
+.camera-challenge-title { font-size: 28rpx; font-weight: 700; }
+.camera-challenge-step { margin-top: 14rpx; font-size: 26rpx; }
+.camera-cancel-btn { margin-top: 12rpx; color: #fff; background: transparent; }
 .profile-page { min-height: 100vh; background: #f3f6fb; padding-bottom: env(safe-area-inset-bottom); }
 .profile-hero { position: relative; padding: calc(env(safe-area-inset-top, 0rpx) + 26rpx) 28rpx 48rpx; overflow: hidden; background: linear-gradient(145deg, #0f2747 0%, #173d70 65%, #1d4f91 100%); }
 .profile-orbit { position: absolute; width: 330rpx; height: 330rpx; top: -180rpx; right: -100rpx; border: 1rpx solid rgba(255,255,255,.1); border-radius: 50%; }

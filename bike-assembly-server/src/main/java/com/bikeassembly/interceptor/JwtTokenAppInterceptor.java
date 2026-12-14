@@ -5,6 +5,7 @@ import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.entity.SysUser;
 import com.bikeassembly.mapper.SysUserMapper;
 import com.bikeassembly.service.PermissionService;
+import com.bikeassembly.service.StickyReadCoordinator;
 import com.bikeassembly.utils.JwtUtil;
 import com.bikeassembly.utils.ErrorResponseWriter;
 import io.jsonwebtoken.Claims;
@@ -38,15 +39,17 @@ public class JwtTokenAppInterceptor implements HandlerInterceptor {
     private final JwtUtil jwtUtil;
     private final PermissionService permissionService;
     private final SysUserMapper sysUserMapper;
+    private final StickyReadCoordinator stickyReadCoordinator;
 
     /** temp token 唯一放行的 URL */
     private static final String WX_BIND_URI = "/app/user/wx-bind";
 
     public JwtTokenAppInterceptor(JwtUtil jwtUtil, PermissionService permissionService,
-                                   SysUserMapper sysUserMapper) {
+                                   SysUserMapper sysUserMapper, StickyReadCoordinator stickyReadCoordinator) {
         this.jwtUtil = jwtUtil;
         this.permissionService = permissionService;
         this.sysUserMapper = sysUserMapper;
+        this.stickyReadCoordinator = stickyReadCoordinator;
     }
 
     @Override
@@ -163,6 +166,16 @@ public class JwtTokenAppInterceptor implements HandlerInterceptor {
             log.error("JWT 解析异常，URI={}", request.getRequestURI(), e);
             ErrorResponseWriter.write(response, HttpStatus.UNAUTHORIZED, MessageConstant.TOKEN_INVALID, null, request);
             return false;
+        }
+    }
+
+    @Override
+    public void postHandle(HttpServletRequest request, HttpServletResponse response, Object handler,
+                           org.springframework.web.servlet.ModelAndView modelAndView) {
+        String method = request.getMethod();
+        if (response.getStatus() < 400 && !"GET".equalsIgnoreCase(method)
+                && !"HEAD".equalsIgnoreCase(method) && !"OPTIONS".equalsIgnoreCase(method)) {
+            stickyReadCoordinator.markAfterSuccessfulResponse(BaseContext.getCurrentId());
         }
     }
 

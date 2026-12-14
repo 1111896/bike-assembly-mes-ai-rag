@@ -11,11 +11,14 @@ import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.BaseItemMapper;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.BaseItemService;
+import com.bikeassembly.service.MasterDataCache;
+import com.bikeassembly.service.OutboxPublisher;
 import com.bikeassembly.vo.BaseItemVO;
 import org.springframework.beans.factory.annotation.Autowired;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -27,8 +30,13 @@ public class BaseItemServiceImpl extends ServiceImpl<BaseItemMapper, BaseItem> i
 
     @Autowired
     private BaseItemMapper baseItemMapper;
+    @Autowired
+    private MasterDataCache masterDataCache;
+    @Autowired
+    private OutboxPublisher outboxPublisher;
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public BaseItemVO saveItem(BaseItemDTO dto) {
         // 1. 校验 item_code 唯一性
         checkItemCodeUnique(dto.getItemCode(), null);
@@ -38,6 +46,8 @@ public class BaseItemServiceImpl extends ServiceImpl<BaseItemMapper, BaseItem> i
 
         // 3. 入库
         baseItemMapper.insert(entity);
+        masterDataCache.evictAfterCommit("item", entity.getItemId());
+        outboxPublisher.requestGraphRefresh("BASE_ITEM");
         log.info("新增物料成功：itemId={}, itemCode={}", entity.getItemId(), entity.getItemCode());
 
         // 4. Entity → VO 返回
@@ -45,6 +55,7 @@ public class BaseItemServiceImpl extends ServiceImpl<BaseItemMapper, BaseItem> i
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public BaseItemVO updateItem(Long id, BaseItemDTO dto) {
         // 1. 检查记录是否存在
         BaseItem existing = baseItemMapper.selectById(id);
@@ -61,6 +72,8 @@ public class BaseItemServiceImpl extends ServiceImpl<BaseItemMapper, BaseItem> i
 
         // 4. 更新
         baseItemMapper.updateById(entity);
+        masterDataCache.evictAfterCommit("item", id);
+        outboxPublisher.requestGraphRefresh("BASE_ITEM");
         log.info("修改物料成功：itemId={}", id);
 
         // 5. 重新查询最新数据 → Entity → VO 返回
@@ -69,8 +82,9 @@ public class BaseItemServiceImpl extends ServiceImpl<BaseItemMapper, BaseItem> i
     }
 
     @Override
+    @Transactional(readOnly = true)
     public BaseItemVO getItemById(Long id) {
-        BaseItem entity = baseItemMapper.selectById(id);
+        BaseItem entity = masterDataCache.getItem(id, () -> baseItemMapper.selectById(id));
         if (entity == null) {
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
         }
@@ -78,6 +92,7 @@ public class BaseItemServiceImpl extends ServiceImpl<BaseItemMapper, BaseItem> i
     }
 
     @Override
+    @Transactional(readOnly = true)
     public PageResult<BaseItemVO> listItems(Long page, Long size, String itemCode, String itemName) {
         LambdaQueryWrapper<BaseItem> wrapper = new LambdaQueryWrapper<>();
         wrapper.like(itemCode != null && !itemCode.isBlank(), BaseItem::getItemCode, itemCode)
@@ -91,6 +106,7 @@ public class BaseItemServiceImpl extends ServiceImpl<BaseItemMapper, BaseItem> i
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void deleteItem(Long id) {
         // 1. 检查记录是否存在
         BaseItem existing = baseItemMapper.selectById(id);
@@ -106,6 +122,8 @@ public class BaseItemServiceImpl extends ServiceImpl<BaseItemMapper, BaseItem> i
 
         // 3. 删除
         baseItemMapper.deleteById(id);
+        masterDataCache.evictAfterCommit("item", id);
+        outboxPublisher.requestGraphRefresh("BASE_ITEM");
         log.info("删除物料成功：itemId={}", id);
     }
 

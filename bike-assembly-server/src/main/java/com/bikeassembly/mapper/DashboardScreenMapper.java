@@ -20,11 +20,18 @@ public interface DashboardScreenMapper {
     List<Trend> qualityTrend(@Param("unitId") Long unitId, @Param("userId") Long userId,
                             @Param("start") LocalDateTime start, @Param("now") LocalDateTime now);
     List<ProcessLoad> processes(@Param("unitId") Long unitId, @Param("userId") Long userId);
+    List<ProcessLoad> processCycleTimes(@Param("unitId") Long unitId, @Param("userId") Long userId,
+                                       @Param("start") LocalDateTime start, @Param("now") LocalDateTime now);
     List<WorkOrder> workOrders(@Param("unitId") Long unitId, @Param("userId") Long userId,
                               @Param("start") LocalDateTime start, @Param("now") LocalDateTime now);
     List<Alert> alerts(@Param("unitId") Long unitId, @Param("userId") Long userId,
                        @Param("now") LocalDateTime now);
     List<Defect> defects(@Param("unitId") Long unitId, @Param("userId") Long userId,
                         @Param("start") LocalDateTime start, @Param("now") LocalDateTime now);
-    List<WorkUnit> workUnits(@Param("userId") Long userId);
+    List<MaterialCoverage> materialCoverage(@Param("unitId") Long unitId, @Param("userId") Long userId);
+    List<EquipmentAsset> equipmentAssets(@Param("unitId") Long unitId, @Param("userId") Long userId);
+    List<WorkUnit> workUnits(@Param("userId") Long userId, @Param("now") LocalDateTime now);
+    List<com.bikeassembly.vo.MesFactoryVO> factoryMap(@Param("userId") Long userId,
+            @Param("unitId") Long unitId, @Param("factoryId") Long factoryId, @Param("today") LocalDateTime today,
+            @Param("now") LocalDateTime now, @Param("start") LocalDateTime start);
 }

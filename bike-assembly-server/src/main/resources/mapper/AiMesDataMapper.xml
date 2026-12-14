@@ -39,6 +39,42 @@
         LIMIT 20
     </select>
 
+    <select id="qualityByInspector" resultType="map">
+        SELECT qi.inspection_id AS inspectionId, qi.work_order_id AS workOrderId,
+               qi.process_id AS processId,
+               COALESCE(NULLIF(bp.process_name, ''), CONCAT('工序#', qi.process_id), '未关联工序') AS processName,
+               qi.result AS result, qi.status AS status, qi.inspection_time AS inspectionTime
+        FROM qms_inspection qi
+        LEFT JOIN base_process bp ON bp.process_id = qi.process_id
+        WHERE qi.inspector_user_id = #{userId}
+          AND qi.inspector_user_id IS NOT NULL
+          AND qi.inspection_time &gt;= #{start} AND qi.inspection_time &lt;= #{end}
+        ORDER BY qi.inspection_time DESC, qi.inspection_id DESC
+        LIMIT 50
+    </select>
+
+    <select id="productionByAssignee" resultType="map">
+        SELECT wo.work_order_id AS workOrderId, wo.work_order_no AS workOrderNo,
+               wo.status AS status, wo.plan_qty AS planQuantity, wo.unit AS unit,
+               wo.plan_end_time AS planEndTime,
+               COALESCE(NULLIF(bi.item_name, ''), '未命名产品') AS itemName,
+               GROUP_CONCAT(CONCAT(COALESCE(NULLIF(bp.process_name, ''), CONCAT('工序#', pp.process_id)), ':', pp.status)
+                            ORDER BY pp.step_seq SEPARATOR '；') AS processes,
+               COUNT(pp.process_id) AS processCount,
+               SUM(CASE WHEN pp.status IN ('2','7') THEN 1 ELSE 0 END) AS completedProcessCount
+        FROM pro_work_order wo
+        LEFT JOIN base_item bi ON bi.item_id = wo.item_id
+        LEFT JOIN pro_work_process pp ON pp.work_order_id = wo.work_order_id AND pp.status != '8'
+        LEFT JOIN base_process bp ON bp.process_id = pp.process_id
+        WHERE wo.assignee_user_id = #{userId}
+          AND wo.assignee_user_id IS NOT NULL
+          AND wo.status NOT IN ('0','6')
+        GROUP BY wo.work_order_id, wo.work_order_no, wo.status, wo.plan_qty, wo.unit,
+                 wo.plan_end_time, bi.item_name
+        ORDER BY wo.plan_end_time IS NULL, wo.plan_end_time, wo.work_order_id DESC
+        LIMIT 50
+    </select>
+
     <select id="inventorySummary" resultType="map">
         SELECT
             wi.item_id AS itemId,

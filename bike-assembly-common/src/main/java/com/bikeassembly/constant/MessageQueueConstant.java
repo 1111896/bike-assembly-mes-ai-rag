@@ -7,6 +7,7 @@ public class MessageQueueConstant {
 
     // ========== 交换机 ==========
     public static final String EXCHANGE = "bike.mes.exchange";
+    public static final String DEAD_LETTER_EXCHANGE = "bike.mes.dead.exchange";
 
     // ========== 队列 ==========
     /** 工单通知队列 */
@@ -21,6 +22,8 @@ public class MessageQueueConstant {
     public static final String ANDON_QUEUE = "bike.mes.andon.queue";
     /** ERP 同步队列 */
     public static final String ERP_QUEUE = "bike.mes.erp.queue";
+    /** MES 图谱投影刷新队列 */
+    public static final String MES_GRAPH_REFRESH_QUEUE = "bike.mes.graph.refresh.queue";
 
     // ========== RoutingKey ==========
     public static final String WORK_ORDER_KEY = "bike.mes.work.order";
@@ -29,6 +32,15 @@ public class MessageQueueConstant {
     public static final String EQUIPMENT_KEY = "bike.mes.equipment";
     public static final String ANDON_KEY = "bike.mes.andon";
     public static final String ERP_KEY = "bike.mes.erp.sync";
+    public static final String MES_GRAPH_REFRESH_KEY = "bike.mes.graph.refresh";
+
+    public static final String WORK_ORDER_DEAD_QUEUE = WORK_ORDER_QUEUE + ".dead";
+    public static final String INVENTORY_DEAD_QUEUE = INVENTORY_QUEUE + ".dead";
+    public static final String QUALITY_DEAD_QUEUE = QUALITY_QUEUE + ".dead";
+    public static final String EQUIPMENT_DEAD_QUEUE = EQUIPMENT_QUEUE + ".dead";
+    public static final String ANDON_DEAD_QUEUE = ANDON_QUEUE + ".dead";
+    public static final String ERP_DEAD_QUEUE = ERP_QUEUE + ".dead";
+    public static final String MES_GRAPH_REFRESH_DEAD_QUEUE = MES_GRAPH_REFRESH_QUEUE + ".dead";
 
     private MessageQueueConstant() {
     }

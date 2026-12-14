@@ -17,4 +17,6 @@ public class AiKnowledgeFileVO implements Serializable {
     private Integer chunkCount;
     private String indexStatus;
     private LocalDateTime indexedAt;
+    private String errorMessage;
+    private String taskId;
 }

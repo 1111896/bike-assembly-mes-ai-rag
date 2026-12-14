@@ -21,12 +21,13 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.useFakeTimers()
   vi.stubEnv('VITE_API_BASE_URL', 'https://api.example.com/gateway/')
-  localStorage.clear()
+  sessionStorage.clear()
   sockets = vi.fn(function () { return { readyState: 0, close: vi.fn() } })
   vi.stubGlobal('WebSocket', Object.assign(sockets, { OPEN: 1, CONNECTING: 0 }))
   const pinia = createPinia()
   setActivePinia(pinia)
   useUserStore().login({ id: 1, username: 'old', nickname: 'old', roleId: 1, token: 'captured-token', permissions: [], dataScope: 'ALL' })
+  sessionStorage.setItem('refreshToken', 'captured-refresh-token')
   host = document.createElement('div')
   app = createApp({ ...Layout, render: () => null })
   app.use(pinia)
@@ -43,7 +44,7 @@ describe('logout ownership while remote request is pending', () => {
     const instance = app!.mount(host)
     const state = (instance.$ as unknown as { setupState: { handleLogout: () => Promise<void> } }).setupState
     const pending = state.handleLogout()
-    expect(localStorage.getItem('token')).toBeNull()
+    expect(sessionStorage.getItem('token')).toBeNull()
     expect(useUserStore().isLoggedIn).toBe(false)
     expect(mocks.resetPermission).toHaveBeenCalledTimes(1)
     expect(mocks.replace).toHaveBeenCalledWith('/login')
@@ -51,7 +52,7 @@ describe('logout ownership while remote request is pending', () => {
     expect(sockets).not.toHaveBeenCalled()
     await vi.waitFor(() => expect(axios.post).toHaveBeenCalled())
     expect(axios.post).toHaveBeenCalledWith('https://api.example.com/gateway/admin/user/logout', null, {
-      headers: { token: 'captured-token' }, timeout: 10000,
+      headers: { 'X-Refresh-Token': 'captured-refresh-token' }, timeout: 10000,
     })
     finish()
     await pending
@@ -63,7 +64,7 @@ describe('logout ownership while remote request is pending', () => {
     const state = (instance.$ as unknown as { setupState: { handleLogout: () => Promise<void> } }).setupState
     await expect(state.handleLogout()).resolves.toBeUndefined()
     connect()
-    expect(localStorage.getItem('token')).toBeNull()
+    expect(sessionStorage.getItem('token')).toBeNull()
     expect(mocks.replace).toHaveBeenCalledWith('/login')
     expect(sockets).not.toHaveBeenCalled()
   })

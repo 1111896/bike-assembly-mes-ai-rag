@@ -13,4 +13,8 @@ public interface BaseWorkUnitMapper extends BaseMapper<BaseWorkUnit> {
     int countReferences(@Param("unitId") Long unitId);
 
     List<Long> selectDescendantUnitIds(@Param("rootUnitId") Long rootUnitId);
+
+    int assignFactoryToDescendants(@Param("unitIds") List<Long> unitIds, @Param("factoryId") Long factoryId);
+
+    List<Long> selectFactoryRootUnitIds(@Param("factoryId") Long factoryId);
 }

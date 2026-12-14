@@ -11,48 +11,39 @@ import com.bikeassembly.mapper.ProWorkOrderMapper;
 import com.bikeassembly.mapper.QmsDefectMapper;
 import com.bikeassembly.mapper.QmsInspectionMapper;
 import com.bikeassembly.service.AiAnalysisService;
+import com.bikeassembly.service.AiCloudClient;
+import com.bikeassembly.service.DataScopeService;
 import com.bikeassembly.vo.AiAnalysisVO;
-import com.sun.net.httpserver.HttpServer;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
 
-import java.io.IOException;
-import java.io.OutputStream;
-import java.net.InetSocketAddress;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
  * AI 质检分析服务单元测试。
  * <p>
- * 覆盖：JSON 解析（含 Markdown 包裹）、无 Key 优雅降级、本地 HTTP 端到端（模拟 DeepSeek 响应）。
+ * 覆盖：JSON 解析（含 Markdown 包裹）、云端未配置降级、权限门禁和最小化数据传递。
  */
 @DisplayName("AI 质检分析服务单元测试")
 class AiAnalysisServiceTest {
 
-    private HttpServer server;
-
-    @AfterEach
-    void tearDown() {
-        if (server != null) {
-            server.stop(0);
-        }
-    }
+    private AiCloudClient cloudClient;
 
     @Test
     @DisplayName("解析模型输出 JSON")
     void parse_validJson() throws Exception {
         AiAnalysisService service = newServiceWithMocks();
-        ReflectionTestUtils.setField(service, "model", "deepseek-chat");
 
         AiAnalysisVO vo = service.parse(
                 "{\"summary\":\"扭矩不足\",\"possibleCauses\":[\"扳手未校准\"],"
@@ -77,53 +68,63 @@ class AiAnalysisServiceTest {
     }
 
     @Test
-    @DisplayName("未配置 API Key 时返回降级结果")
-    void analyzeDefect_noKey_returnsUnavailable() {
+    @DisplayName("管理端 LLM 未配置时不发送质检数据")
+    void analyzeDefect_noCloudConfiguration_returnsUnavailable() throws Exception {
         AiAnalysisService service = newServiceWithMocks();
-        ReflectionTestUtils.setField(service, "apiKey", "");
 
         AiAnalysisVO vo = service.analyzeDefect(1L);
 
         assertFalse(vo.isAvailable());
-        assertTrue(vo.getMessage().contains("DEEPSEEK_API_KEY"));
+        assertTrue(vo.getMessage().contains("未发送"));
+        verify(cloudClient, never()).complete(anyString(), anyString(), anyInt());
     }
 
     @Test
-    @DisplayName("配置 Key 且模拟 DeepSeek 响应时返回结构化分析")
-    void analyzeDefect_withMockHttp_returnsParsedResult() throws Exception {
+    @DisplayName("使用管理端 LLM 返回结构化分析且仅传递最小化质检摘要")
+    void analyzeDefect_withCloudLlm_returnsParsedResult() throws Exception {
         String modelContent = "{\"summary\":\"装配扭矩不足导致车轮松旷\","
                 + "\"possibleCauses\":[\"扭矩扳手未校准\",\"操作员未按工艺扭矩作业\"],"
                 + "\"suggestions\":[\"校准扭矩扳手并复检\",\"增加工艺扭矩目视看板\"],"
                 + "\"riskLevel\":\"高\"}";
-        String apiResponse = "{\"choices\":[{\"message\":{\"content\":\""
-                + modelContent.replace("\"", "\\\"")
-                + "\"}}]}";
-        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/chat/completions", exchange -> {
-            byte[] bytes = apiResponse.getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().set("Content-Type", "application/json");
-            exchange.sendResponseHeaders(200, bytes.length);
-            try (OutputStream os = exchange.getResponseBody()) {
-                os.write(bytes);
-            }
-        });
-        server.start();
-
         AiAnalysisService service = newServiceWithMocks();
-        ReflectionTestUtils.setField(service, "apiKey", "test-key");
-        ReflectionTestUtils.setField(service, "baseUrl", "http://127.0.0.1:" + server.getAddress().getPort());
-        ReflectionTestUtils.setField(service, "model", "deepseek-chat");
+        when(cloudClient.isConfigured()).thenReturn(true);
+        when(cloudClient.model()).thenReturn("admin-configured-model");
+        when(cloudClient.complete(anyString(), anyString(), anyInt())).thenReturn(modelContent);
 
         AiAnalysisVO vo = service.analyzeDefect(1L);
 
-        assertTrue(vo.isAvailable(), "模拟 DeepSeek 响应应解析成功");
+        assertTrue(vo.isAvailable(), "管理端配置的 LLM 响应应解析成功");
         assertEquals("装配扭矩不足导致车轮松旷", vo.getSummary());
         assertEquals("高", vo.getRiskLevel());
+        assertEquals("admin-configured-model", vo.getModel());
         assertEquals(2, vo.getPossibleCauses().size());
         assertEquals(2, vo.getSuggestions().size());
+        org.mockito.ArgumentCaptor<String> prompt = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(cloudClient).complete(anyString(), prompt.capture(), anyInt());
+        assertFalse(prompt.getValue().contains("QC2026TEST001"));
+        assertFalse(prompt.getValue().contains("WO-TEST-001"));
+    }
+
+    @Test
+    @DisplayName("当前数据范围无权读取的质检单不会发送给云端")
+    void analyzeDefect_outsideCurrentScope_neverCallsCloud() throws Exception {
+        DataScopeService scopes = mock(DataScopeService.class);
+        when(scopes.current()).thenReturn(new DataScopeService.Scope(2L, "SELF", null, List.of(), false));
+        AiAnalysisService service = newServiceWithMocks(scopes);
+        when(cloudClient.isConfigured()).thenReturn(true);
+
+        AiAnalysisVO vo = service.analyzeDefect(1L);
+
+        assertFalse(vo.isAvailable());
+        assertTrue(vo.getMessage().contains("无权"));
+        verify(cloudClient, never()).complete(anyString(), anyString(), anyInt());
     }
 
     private AiAnalysisService newServiceWithMocks() {
+        return newServiceWithMocks(null);
+    }
+
+    private AiAnalysisService newServiceWithMocks(DataScopeService dataScopeService) {
         QmsInspectionMapper inspectionMapper = mock(QmsInspectionMapper.class);
         QmsDefectMapper defectMapper = mock(QmsDefectMapper.class);
         BaseProcessMapper processMapper = mock(BaseProcessMapper.class);
@@ -135,6 +136,7 @@ class AiAnalysisServiceTest {
         inspection.setInspectionNo("QC2026TEST001");
         inspection.setWorkOrderId(1L);
         inspection.setProcessId(1L);
+        inspection.setInspectorUserId(1L);
         inspection.setResult("F");
         inspection.setDetailsJson("[]");
         when(inspectionMapper.selectById(1L)).thenReturn(inspection);
@@ -161,7 +163,8 @@ class AiAnalysisServiceTest {
         item.setItemName("测试自行车");
         when(itemMapper.selectById(1L)).thenReturn(item);
 
-        return new AiAnalysisService(10, inspectionMapper, defectMapper,
-                processMapper, workOrderMapper, itemMapper);
+        cloudClient = mock(AiCloudClient.class);
+        return new AiAnalysisService(inspectionMapper, defectMapper,
+                processMapper, workOrderMapper, itemMapper, dataScopeService, cloudClient);
     }
 }

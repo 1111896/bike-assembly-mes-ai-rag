@@ -34,4 +34,18 @@ public class AiStreamConfiguration {
         executor.initialize();
         return executor;
     }
+
+    @Bean(name = "aiKnowledgeGraphExecutor")
+    public Executor aiKnowledgeGraphExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(1);
+        executor.setQueueCapacity(100);
+        executor.setThreadNamePrefix("ai-knowledge-graph-");
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(10);
+        executor.initialize();
+        return executor;
+    }
+
 }

@@ -1,6 +1,7 @@
 package com.bikeassembly.erp;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.bikeassembly.AbstractMySqlContainerIntegrationTest;
 import com.bikeassembly.dto.message.ErpSyncMessageDTO;
 import com.bikeassembly.entity.ErpSyncLog;
 import com.bikeassembly.entity.ProWorkOrder;
@@ -40,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.fail;
         "spring.rabbitmq.listener.simple.auto-startup=true"
 })
 @DisplayName("ERP 同步全链路集成测试")
-class ErpSyncFlowIntegrationTest {
+class ErpSyncFlowIntegrationTest extends AbstractMySqlContainerIntegrationTest {
 
     @Container
     static final RabbitMQContainer RABBIT =
@@ -62,6 +63,11 @@ class ErpSyncFlowIntegrationTest {
     private ProWorkOrderMapper proWorkOrderMapper;
     @Autowired
     private ErpSyncLogService erpSyncLogService;
+
+    @org.junit.jupiter.api.BeforeAll
+    static void seedProductionFixtures() throws Exception {
+        executeSql("sql/test/seed_production_flow.sql");
+    }
 
     @Test
     @DisplayName("工单同步：MQ 消费→MOCK 同步→日志闭环，重复投递幂等，重试可用")

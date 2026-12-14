@@ -6,16 +6,17 @@
 FROM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /app
 
-# 先复制 POM 以复用依赖层缓存
-COPY pom.xml .
-COPY bike-assembly-common/pom.xml bike-assembly-common/pom.xml
-COPY bike-assembly-pojo/pom.xml bike-assembly-pojo/pom.xml
-COPY bike-assembly-server/pom.xml bike-assembly-server/pom.xml
-RUN mvn -B -q dependency:go-offline -pl bike-assembly-server -am || true
-
-# 复制源码并打包（测试由 CI 阶段执行）
+# 复制源码并打包（测试由 CI 阶段执行）。使用 BuildKit Maven 缓存，
+# 避免 dependency:go-offline 预取插件和可选依赖时长时间阻塞镜像构建。
 COPY . .
-RUN mvn -B -q package -Dmaven.test.skip=true -pl bike-assembly-server -am
+ARG MAVEN_MIRROR_URL
+RUN --mount=type=cache,id=mes-maven-repository,target=/root/.m2 \
+    if [ -n "$MAVEN_MIRROR_URL" ]; then \
+      printf '<settings><mirrors><mirror><id>build-mirror</id><mirrorOf>*</mirrorOf><url>%s</url></mirror></mirrors></settings>\n' "$MAVEN_MIRROR_URL" > /tmp/maven-settings.xml; \
+      mvn -s /tmp/maven-settings.xml -B -ntp package -Dmaven.test.skip=true -pl bike-assembly-server -am; \
+    else \
+      mvn -B -ntp package -Dmaven.test.skip=true -pl bike-assembly-server -am; \
+    fi
 
 FROM eclipse-temurin:17-jre-jammy
 WORKDIR /app

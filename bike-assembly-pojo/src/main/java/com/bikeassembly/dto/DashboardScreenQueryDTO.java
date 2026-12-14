@@ -3,6 +3,7 @@ package com.bikeassembly.dto;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import lombok.Data;
 
@@ -14,6 +15,10 @@ public class DashboardScreenQueryDTO {
     @Max(value = 30, message = "统计天数不能超过30天")
     private Integer days = 7;
 
+    @Pattern(regexp = "^(month)?$", message = "统计周期仅支持 month")
+    private String period;
+
     @Positive(message = "生产单元ID必须大于0")
     private Long workUnitId;
+    private Long factoryId;
 }

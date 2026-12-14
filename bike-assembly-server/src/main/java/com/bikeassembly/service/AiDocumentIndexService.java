@@ -5,9 +5,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.filter.FilterExpressionBuilder;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.apache.tika.metadata.Metadata;
 import org.apache.tika.metadata.TikaCoreProperties;
@@ -31,6 +33,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import java.util.stream.Stream;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.bikeassembly.entity.AiKnowledgeDocument;
@@ -54,6 +57,7 @@ public class AiDocumentIndexService {
     private final VectorStore vectorStore;
     private final ObjectProvider<EmbeddingModel> embeddingModelProvider;
     private final AiKnowledgeGraphService knowledgeGraphService;
+    private final Executor knowledgeGraphExecutor;
     private final Map<String, String> knownHashes = new ConcurrentHashMap<>();
     private final Map<String, List<String>> knownDocumentIds = new ConcurrentHashMap<>();
     private final Map<String, Integer> knownChunkCounts = new ConcurrentHashMap<>();
@@ -62,28 +66,40 @@ public class AiDocumentIndexService {
 
     @Value("${ai.knowledge.path:docs}")
     private String knowledgePath;
+    @Value("${ai.knowledge.curated-roots:false}")
+    private boolean curatedRoots;
     @Value("${ai.pgvector.dimensions:1024}")
     private int configuredDimensions;
+    @Value("${spring.ai.openai.embedding.options.model:bge-m3}")
+    private String embeddingModel;
 
     private volatile IndexResult lastResult = IndexResult.empty();
 
     @Autowired
     public AiDocumentIndexService(ObjectProvider<VectorStore> vectorStoreProvider,
                                   ObjectProvider<EmbeddingModel> embeddingModelProvider,
-                                  AiKnowledgeGraphService knowledgeGraphService) {
+                                  AiKnowledgeGraphService knowledgeGraphService,
+                                  @Qualifier("aiKnowledgeGraphExecutor") Executor knowledgeGraphExecutor) {
         this.vectorStore = vectorStoreProvider.getIfAvailable();
         this.embeddingModelProvider = embeddingModelProvider;
         this.knowledgeGraphService = knowledgeGraphService;
+        this.knowledgeGraphExecutor = knowledgeGraphExecutor;
     }
 
     /** Lightweight constructor retained for isolated unit tests without Spring AI beans. */
     public AiDocumentIndexService(ObjectProvider<VectorStore> vectorStoreProvider) {
-        this(vectorStoreProvider, null, null);
+        this(vectorStoreProvider, null, null, Runnable::run);
     }
 
     public AiDocumentIndexService(ObjectProvider<VectorStore> vectorStoreProvider,
                                   ObjectProvider<EmbeddingModel> embeddingModelProvider) {
-        this(vectorStoreProvider, embeddingModelProvider, null);
+        this(vectorStoreProvider, embeddingModelProvider, null, Runnable::run);
+    }
+
+    public AiDocumentIndexService(ObjectProvider<VectorStore> vectorStoreProvider,
+                                  ObjectProvider<EmbeddingModel> embeddingModelProvider,
+                                  AiKnowledgeGraphService knowledgeGraphService) {
+        this(vectorStoreProvider, embeddingModelProvider, knowledgeGraphService, Runnable::run);
     }
 
     public int countDocuments() {
@@ -138,13 +154,16 @@ public class AiDocumentIndexService {
             return result;
         }
 
+        reindexStoredDocumentsForEmbeddingVersion();
+
         for (Path path : files) {
             String source = relativeSource(path);
             currentSources.add(source);
             try {
                 String content = extractText(path);
                 String contentHash = sha256(content);
-                if (contentHash.equals(knownHashes.get(source))
+                String indexFingerprint = contentHash + ":" + embeddingModel + ":" + configuredDimensions;
+                if (indexFingerprint.equals(knownHashes.get(source))
                         && (vectorStore == null || knownDocumentIds.containsKey(source))) {
                     skipped++;
                     continue;
@@ -161,19 +180,16 @@ public class AiDocumentIndexService {
                     }
                     knownDocumentIds.put(source, documents.stream().map(Document::getId).toList());
                 }
-                knownHashes.put(source, contentHash);
+                knownHashes.put(source, indexFingerprint);
                 knownChunkCounts.put(source, chunks.size());
-                if (knowledgeGraphService != null) {
-                    knowledgeGraphService.index(source, "PUBLIC", null, content);
-                }
                 persistDocument(source, contentHash, chunks, path, "PUBLIC", null,
                         "INDEXED", null);
+                indexGraphBestEffort(source, "PUBLIC", null, content);
                 changed++;
                 chunksIndexed += chunks.size();
             } catch (Exception e) {
                 try {
                     deleteSource(source);
-                    if (knowledgeGraphService != null) knowledgeGraphService.deleteSource(source);
                 } catch (Exception cleanupError) {
                     log.warn("回滚失败 AI 文档索引失败：source={}, error={}",
                             source, conciseError(cleanupError));
@@ -295,7 +311,8 @@ public class AiDocumentIndexService {
 
     /**
      * 索引上传文件。文件元数据先由 AiKnowledgeFileService 创建，随后在这里
-     * 完成 Tika 提取、向量写入和 GraphRAG 抽取。原始文件始终只从 storagePath 读取。
+     * 完成 Tika 提取和向量写入；GraphRAG 抽取在独立队列中执行。
+     * 原始文件始终只从 storagePath 读取。
      */
     public synchronized FileIndexResult indexStoredDocument(AiKnowledgeDocument document) {
         if (document == null || document.getStoragePath() == null) {
@@ -326,11 +343,8 @@ public class AiDocumentIndexService {
                 if (!vectors.isEmpty()) vectorStore.add(vectors);
                 knownDocumentIds.put(source, vectors.stream().map(Document::getId).toList());
             }
-            if (knowledgeGraphService != null) {
-                knowledgeGraphService.deleteSource(source);
-                knowledgeGraphService.index(source, document.getScope(), document.getOwnerId(), text);
-            }
             document.setContentHash(hash);
+            document.setEmbeddingModel(embeddingModel + ":" + configuredDimensions);
             document.setChunkCount(chunks.size());
             document.setIndexStatus("INDEXED");
             document.setErrorMessage(null);
@@ -341,10 +355,11 @@ public class AiDocumentIndexService {
                 if (document.getDocumentId() == null) documentMapper.insert(document);
                 else documentMapper.updateById(document);
             }
+            indexGraphBestEffort(source, document.getScope(), document.getOwnerId(), text);
             return new FileIndexResult(true, chunks.size(), null);
         } catch (Exception e) {
             try {
-                deleteDocumentIndex(document.getSource());
+                deleteSource(document.getSource());
             } catch (Exception cleanupError) {
                 log.warn("清理失败文件的部分 AI 索引失败：source={}, error={}",
                         document.getSource(), conciseError(cleanupError));
@@ -359,6 +374,44 @@ public class AiDocumentIndexService {
         }
     }
 
+    private void indexGraphBestEffort(String source, String scope, Long ownerId, String content) {
+        if (knowledgeGraphService == null) return;
+        try {
+            knowledgeGraphExecutor.execute(() -> {
+                try {
+                    knowledgeGraphService.index(source, scope, ownerId, content);
+                } catch (Exception e) {
+                    log.warn("RAG 索引已完成，但知识图谱抽取失败：source={}, error={}",
+                            source, conciseError(e));
+                }
+            });
+        } catch (RuntimeException e) {
+            log.warn("RAG 索引已完成，但知识图谱任务未能排队：source={}, error={}",
+                    source, conciseError(e));
+        }
+    }
+
+    private void reindexStoredDocumentsForEmbeddingVersion() {
+        if (documentMapper == null || vectorStore == null) return;
+        String currentModel = embeddingModel + ":" + configuredDimensions;
+        try {
+            documentMapper.selectList(new LambdaQueryWrapper<AiKnowledgeDocument>()
+                    .isNotNull(AiKnowledgeDocument::getStoragePath)
+                    .eq(AiKnowledgeDocument::getIndexStatus, "INDEXED")
+                    .and(wrapper -> wrapper.isNull(AiKnowledgeDocument::getEmbeddingModel)
+                            .or().ne(AiKnowledgeDocument::getEmbeddingModel, currentModel)))
+                    .forEach(document -> {
+                        FileIndexResult result = indexStoredDocument(document);
+                        if (!result.indexed()) {
+                            log.warn("上传知识文件向量版本重建失败：source={}, error={}",
+                                    document.getSource(), result.error());
+                        }
+                    });
+        } catch (Exception e) {
+            log.warn("读取待升级 Embedding 版本的上传文件失败：{}", conciseError(e));
+        }
+    }
+
     public void deleteDocumentIndex(String source) {
         if (source == null || source.isBlank()) return;
         if (vectorStore != null) deleteSource(source);
@@ -370,6 +423,17 @@ public class AiDocumentIndexService {
 
     public boolean vectorStoreEnabled() {
         return vectorStore != null;
+    }
+
+    public boolean vectorStoreReachable() {
+        if (vectorStore == null) return false;
+        try {
+            vectorStore.similaritySearch(SearchRequest.builder().query("MES PGVector readiness probe").topK(1).build());
+            return true;
+        } catch (Exception e) {
+            log.warn("PGVector readiness probe failed: {}", conciseError(e));
+            return false;
+        }
     }
 
     private String validateVectorStoreReadiness() {
@@ -412,6 +476,7 @@ public class AiDocumentIndexService {
         metadata.put("relativeSource", source);
         metadata.put("chunk", chunk.index());
         metadata.put("contentHash", contentHash);
+        metadata.put("embeddingModel", embeddingModel + ":" + configuredDimensions);
         metadata.put("lastModified", chunk.lastModified().toString());
         metadata.put("indexedAt", LocalDateTime.now(BUSINESS_ZONE).toString());
         metadata.put("title", chunk.title());
@@ -428,8 +493,10 @@ public class AiDocumentIndexService {
                     .eq(AiKnowledgeDocument::getScope, "PUBLIC")).forEach(document -> {
                     if (document.getStoragePath() == null
                             && "INDEXED".equals(document.getIndexStatus())
-                        && document.getSource() != null && document.getContentHash() != null) {
-                    knownHashes.putIfAbsent(document.getSource(), document.getContentHash());
+                        && document.getSource() != null && document.getContentHash() != null
+                        && (embeddingModel + ":" + configuredDimensions).equals(document.getEmbeddingModel())) {
+                    knownHashes.putIfAbsent(document.getSource(), document.getContentHash()
+                            + ":" + embeddingModel + ":" + configuredDimensions);
                     knownChunkCounts.putIfAbsent(document.getSource(),
                             document.getChunkCount() == null ? 0 : document.getChunkCount());
                 }
@@ -455,6 +522,7 @@ public class AiDocumentIndexService {
             if (document.getScope() == null) document.setScope(scope == null ? "PUBLIC" : scope);
             if (document.getOwnerId() == null) document.setOwnerId(ownerId);
             document.setContentHash(hash);
+            document.setEmbeddingModel(embeddingModel + ":" + configuredDimensions);
             document.setChunkCount(chunks == null ? 0 : chunks.size());
             document.setIndexStatus(status);
             document.setErrorMessage(error);
@@ -494,12 +562,18 @@ public class AiDocumentIndexService {
             return paths.filter(Files::isRegularFile)
                     .filter(path -> !isIgnored(path))
                     .filter(this::isKnowledgeFile)
+                    .filter(path -> !curatedRoots || isCuratedKnowledgeFile(root, path))
                     .sorted(Comparator.comparing(Path::toString))
                     .toList();
         } catch (Exception e) {
             log.warn("扫描 AI 文档目录失败: {}", root, e);
             return List.of();
         }
+    }
+
+    private boolean isCuratedKnowledgeFile(Path root, Path path) {
+        String relative = root.relativize(path.toAbsolutePath().normalize()).toString().replace('\\', '/');
+        return "README.md".equalsIgnoreCase(relative) || relative.startsWith("docs/");
     }
 
     private boolean isKnowledgeFile(Path path) {

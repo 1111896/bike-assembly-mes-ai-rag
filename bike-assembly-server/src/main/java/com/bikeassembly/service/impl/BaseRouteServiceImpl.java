@@ -13,11 +13,14 @@ import com.bikeassembly.mapper.BaseItemMapper;
 import com.bikeassembly.mapper.BaseRouteMapper;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.BaseRouteService;
+import com.bikeassembly.service.OutboxPublisher;
+import com.bikeassembly.service.MasterDataCache;
 import com.bikeassembly.vo.BaseRouteVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -32,20 +35,28 @@ public class BaseRouteServiceImpl extends ServiceImpl<BaseRouteMapper, BaseRoute
 
     @Autowired
     private BaseItemMapper baseItemMapper;
+    @Autowired
+    private OutboxPublisher outboxPublisher;
+    @Autowired
+    private MasterDataCache masterDataCache;
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public BaseRouteVO saveRoute(BaseRouteDTO dto) {
         checkItemExists(dto.getItemId());
         checkRouteCodeUnique(dto.getRouteCode(), null);
 
         BaseRoute entity = toEntity(dto);
         baseRouteMapper.insert(entity);
+        masterDataCache.evictAfterCommit("route", entity.getRouteId());
+        outboxPublisher.requestGraphRefresh("BASE_ROUTE");
         log.info("新增工艺路线成功：routeId={}, routeCode={}", entity.getRouteId(), entity.getRouteCode());
 
         return toVO(entity);
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public BaseRouteVO updateRoute(Long id, BaseRouteDTO dto) {
         BaseRoute existing = baseRouteMapper.selectById(id);
         if (existing == null) {
@@ -62,6 +73,8 @@ public class BaseRouteServiceImpl extends ServiceImpl<BaseRouteMapper, BaseRoute
         BaseRoute entity = toEntity(dto);
         entity.setRouteId(id);
         baseRouteMapper.updateById(entity);
+        masterDataCache.evictAfterCommit("route", id);
+        outboxPublisher.requestGraphRefresh("BASE_ROUTE");
         log.info("修改工艺路线成功：routeId={}", id);
 
         BaseRoute updated = baseRouteMapper.selectById(id);
@@ -69,8 +82,9 @@ public class BaseRouteServiceImpl extends ServiceImpl<BaseRouteMapper, BaseRoute
     }
 
     @Override
+    @Transactional(readOnly = true)
     public BaseRouteVO getRouteById(Long id) {
-        BaseRoute entity = baseRouteMapper.selectById(id);
+        BaseRoute entity = masterDataCache.get("route", id, BaseRoute.class, () -> baseRouteMapper.selectById(id));
         if (entity == null) {
             throw new BaseException(MessageConstant.DATA_NOT_FOUND);
         }
@@ -78,6 +92,7 @@ public class BaseRouteServiceImpl extends ServiceImpl<BaseRouteMapper, BaseRoute
     }
 
     @Override
+    @Transactional(readOnly = true)
     public PageResult<BaseRouteVO> listRoutes(Long page, Long size) {
         Page<BaseRoute> pageParam = new Page<>(page, size);
         IPage<BaseRoute> pageResult = baseRouteMapper.selectPage(pageParam, null);
@@ -88,6 +103,7 @@ public class BaseRouteServiceImpl extends ServiceImpl<BaseRouteMapper, BaseRoute
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void deleteRoute(Long id) {
         BaseRoute existing = baseRouteMapper.selectById(id);
         if (existing == null) {
@@ -100,6 +116,8 @@ public class BaseRouteServiceImpl extends ServiceImpl<BaseRouteMapper, BaseRoute
         }
 
         baseRouteMapper.deleteById(id);
+        masterDataCache.evictAfterCommit("route", id);
+        outboxPublisher.requestGraphRefresh("BASE_ROUTE");
         log.info("删除工艺路线成功：routeId={}", id);
     }
 

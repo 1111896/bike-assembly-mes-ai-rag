@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bikeassembly.mapper.MesReportArchiveMapper">
+  <select id="selectOwned" resultType="com.bikeassembly.vo.MesReportArchiveVO">
+    SELECT archive_id, report_type, file_name, data_scope, file_size, sha256, create_time, expires_at
+    FROM mes_report_archive WHERE owner_user_id=#{userId} AND expires_at&gt;#{now} ORDER BY create_time DESC
+  </select>
+  <select id="selectExpired" resultType="com.bikeassembly.entity.MesReportArchive">
+    SELECT * FROM mes_report_archive WHERE expires_at&lt;=#{now} ORDER BY expires_at LIMIT #{limit}
+  </select>
+</mapper>

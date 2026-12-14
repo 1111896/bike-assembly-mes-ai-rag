@@ -21,11 +21,14 @@ public class AiKnowledgeDocument implements Serializable {
     private Long fileSize;
     private String storagePath;
     private String contentHash;
+    private String embeddingModel;
     private Integer chunkCount;
     private String indexStatus;
     private LocalDateTime lastModifiedAt;
     private LocalDateTime indexedAt;
     private String errorMessage;
+    private Long replacementOf;
+    private String activeTaskId;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

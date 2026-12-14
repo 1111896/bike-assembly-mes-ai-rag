@@ -97,6 +97,7 @@ public class ProWorkOrderServiceImpl extends ServiceImpl<ProWorkOrderMapper, Pro
      * [消息发送] 新增成功后通过 MessageProducerService 发送 WORK_ORDER_CREATED 事件（发送失败不影响主业务）
      */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public ProWorkOrderVO saveProWorkOrder(ProWorkOrderDTO dto) {
         checkWorkOrderNoUnique(dto.getWorkOrderNo(), null);
 

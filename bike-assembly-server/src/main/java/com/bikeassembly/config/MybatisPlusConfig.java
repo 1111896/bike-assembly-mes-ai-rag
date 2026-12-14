@@ -6,6 +6,8 @@ import com.baomidou.mybatisplus.extension.plugins.inner.OptimisticLockerInnerInt
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.apache.ibatis.plugin.Interceptor;
+import com.bikeassembly.service.TrainingSqlMetrics;
 
 /**
  * MyBatis-Plus 插件配置。
@@ -21,5 +23,10 @@ public class MybatisPlusConfig {
         // 乐观锁插件 — 配合 @Version 注解使用
         interceptor.addInnerInterceptor(new OptimisticLockerInnerInterceptor());
         return interceptor;
+    }
+
+    @Bean
+    public Interceptor trainingSqlMetricsInterceptor(TrainingSqlMetrics metrics) {
+        return metrics;
     }
 }

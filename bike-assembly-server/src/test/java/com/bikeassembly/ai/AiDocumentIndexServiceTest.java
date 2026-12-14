@@ -3,6 +3,7 @@ package com.bikeassembly.ai;
 import com.bikeassembly.service.AiDocumentIndexService;
 import com.bikeassembly.entity.AiKnowledgeDocument;
 import com.bikeassembly.mapper.AiKnowledgeDocumentMapper;
+import com.bikeassembly.service.AiKnowledgeGraphService;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -14,16 +15,40 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
+import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 class AiDocumentIndexServiceTest {
+    @Test
+    void curatedRepositoryIndexIncludesRootReadmeAndDocsButSkipsOtherMarkdown() throws Exception {
+        Path root = Files.createTempDirectory("mes-ai-curated-docs");
+        Files.writeString(root.resolve("README.md"), "project overview");
+        Files.createDirectories(root.resolve("docs"));
+        Files.writeString(root.resolve("docs/guide.md"), "assembly guide");
+        Files.writeString(root.resolve("notes.md"), "unselected notes");
+        ObjectProvider<VectorStore> provider = mock(ObjectProvider.class);
+        org.mockito.Mockito.when(provider.getIfAvailable()).thenReturn(null);
+        AiDocumentIndexService service = new AiDocumentIndexService(provider);
+        ReflectionTestUtils.setField(service, "knowledgePath", root.toString());
+        ReflectionTestUtils.setField(service, "curatedRoots", true);
+
+        var chunks = service.loadChunks(200);
+
+        assertEquals(2, chunks.size());
+        assertTrue(chunks.stream().anyMatch(chunk -> chunk.source().equals("README.md")));
+        assertTrue(chunks.stream().anyMatch(chunk -> chunk.source().equals("docs/guide.md")));
+    }
+
     @Test
     void scansAndChunksMarkdownDocuments() throws Exception {
         Path root = Files.createTempDirectory("mes-ai-docs");
@@ -79,6 +104,56 @@ class AiDocumentIndexServiceTest {
         verify(vectorStore).add(documents.capture());
         assertDoesNotThrow(() -> UUID.fromString(documents.getValue().get(0).getId()));
         org.mockito.Mockito.verify(vectorStore).delete(any(org.springframework.ai.vectorstore.filter.Filter.Expression.class));
+    }
+
+    @Test
+    void graphExtractionFailureDoesNotFailPublicRagIndexing() throws Exception {
+        Path root = Files.createTempDirectory("mes-ai-graph-failure");
+        Files.writeString(root.resolve("guide.md"), "# 装配规范\n拧紧扭矩要求");
+        VectorStore vectorStore = mock(VectorStore.class);
+        AiKnowledgeGraphService graphService = mock(AiKnowledgeGraphService.class);
+        doThrow(new IllegalStateException("LLM timeout"))
+                .when(graphService).index(anyString(), anyString(), nullable(Long.class), anyString());
+        ObjectProvider<VectorStore> provider = mock(ObjectProvider.class);
+        org.mockito.Mockito.when(provider.getIfAvailable()).thenReturn(vectorStore);
+        AiDocumentIndexService service = new AiDocumentIndexService(provider, null, graphService);
+        ReflectionTestUtils.setField(service, "knowledgePath", root.toString());
+
+        var result = service.indexKnowledge(200, 0);
+
+        assertTrue(result.failures().isEmpty());
+        assertEquals(1, result.chunksIndexed());
+        verify(vectorStore).add(any(List.class));
+        verify(graphService).index(anyString(), anyString(), nullable(Long.class), anyString());
+    }
+
+    @Test
+    void graphExtractionFailureDoesNotRemoveUploadedRagVectors() throws Exception {
+        Path storedFile = Files.createTempFile("mes-ai-uploaded-graph-failure", ".md");
+        Files.writeString(storedFile, "上传工艺文件中的装配检查要求");
+        VectorStore vectorStore = mock(VectorStore.class);
+        AiKnowledgeGraphService graphService = mock(AiKnowledgeGraphService.class);
+        doThrow(new IllegalStateException("Neo4j unavailable"))
+                .when(graphService).index(anyString(), anyString(), nullable(Long.class), anyString());
+        ObjectProvider<VectorStore> provider = mock(ObjectProvider.class);
+        org.mockito.Mockito.when(provider.getIfAvailable()).thenReturn(vectorStore);
+        AiDocumentIndexService service = new AiDocumentIndexService(provider, null, graphService);
+
+        AiKnowledgeDocument document = new AiKnowledgeDocument();
+        document.setSource("uploads/demo.md");
+        document.setOriginalName("demo.md");
+        document.setStoragePath(storedFile.toString());
+        document.setScope("PRIVATE");
+        document.setOwnerId(7L);
+        document.setLastModifiedAt(LocalDateTime.now());
+
+        var result = service.indexStoredDocument(document);
+
+        assertTrue(result.indexed());
+        assertEquals("INDEXED", document.getIndexStatus());
+        verify(vectorStore).add(any(List.class));
+        verify(vectorStore).delete(any(org.springframework.ai.vectorstore.filter.Filter.Expression.class));
+        verify(graphService).index(anyString(), anyString(), nullable(Long.class), anyString());
     }
 
     @Test

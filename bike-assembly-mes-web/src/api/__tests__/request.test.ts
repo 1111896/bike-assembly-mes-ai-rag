@@ -10,7 +10,7 @@ let loginJumpCount = 0
 
 // ==================== Mock 环境 ====================
 
-Object.defineProperty(globalThis, 'localStorage', {
+Object.defineProperty(globalThis, 'sessionStorage', {
   value: {
     getItem: vi.fn((key: string) => store[key] ?? null),
     setItem: vi.fn((key: string, val: string) => { store[key] = val }),
@@ -46,31 +46,31 @@ beforeEach(() => {
 
 describe('Token 存储操作', () => {
   it('setItem/getItem/removeItem 基本操作', () => {
-    localStorage.setItem('token', 'test_at')
-    expect(localStorage.getItem('token')).toBe('test_at')
-    localStorage.removeItem('token')
-    expect(localStorage.getItem('token')).toBeNull()
+    sessionStorage.setItem('token', 'test_at')
+    expect(sessionStorage.getItem('token')).toBe('test_at')
+    sessionStorage.removeItem('token')
+    expect(sessionStorage.getItem('token')).toBeNull()
   })
 
   it('双 Token 同时保存', () => {
-    localStorage.setItem('token', 'at_value')
-    localStorage.setItem('refreshToken', 'rt_value')
-    expect(localStorage.getItem('token')).toBe('at_value')
-    expect(localStorage.getItem('refreshToken')).toBe('rt_value')
+    sessionStorage.setItem('token', 'at_value')
+    sessionStorage.setItem('refreshToken', 'rt_value')
+    expect(sessionStorage.getItem('token')).toBe('at_value')
+    expect(sessionStorage.getItem('refreshToken')).toBe('rt_value')
   })
 
   it('退出时同时清除双 Token 和 userInfo', () => {
-    localStorage.setItem('token', 'at_val')
-    localStorage.setItem('refreshToken', 'rt_val')
-    localStorage.setItem('userInfo', JSON.stringify({ id: 1 }))
+    sessionStorage.setItem('token', 'at_val')
+    sessionStorage.setItem('refreshToken', 'rt_val')
+    sessionStorage.setItem('userInfo', JSON.stringify({ id: 1 }))
 
-    localStorage.removeItem('token')
-    localStorage.removeItem('refreshToken')
-    localStorage.removeItem('userInfo')
+    sessionStorage.removeItem('token')
+    sessionStorage.removeItem('refreshToken')
+    sessionStorage.removeItem('userInfo')
 
-    expect(localStorage.getItem('token')).toBeNull()
-    expect(localStorage.getItem('refreshToken')).toBeNull()
-    expect(localStorage.getItem('userInfo')).toBeNull()
+    expect(sessionStorage.getItem('token')).toBeNull()
+    expect(sessionStorage.getItem('refreshToken')).toBeNull()
+    expect(sessionStorage.getItem('userInfo')).toBeNull()
   })
 })
 

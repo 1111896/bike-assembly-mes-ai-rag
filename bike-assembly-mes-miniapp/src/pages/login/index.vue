@@ -51,9 +51,11 @@
         {{ submitting ? '正在安全登录...' : '登录作业台' }}
       </button>
 
-      <button class="face-btn" :disabled="submitting" @click="handleFaceLogin">
-        使用人脸登录
+      <button class="face-btn" :disabled="submitting" @click="handleFaceLogin('face')">
+        纯刷脸登录
       </button>
+
+      <button class="face-btn" :disabled="submitting" @click="handleFaceLogin('account-face')">账号＋人脸核验</button>
 
       <view class="divider"><view class="divider-line" /><text class="divider-text">或使用快捷登录</text><view class="divider-line" /></view>
 
@@ -69,22 +71,30 @@
       <text class="footer-text">和</text><text class="footer-link">《隐私政策》</text>
     </view>
     <view class="version-info"><text class="version-text">Bike Assembly MES · Mobile v1.0</text></view>
+
+    <FaceCapture ref="faceCapture" />
   </view>
 </template>
 
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
-import { appLoginApi, faceLoginApi, wxLoginApi } from '@/api/auth'
+import { onHide, onUnload, onShow } from '@dcloudio/uni-app'
+import { appLoginApi, faceChallengeApi, faceLoginApi, wxLoginApi } from '@/api/auth'
 import { useUserStore } from '@/stores/user'
 import type { LoginRequest, LoginResponse, WxLoginResponse } from '@/types/api'
 
+import FaceCapture from '@/components/FaceCapture.vue'
 import { getCustomContentTop } from '@/utils/customNavigation'
 
 const contentTop = ref(getCustomContentTop())
 const userStore = useUserStore()
 const submitting = ref(false)
 const showPassword = ref(false)
+const faceCapture = ref<InstanceType<typeof FaceCapture>>()
+let faceAttempt = 0
+function cancelFaceLogin() { faceAttempt += 1; faceCapture.value?.cancel() }
+onHide(cancelFaceLogin)
+onUnload(cancelFaceLogin)
 
 const form = reactive<LoginRequest>({
   username: '',
@@ -167,47 +177,29 @@ async function completeLogin(data: LoginResponse): Promise<void> {
   }, 1000)
 }
 
-/** 相机采集的照片只转 Base64 发送，本地不保留副本。 */
-async function captureFaceImage(): Promise<string | null> {
-  // #ifndef MP-WEIXIN
-  uni.showToast({ title: '请在微信小程序中使用相机识别', icon: 'none' })
-  return null
-  // #endif
-  return new Promise((resolve) => {
-    uni.chooseMedia({
-      count: 1,
-      mediaType: ['image'],
-      sourceType: ['camera'],
-      camera: 'front',
-      success: (result) => {
-        const file = result.tempFiles?.[0]
-        if (!file?.tempFilePath) return resolve(null)
-        uni.getFileSystemManager().readFile({
-          filePath: file.tempFilePath,
-          encoding: 'base64',
-          success: (readResult) => resolve(String(readResult.data)),
-          fail: () => resolve(null),
-        })
-      },
-      fail: () => resolve(null),
-    })
-  })
-}
-
-async function handleFaceLogin(): Promise<void> {
+async function handleFaceLogin(mode: 'face' | 'account-face' = 'face'): Promise<void> {
   if (submitting.value) return
+  if (mode === 'account-face' && !form.username.trim()) {
+    uni.showToast({ title: '请先填写账号', icon: 'none' }); return
+  }
+  const consent = await new Promise<boolean>(resolve => uni.showModal({
+    title: '刷脸登录', content: '将采集连续画面进行活体与身份核验，不保存原始照片。是否继续？',
+    success: result => resolve(result.confirm), fail: () => resolve(false),
+  }))
+  if (!consent || submitting.value) return
+  const id = ++faceAttempt
   submitting.value = true
   try {
-    const imageBase64 = await captureFaceImage()
-    if (!imageBase64) return
-    const username = form.username.trim()
-    const data = await faceLoginApi({ username: username || undefined, imageBase64 })
+    const challenge = await faceChallengeApi()
+    if (id !== faceAttempt) return
+    const capture = await faceCapture.value?.capture(true, challenge.challengeId)
+    if (!capture?.challengeId || id !== faceAttempt) return
+    const data = await faceLoginApi({ username: mode === 'account-face' ? form.username.trim() : undefined,
+      challengeId: capture.challengeId, frames: capture.frames })
+    if (id !== faceAttempt) return
     await completeLogin(data)
-  } catch {
-    // 错误信息已由 request 层统一展示
-  } finally {
-    submitting.value = false
-  }
+  } catch { /* Request errors are already displayed. Password login remains available. */ }
+  finally { submitting.value = false }
 }
 
 /** 微信一键登录 */
@@ -345,4 +337,12 @@ async function handleWxLogin(): Promise<void> {
 .footer-link { color: #2563eb; }
 .version-info { margin: 14rpx 0 42rpx; }
 .version-text { color: #a7b1c2; font-size: 20rpx; letter-spacing: .5rpx; }
+.face-camera-overlay { position: fixed; z-index: 1000; inset: 0; display: flex; flex-direction: column; background: #101820; }
+.face-camera { width: 100%; height: 100%; }
+.camera-challenge-panel { position: absolute; right: 28rpx; bottom: calc(env(safe-area-inset-bottom) + 40rpx); left: 28rpx; display: flex; flex-direction: column; align-items: center; padding: 28rpx; border: 1rpx solid rgba(255,255,255,.18); border-radius: 18rpx; background: rgba(12,24,39,.88); }
+.camera-challenge-title { color: #fff; font-size: 28rpx; font-weight: 700; }
+.camera-challenge-step { margin-top: 16rpx; color: #fff; font-size: 34rpx; font-weight: 700; }
+.camera-challenge-count { margin-top: 10rpx; color: rgba(255,255,255,.7); font-size: 22rpx; }
+.camera-capture-btn { width: 100%; height: 82rpx; margin-top: 24rpx; border: 0; border-radius: 12rpx; background: #167d74; color: #fff; font-size: 27rpx; line-height: 82rpx; }
+.camera-cancel-btn { margin-top: 12rpx; border: 0; background: transparent; color: rgba(255,255,255,.78); font-size: 23rpx; }
 </style>

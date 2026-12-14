@@ -6,9 +6,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     TRANSFORMERS_OFFLINE=1
 
 WORKDIR /srv/embedding
-RUN pip install --no-cache-dir torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+ARG PIP_INDEX_URL=https://pypi.org/simple
+# Use the PyTorch index for the CPU wheel only. Resolve its dependencies on PyPI.
+RUN pip install --no-cache-dir --no-deps --timeout 30 --retries 2 \
+    torch==2.6.0+cpu --index-url https://download.pytorch.org/whl/cpu
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --timeout 30 --retries 2 \
+    --index-url "${PIP_INDEX_URL}" -r requirements.txt && pip check
 COPY app.py .
 
 EXPOSE 8000

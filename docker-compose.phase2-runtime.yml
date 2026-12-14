@@ -2,11 +2,10 @@ services:
   backend:
     image: eclipse-temurin:17-jre-jammy
     pull_policy: never
+    working_dir: /app
     command: ["java", "-jar", "/app/app.jar"]
-    environment:
-      AI_NEO4J_ENABLED: "false"
     volumes:
-      - ./bike-assembly-server/target/bike-assembly-server-1.0-SNAPSHOT.jar:/app/app.jar:ro
+      - ${MES_DEMO_JAR:-./bike-assembly-server/target/bike-assembly-server-1.0-SNAPSHOT.jar}:/app/app.jar:ro
     healthcheck:
       test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/8080'"]
       interval: 15s

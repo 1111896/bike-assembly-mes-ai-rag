@@ -5,6 +5,8 @@ import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.AiKnowledgeDocumentMapper;
 import com.bikeassembly.service.AiDocumentIndexService;
 import com.bikeassembly.service.AiKnowledgeFileService;
+import com.bikeassembly.service.AiKnowledgeTaskService;
+import com.bikeassembly.vo.AiKnowledgeTaskVO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
@@ -13,6 +15,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.stream.Stream;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -24,6 +27,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doAnswer;
 import org.mockito.ArgumentCaptor;
 
 class AiKnowledgeFileServiceTest {
@@ -102,6 +106,26 @@ class AiKnowledgeFileServiceTest {
     }
 
     @Test
+    void repeatedUploadRequestWithSameIdempotencyKeyReturnsExistingDocument() {
+        AiKnowledgeDocument existing = document(12L, "PRIVATE", 22L,
+                storageRoot.resolve("private/22/already-uploaded.txt"));
+        existing.setOriginalName("already-uploaded.txt");
+        when(documentMapper.selectById(12L)).thenReturn(existing);
+        AiKnowledgeTaskService tasks = mock(AiKnowledgeTaskService.class);
+        when(tasks.findByIdempotencyKey("same-request", 22L)).thenReturn(
+                AiKnowledgeTaskVO.builder().taskId("task-12").documentId(12L).build());
+        ReflectionTestUtils.setField(service, "taskService", tasks);
+
+        var result = service.upload(22L,
+                new MockMultipartFile("file", "already-uploaded.txt", "text/plain", "content".getBytes()),
+                "PRIVATE", false, "same-request");
+
+        assertEquals(12L, result.getDocumentId());
+        verify(documentMapper, never()).insert(any(AiKnowledgeDocument.class));
+        verifyNoInteractions(indexService);
+    }
+
+    @Test
     void privateUploadInitializesRequiredManifestFieldsBeforeIndexing() {
         var file = new MockMultipartFile("file", "private.txt", "text/plain", "content".getBytes());
         when(indexService.indexStoredDocument(any(AiKnowledgeDocument.class)))
@@ -139,6 +163,42 @@ class AiKnowledgeFileServiceTest {
         verifyNoInteractions(indexService);
         verify(documentMapper, never()).updateById(
                 org.mockito.ArgumentMatchers.any(AiKnowledgeDocument.class));
+    }
+
+    @Test
+    void failedReplacementKeepsOldFileAndIndexAvailable() throws Exception {
+        Path oldPath = storageRoot.resolve("public/old-procedure.txt");
+        Files.createDirectories(oldPath.getParent());
+        Files.writeString(oldPath, "old indexed procedure");
+        AiKnowledgeDocument old = document(14L, "PUBLIC", null, oldPath);
+        old.setSource("uploads/old-source.txt");
+        when(documentMapper.selectById(14L)).thenReturn(old);
+        AtomicReference<AiKnowledgeDocument> candidateRef = new AtomicReference<>();
+        doAnswer(invocation -> {
+            AiKnowledgeDocument candidate = invocation.getArgument(0);
+            candidate.setDocumentId(15L);
+            candidateRef.set(candidate);
+            return 1;
+        }).when(documentMapper).insert(any(AiKnowledgeDocument.class));
+        when(documentMapper.selectById(15L)).thenAnswer(invocation -> candidateRef.get());
+        AiKnowledgeTaskService tasks = mock(AiKnowledgeTaskService.class);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<java.util.function.Consumer<Boolean>> completion =
+                ArgumentCaptor.forClass(java.util.function.Consumer.class);
+        when(tasks.submitDocumentOperation(org.mockito.ArgumentMatchers.eq("REPLACE"),
+                any(AiKnowledgeDocument.class), org.mockito.ArgumentMatchers.eq(14L),
+                org.mockito.ArgumentMatchers.isNull(), completion.capture()))
+                .thenReturn(AiKnowledgeTaskVO.builder().taskId("replace-task").status("QUEUED").build());
+        ReflectionTestUtils.setField(service, "taskService", tasks);
+
+        var result = service.replace(1L, 14L,
+                new MockMultipartFile("file", "new-procedure.txt", "text/plain", "new procedure".getBytes()), true);
+        completion.getValue().accept(false);
+
+        assertEquals("PENDING", result.getIndexStatus());
+        assertTrue(Files.exists(oldPath));
+        verify(indexService, never()).deleteDocumentIndex("uploads/old-source.txt");
+        verify(documentMapper, never()).deleteById(14L);
     }
 
     private AiKnowledgeDocument document(Long id, String scope, Long ownerId, Path storagePath) {

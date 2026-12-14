@@ -10,6 +10,8 @@ import com.bikeassembly.ws.WsMessageDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.amqp.support.AmqpHeaders;
+import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -37,13 +39,13 @@ public class EquipmentMessageListener {
     private final WebSocketNotifier webSocketNotifier;
 
     @RabbitListener(queues = MessageQueueConstant.EQUIPMENT_QUEUE)
-    public void handleEquipmentMessage(EquipmentMessageDTO message) {
+    public void handleEquipmentMessage(EquipmentMessageDTO message, @Header(value = AmqpHeaders.CORRELATION_ID, required = false) String eventId) {
         log.info(">>> [设备消息] 收到消息: equipmentId={}, equipmentCode={}, eventType={}, time={}",
                 message.getEquipmentId(),
                 message.getEquipmentCode(),
                 message.getEventType(),
                 message.getCreateTime());
-        boolean first = consumeLogService.tryConsume("EQUIPMENT", message.getEquipmentId(), null,
+        boolean first = consumeLogService.tryConsume(eventId, "EQUIPMENT", message.getEquipmentId(), null,
                 message.getEventType(), message.getCreateTime(), message);
         if (!first) {
             log.debug("重复设备消息，跳过业务处理: equipmentId={}, eventType={}",

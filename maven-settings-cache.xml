@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">
+  <localRepository>C:/Users/臣臣/.m2/repository</localRepository>
+  <profiles>
+    <profile>
+      <id>cached-repositories</id>
+      <repositories>
+        <repository><id>public</id><url>https://repo.maven.apache.org/maven2</url></repository>
+        <repository><id>alimaven</id><url>https://maven.aliyun.com/repository/public</url></repository>
+        <repository><id>central</id><url>https://repo.maven.apache.org/maven2</url></repository>
+      </repositories>
+      <pluginRepositories>
+        <pluginRepository><id>public</id><url>https://repo.maven.apache.org/maven2</url></pluginRepository>
+        <pluginRepository><id>alimaven</id><url>https://maven.aliyun.com/repository/public</url></pluginRepository>
+        <pluginRepository><id>central</id><url>https://repo.maven.apache.org/maven2</url></pluginRepository>
+      </pluginRepositories>
+    </profile>
+  </profiles>
+  <activeProfiles><activeProfile>cached-repositories</activeProfile></activeProfiles>
+</settings>

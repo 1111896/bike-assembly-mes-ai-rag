@@ -1,6 +1,7 @@
 package com.bikeassembly.production;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.bikeassembly.AbstractMySqlContainerIntegrationTest;
 import com.bikeassembly.context.BaseContext;
 import com.bikeassembly.dto.ProWorkOrderDTO;
 import com.bikeassembly.entity.ProWorkOrder;
@@ -43,7 +44,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @ActiveProfiles("test")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 @DisplayName("生产流程完整集成测试")
-public class ProductionFlowIntegrationTest {
+public class ProductionFlowIntegrationTest extends AbstractMySqlContainerIntegrationTest {
 
     private static final Long ADMIN_USER_ID = 1L;
     private static final Long OPERATOR_USER_ID = 1002L;
@@ -60,6 +61,12 @@ public class ProductionFlowIntegrationTest {
     @Autowired private ProWorkOrderMapper proWorkOrderMapper;
     @Autowired private ProWorkProcessMapper proWorkProcessMapper;
     @Autowired private QmsInspectionMapper qmsInspectionMapper;
+
+    @BeforeAll
+    static void seedProductionFixtures() throws Exception {
+        executeSql("sql/dev_seed_full.sql");
+        executeSql("sql/test/seed_production_flow.sql");
+    }
 
     // ========================================================================
     // T01-T16 主流程：单一测试方法保证状态串联

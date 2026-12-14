@@ -31,4 +31,12 @@ class DashboardScreenControllerTest {
                 .andExpect(jsonPath("$.msg").value("生产单元ID必须是整数"));
         verifyNoInteractions(service);
     }
+
+    @Test
+    void unsupportedPeriodReturnsBadRequestWithoutRunningQueries() throws Exception {
+        mvc.perform(get("/admin/dashboard/screen").param("period", "quarter"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.msg").value("统计周期仅支持 month"));
+        verifyNoInteractions(service);
+    }
 }

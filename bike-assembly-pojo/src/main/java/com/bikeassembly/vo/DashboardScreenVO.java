@@ -13,6 +13,7 @@ public class DashboardScreenVO {
     private LocalDate startDate;
     private LocalDate endDate;
     private String dataScope;
+    private String period;
     private Summary summary;
     private Equipment equipment;
     private Quality quality;
@@ -21,7 +22,11 @@ public class DashboardScreenVO {
     private List<WorkOrder> workOrders;
     private List<Alert> alerts;
     private List<Defect> defects;
+    private List<MaterialCoverage> materialCoverage;
+    private List<EquipmentAsset> equipmentAssets;
     private List<WorkUnit> workUnits;
+    private FactoryLocation factoryLocation;
+    private List<FactorySummary> factories;
 
     @Data
     public static class Summary {
@@ -66,6 +71,8 @@ public class DashboardScreenVO {
         private long abnormal;
         private long completed;
         private long queued;
+        private Integer standardMinutes;
+        private BigDecimal averageMinutes;
     }
 
     @Data
@@ -99,12 +106,83 @@ public class DashboardScreenVO {
     public static class Defect {
         private String name;
         private long value;
+        private BigDecimal quantity;
+    }
+
+    @Data
+    public static class MaterialCoverage {
+        private Long itemId;
+        private String itemCode;
+        private String itemName;
+        private String unit;
+        private BigDecimal requiredQty;
+        private BigDecimal availableQty;
+        private BigDecimal coverageRate;
+    }
+
+    @Data
+    public static class EquipmentAsset {
+        private Long equipmentId;
+        private String equipmentCode;
+        private String equipmentName;
+        private String unitName;
+        private String status;
+        private String runningStatus;
+        private long openRepairs;
     }
 
     @Data
     public static class WorkUnit {
         private Long unitId;
+        private Long parentUnitId;
         private String unitName;
         private String unitType;
+        private long activeWorkOrders;
+        private long openAlerts;
+        private long availableEquipment;
+        private long faultEquipment;
+        private Long factoryId;
+        private java.math.BigDecimal layoutX;
+        private java.math.BigDecimal layoutY;
+    }
+
+    @Data
+    public static class FactoryLocation {
+        private Long factoryId;
+        private String name;
+        private Double latitude;
+        private Double longitude;
+        private long activeWorkOrders;
+        private long todayCompletedWorkOrders;
+        private long openAlerts;
+        private long availableEquipment;
+        private long faultEquipment;
+        private java.math.BigDecimal firstPassRate;
+        private List<ProductionLineLocation> lines;
+    }
+
+    @Data
+    public static class FactorySummary {
+        private Long factoryId;
+        private String name;
+        private Double latitude;
+        private Double longitude;
+        private long activeWorkOrders;
+        private long todayCompletedWorkOrders;
+        private long openAlerts;
+        private long availableEquipment;
+        private long faultEquipment;
+        private java.math.BigDecimal firstPassRate;
+    }
+
+    @Data
+    public static class ProductionLineLocation {
+        private Long unitId;
+        private String unitName;
+        private java.math.BigDecimal x;
+        private java.math.BigDecimal y;
+        private long activeWorkOrders;
+        private long openAlerts;
+        private long faultEquipment;
     }
 }

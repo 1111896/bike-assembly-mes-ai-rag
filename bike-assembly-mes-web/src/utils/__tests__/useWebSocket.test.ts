@@ -29,8 +29,8 @@ beforeEach(async () => {
   vi.stubGlobal('WebSocket', SocketStub)
   vi.stubEnv('VITE_API_BASE_URL', '')
   SocketStub.instances = []
-  localStorage.clear()
-  localStorage.setItem('token', 'access token')
+  sessionStorage.clear()
+  sessionStorage.setItem('token', 'access token')
   client = await import('../useWebSocket')
 })
 
@@ -66,7 +66,7 @@ describe('WebSocket addresses and authentication', () => {
   })
 
   it('never opens or retries without an access token', () => {
-    localStorage.removeItem('token')
+    sessionStorage.removeItem('token')
     client.connect()
     vi.advanceTimersByTime(120000)
     expect(SocketStub.instances).toHaveLength(0)
@@ -81,11 +81,11 @@ describe('WebSocket addresses and authentication', () => {
   it('reads the latest token on retry and stops when credentials disappear', () => {
     client.connect()
     latest().closed()
-    localStorage.setItem('token', 'rotated')
+    sessionStorage.setItem('token', 'rotated')
     vi.advanceTimersByTime(1000)
     expect(new URL(latest().url).searchParams.get('token')).toBe('rotated')
     latest().closed()
-    localStorage.removeItem('token')
+    sessionStorage.removeItem('token')
     vi.advanceTimersByTime(120000)
     expect(SocketStub.instances).toHaveLength(2)
   })
@@ -240,7 +240,7 @@ describe('heartbeat and notifications', () => {
   it('cleans up an active transport when its local token disappears', () => {
     client.connect()
     latest().open()
-    localStorage.removeItem('token')
+    sessionStorage.removeItem('token')
     vi.advanceTimersByTime(120000)
     expect(latest().close).toHaveBeenCalledTimes(1)
     expect(latest().send).not.toHaveBeenCalled()

@@ -116,6 +116,7 @@ CREATE TABLE IF NOT EXISTS ai_knowledge_document (
   document_id BIGINT NOT NULL AUTO_INCREMENT,
   source VARCHAR(512) NOT NULL,
   content_hash CHAR(64) NOT NULL,
+  embedding_model VARCHAR(128) NULL,
   chunk_count INT NOT NULL DEFAULT 0,
   index_status VARCHAR(24) NOT NULL DEFAULT 'PENDING',
   last_modified_at DATETIME NULL,

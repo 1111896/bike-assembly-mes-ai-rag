@@ -18,7 +18,7 @@ public interface ProIdempotencyRecordMapper extends BaseMapper<ProIdempotencyRec
     ProIdempotencyRecord selectByIdForUpdate(@Param("id") long id);
 
     int reacquire(@Param("id") long id, @Param("expectedStatus") String expectedStatus,
-                  @Param("cutoff") LocalDateTime cutoff);
+                  @Param("timeoutMinutes") int timeoutMinutes);
 
     /**
      * 更新处理结果（成功或失败）。

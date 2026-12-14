@@ -13,6 +13,9 @@ import java.util.List;
 @Mapper
 public interface ProWorkOrderMapper extends BaseMapper<ProWorkOrder> {
 
+    @org.apache.ibatis.annotations.Select("SELECT * FROM pro_work_order WHERE work_order_id=#{id} FOR UPDATE")
+    ProWorkOrder lockForAiApproval(@Param("id") Long id);
+
     ProWorkOrder selectByWorkOrderNo(@Param("workOrderNo") String workOrderNo);
 
     int countReferences(@Param("workOrderId") Long workOrderId);

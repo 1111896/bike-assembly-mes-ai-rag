@@ -39,7 +39,10 @@
           <text class="section-title">生产作业</text>
           <text class="section-desc">选择功能进入对应业务流程</text>
         </view>
-        <view class="section-badge">{{ menuItems.length }} 项可用</view>
+        <view class="section-actions">
+          <view class="section-badge">{{ menuItems.length }} 项可用</view>
+          <button class="settings-link" @click="openHomePreferences">设置</button>
+        </view>
       </view>
 
       <view class="func-grid">
@@ -91,6 +94,7 @@
 import { computed, ref } from 'vue'
 import { onShow, onHide } from '@dcloudio/uni-app'
 import { useUserStore } from '@/stores/user'
+import { getHomePreferenceApi, type ShortcutKey } from '@/api/auth'
 import { updateActiveTab } from '@/stores/tabBar'
 import { hasPermission, hasAllDataScope } from '@/utils/permission'
 import TabBar from '@/components/tab-bar/index.vue'
@@ -99,6 +103,7 @@ import { getCustomContentTop } from '@/utils/customNavigation'
 
 const contentTop = ref(getCustomContentTop())
 const userStore = useUserStore()
+const shortcutKeys = ref<ShortcutKey[]>([])
 
 let lastRefreshTime = 0
 const REFRESH_INTERVAL = 60_000
@@ -151,11 +156,18 @@ const allMenuItems: MenuItem[] = [
     key: 'inventory', iconSrc: iconBasePath + 'inventory.svg', iconBg: '#fef3f2',
     title: '库存查询', desc: '物料库存实时查询', permission: 'app:inventory:view',
   },
+  {
+    key: 'aiAssistant', iconSrc: iconBasePath + 'ai-assistant.svg', iconBg: '#edf7f5',
+    title: 'AI 助手', desc: '询问生产知识与作业问题', permission: 'app:ai:view',
+  },
 ]
 
-const menuItems = computed<MenuItem[]>(() =>
-  allMenuItems.filter((item) => hasPermission(item.permission)),
-)
+const menuItems = computed<MenuItem[]>(() => {
+  const allowed = allMenuItems.filter(item => hasPermission(item.permission))
+  const order = shortcutKeys.value.length ? shortcutKeys.value : allowed.map(item => item.key as ShortcutKey)
+  const byKey = new Map(allowed.map(item => [item.key, item]))
+  return order.flatMap(key => byKey.has(key) ? [byKey.get(key)!] : [])
+})
 
 onShow(async () => {
   contentTop.value = getCustomContentTop()
@@ -163,6 +175,11 @@ onShow(async () => {
   if (!userStore.isLoggedIn) {
     uni.reLaunch({ url: '/pages/login/index' })
     return
+  }
+  try {
+    shortcutKeys.value = (await getHomePreferenceApi()).shortcutKeys || []
+  } catch {
+    shortcutKeys.value = []
   }
   const now = Date.now()
   if (now - lastRefreshTime > REFRESH_INTERVAL) {
@@ -187,6 +204,7 @@ function onMenuClick(item: MenuItem): void {
     andon: '/pages/andon/index',
     repair: '/pages/repair/index',
     inventory: '/pages/inventory/index',
+    aiAssistant: '/pages/ai/index',
   }
 
   const url = routeMap[item.key]
@@ -195,6 +213,10 @@ function onMenuClick(item: MenuItem): void {
   } else {
     uni.showToast({ title: `${item.title} — 功能开发中`, icon: 'none' })
   }
+}
+
+function openHomePreferences(): void {
+  uni.navigateTo({ url: '/pages/home-preferences/index' })
 }
 </script>
 
@@ -262,6 +284,8 @@ function onMenuClick(item: MenuItem): void {
 .section-heading {
   display: flex; align-items: flex-end; justify-content: space-between; padding: 30rpx 6rpx 22rpx;
 }
+.section-actions { display: flex; align-items: center; gap: 12rpx; }
+.settings-link { min-height: 50rpx; padding: 0 16rpx; border: 1rpx solid #dbe4ef; border-radius: 10rpx; color: #315b91; background: #fff; font-size: 22rpx; line-height: 50rpx; }
 .section-heading > view:first-child { display: flex; flex-direction: column; }
 .section-title { color: #172033; font-size: 34rpx; font-weight: 700; }
 .section-desc { margin-top: 6rpx; color: #7b8aa0; font-size: 23rpx; }

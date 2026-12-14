@@ -22,3 +22,40 @@ export function updateBaseBom(id: number, data: BaseBom) {
 export function deleteBaseBom(id: number) {
   return request.delete(`${BASE}/${id}`)
 }
+
+export interface BomImportPreviewRow {
+  rowNumber: number
+  itemId: number
+  bomCode: string
+  version: string
+  componentCount: number
+}
+
+export interface BomImportPreviewError {
+  rowNumber: number
+  message: string
+}
+
+export interface BomImportPreview {
+  rowCount: number
+  rows: BomImportPreviewRow[]
+  errors: BomImportPreviewError[]
+}
+
+function excelForm(file: File) {
+  const form = new FormData()
+  form.append('file', file)
+  return form
+}
+
+export function previewBaseBomImport(file: File) {
+  return request.post<BomImportPreview>(`${BASE}/import/preview`, excelForm(file), {
+    headers: { 'Content-Type': 'multipart/form-data' }
+  })
+}
+
+export function confirmBaseBomImport(file: File) {
+  return request.post<number>(`${BASE}/import/confirm`, excelForm(file), {
+    headers: { 'Content-Type': 'multipart/form-data' }
+  })
+}

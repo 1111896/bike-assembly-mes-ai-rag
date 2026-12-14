@@ -87,14 +87,25 @@
 
     <select id="processes" resultType="com.bikeassembly.vo.DashboardScreenVO$ProcessLoad">
         <include refid="units"/>
-        SELECT pp.process_id, bp.process_name, COUNT(*) AS total,
+        SELECT pp.process_id, bp.process_name, bp.standard_minutes, COUNT(*) AS total,
                SUM(pp.status = '1') AS running, SUM(pp.status = '3') AS waiting,
                SUM(pp.status IN ('5','6')) AS abnormal, SUM(pp.status IN ('2','7')) AS completed,
                SUM(pp.status IN ('0','9','4')) AS queued
         FROM pro_work_process pp JOIN pro_work_order wo ON wo.work_order_id = pp.work_order_id
         JOIN base_process bp ON bp.process_id = pp.process_id
         WHERE wo.status IN ('1','4','5') AND pp.status != '8' <include refid="ordersScope"/>
-        GROUP BY pp.process_id, bp.process_name ORDER BY MIN(pp.step_seq), pp.process_id
+        GROUP BY pp.process_id, bp.process_name, bp.standard_minutes ORDER BY MIN(pp.step_seq), pp.process_id
+    </select>
+
+    <select id="processCycleTimes" resultType="com.bikeassembly.vo.DashboardScreenVO$ProcessLoad">
+        <include refid="units"/>
+        SELECT pp.process_id,
+               ROUND(AVG(TIMESTAMPDIFF(SECOND, pp.start_time, pp.end_time)) / 60, 1) AS average_minutes
+        FROM pro_work_process pp JOIN pro_work_order wo ON wo.work_order_id = pp.work_order_id
+        WHERE pp.status IN ('2','4') AND pp.start_time IS NOT NULL AND pp.end_time IS NOT NULL
+          AND pp.end_time &gt;= #{start} AND pp.end_time &lt;= #{now}
+          <include refid="ordersScope"/>
+        GROUP BY pp.process_id
     </select>
 
     <select id="workOrders" resultType="com.bikeassembly.vo.DashboardScreenVO$WorkOrder">
@@ -128,18 +139,152 @@
 
     <select id="defects" resultType="com.bikeassembly.vo.DashboardScreenVO$Defect">
         <include refid="units"/>
-        SELECT COALESCE(NULLIF(d.defect_type, ''), '未分类') AS name, COUNT(*) AS value
+        SELECT COALESCE(NULLIF(d.defect_type, ''), '未分类') AS name,
+               COUNT(*) AS value, COALESCE(SUM(d.qty), 0) AS quantity
         FROM qms_defect d JOIN pro_work_order wo ON wo.work_order_id = d.work_order_id
         WHERE d.create_time &gt;= #{start} AND d.create_time &lt;= #{now} <include refid="ordersScope"/>
-        GROUP BY COALESCE(NULLIF(d.defect_type, ''), '未分类') ORDER BY value DESC, name LIMIT 5
+        GROUP BY COALESCE(NULLIF(d.defect_type, ''), '未分类') ORDER BY quantity DESC, value DESC, name LIMIT 8
+    </select>
+
+    <select id="materialCoverage" resultType="com.bikeassembly.vo.DashboardScreenVO$MaterialCoverage">
+        <include refid="units"/>
+        SELECT component.component_item_id AS item_id, item.item_code, item.item_name, item.unit,
+               SUM(active.plan_qty * component.component_qty) AS required_qty,
+               COALESCE(stock.available_qty, 0) AS available_qty,
+               CASE WHEN SUM(active.plan_qty * component.component_qty) &gt; 0
+                    THEN ROUND(COALESCE(stock.available_qty, 0) * 100 /
+                               SUM(active.plan_qty * component.component_qty), 1)
+                    ELSE NULL END AS coverage_rate
+        FROM (
+            SELECT wo.item_id, SUM(wo.plan_qty) AS plan_qty
+            FROM pro_work_order wo
+            WHERE wo.status IN ('1','4','5') <include refid="ordersScope"/>
+            GROUP BY wo.item_id
+        ) active
+        JOIN (
+            SELECT b.item_id, b.details_json
+            FROM base_bom b
+            JOIN (SELECT item_id, MAX(bom_id) AS bom_id FROM base_bom WHERE status = '0' GROUP BY item_id) latest
+              ON latest.bom_id = b.bom_id
+        ) bom ON bom.item_id = active.item_id
+        JOIN JSON_TABLE(bom.details_json, '$[*]' COLUMNS (
+            component_item_id BIGINT PATH '$.itemId' NULL ON EMPTY,
+            component_qty DECIMAL(18,4) PATH '$.qty' NULL ON EMPTY
+        )) component
+        JOIN base_item item ON item.item_id = component.component_item_id AND item.status = '0'
+        LEFT JOIN (
+            SELECT inventory.item_id,
+                   SUM(GREATEST(inventory.qty - inventory.locked_qty, 0)) AS available_qty
+            FROM wms_inventory inventory
+            JOIN wms_location location ON location.location_id = inventory.location_id AND location.status = '0'
+            GROUP BY inventory.item_id
+        ) stock ON stock.item_id = component.component_item_id
+        WHERE component.component_item_id IS NOT NULL AND component.component_qty &gt; 0
+        GROUP BY component.component_item_id, item.item_code, item.item_name, item.unit, stock.available_qty
+        ORDER BY coverage_rate IS NULL, coverage_rate, required_qty DESC, item.item_code
+        LIMIT 8
+    </select>
+
+    <select id="equipmentAssets" resultType="com.bikeassembly.vo.DashboardScreenVO$EquipmentAsset">
+        <include refid="units"/>
+        SELECT e.equipment_id, e.equipment_code, e.equipment_name, u.unit_name,
+               e.status, e.running_status, COALESCE(r.open_repairs, 0) AS open_repairs
+        FROM base_equipment e
+        LEFT JOIN base_work_unit u ON u.unit_id = e.unit_id
+        LEFT JOIN (
+            SELECT equipment_id, SUM(status IN ('0','1')) AS open_repairs
+            FROM eqm_repair_order GROUP BY equipment_id
+        ) r ON r.equipment_id = e.equipment_id
+        WHERE 1 = 1
+        <if test="unitId != null">AND e.unit_id IN (SELECT unit_id FROM screen_units)</if>
+        <if test="userId != null">
+            AND EXISTS (SELECT 1 FROM pro_work_process pp JOIN pro_work_order wo ON wo.work_order_id = pp.work_order_id
+                        WHERE pp.equipment_id = e.equipment_id AND wo.assignee_user_id = #{userId})
+        </if>
+        ORDER BY (e.status = '0' AND e.running_status = '1') DESC,
+                 (COALESCE(r.open_repairs, 0) &gt; 0) DESC, e.equipment_code
+        LIMIT 12
     </select>
 
     <select id="workUnits" resultType="com.bikeassembly.vo.DashboardScreenVO$WorkUnit">
-        SELECT u.unit_id, u.unit_name, u.unit_type FROM base_work_unit u
-        WHERE u.status = '0' AND u.unit_type IN ('W','L','S')
-        <if test="userId != null">
-            AND EXISTS (SELECT 1 FROM pro_work_order wo WHERE wo.work_unit_id = u.unit_id AND wo.assignee_user_id = #{userId})
-        </if>
+        WITH RECURSIVE visible_units AS (
+            SELECT u.unit_id, u.parent_id, u.unit_name, u.unit_type, u.factory_id, u.layout_x, u.layout_y
+            FROM base_work_unit u
+            WHERE u.status = '0'
+            <if test="userId != null">
+                AND EXISTS (SELECT 1 FROM pro_work_order own_order
+                            WHERE own_order.work_unit_id = u.unit_id AND own_order.assignee_user_id = #{userId})
+            </if>
+            UNION DISTINCT
+            SELECT parent.unit_id, parent.parent_id, parent.unit_name, parent.unit_type,
+                   COALESCE(parent.factory_id, child.factory_id), parent.layout_x, parent.layout_y
+            FROM base_work_unit parent JOIN visible_units child ON child.parent_id = parent.unit_id
+            WHERE parent.status = '0'
+        )
+        SELECT u.unit_id, u.parent_id AS parent_unit_id, u.unit_name, u.unit_type,
+               u.factory_id, u.layout_x, u.layout_y,
+               (SELECT COUNT(*) FROM pro_work_order wo
+                WHERE wo.work_unit_id = u.unit_id AND wo.status IN ('1','4','5')
+                <if test="userId != null">AND wo.assignee_user_id = #{userId}</if>) AS active_work_orders,
+               (SELECT COUNT(*) FROM andon_alert a LEFT JOIN pro_work_order wo ON wo.work_order_id = a.work_order_id
+                WHERE a.status IN ('0','1') AND a.create_time &lt;= #{now}
+                  AND COALESCE(a.unit_id, wo.work_unit_id) = u.unit_id
+                <if test="userId != null">
+                  AND (a.reporter_user_id = #{userId} OR a.handler_user_id = #{userId} OR wo.assignee_user_id = #{userId})
+                </if>) AS open_alerts,
+               (SELECT COUNT(*) FROM base_equipment e WHERE e.unit_id = u.unit_id AND e.status = '0' AND e.running_status = '0'
+                <if test="userId != null">
+                  AND EXISTS (SELECT 1 FROM pro_work_process pp JOIN pro_work_order wo ON wo.work_order_id = pp.work_order_id
+                              WHERE pp.equipment_id = e.equipment_id AND wo.assignee_user_id = #{userId})
+                </if>) AS available_equipment,
+               (SELECT COUNT(*) FROM base_equipment e WHERE e.unit_id = u.unit_id AND e.status = '0' AND e.running_status = '1'
+                <if test="userId != null">
+                  AND EXISTS (SELECT 1 FROM pro_work_process pp JOIN pro_work_order wo ON wo.work_order_id = pp.work_order_id
+                              WHERE pp.equipment_id = e.equipment_id AND wo.assignee_user_id = #{userId})
+                </if>) AS fault_equipment
+        FROM visible_units u
+        WHERE u.unit_type IN ('W','L','S')
         ORDER BY FIELD(u.unit_type, 'W','L','S'), u.unit_id
+    </select>
+
+    <select id="factoryMap" resultType="com.bikeassembly.vo.MesFactoryVO">
+        SELECT f.factory_id, f.factory_code, f.factory_name, f.latitude, f.longitude,
+               (f.latitude IS NOT NULL AND f.longitude IS NOT NULL) AS location_configured,
+               (SELECT MIN(wu.unit_id) FROM base_work_unit wu WHERE wu.factory_id = f.factory_id AND wu.unit_type = 'W') AS work_unit_id,
+               (SELECT COUNT(*) FROM pro_work_order wo JOIN base_work_unit wu ON wu.unit_id = wo.work_unit_id
+                WHERE wu.factory_id = f.factory_id AND wo.status IN ('1','4','5')
+                <if test="userId != null">AND wo.assignee_user_id = #{userId}</if>) AS active_work_orders,
+               (SELECT COUNT(*) FROM pro_work_order wo JOIN base_work_unit wu ON wu.unit_id = wo.work_unit_id
+                WHERE wu.factory_id = f.factory_id AND wo.status IN ('2','3') AND wo.actual_end_time &gt;= #{today}
+                  AND wo.actual_end_time &lt;= #{now}
+                <if test="userId != null">AND wo.assignee_user_id = #{userId}</if>) AS today_completed_work_orders,
+               (SELECT COUNT(DISTINCT a.alert_id) FROM andon_alert a
+                LEFT JOIN pro_work_order wo ON wo.work_order_id = a.work_order_id
+                LEFT JOIN base_work_unit wu ON wu.unit_id = COALESCE(a.unit_id, wo.work_unit_id)
+                WHERE a.status IN ('0','1') AND wu.factory_id = f.factory_id
+                <if test="userId != null">AND (a.reporter_user_id = #{userId} OR a.handler_user_id = #{userId} OR wo.assignee_user_id = #{userId})</if>) AS open_alerts,
+               (SELECT COUNT(*) FROM base_equipment e JOIN base_work_unit wu ON wu.unit_id = e.unit_id
+                WHERE wu.factory_id = f.factory_id AND e.status = '0' AND e.running_status = '0') AS available_equipment,
+               (SELECT COUNT(*) FROM base_equipment e JOIN base_work_unit wu ON wu.unit_id = e.unit_id
+                WHERE wu.factory_id = f.factory_id AND e.status = '0' AND e.running_status = '1') AS fault_equipment,
+               (SELECT ROUND(100 * SUM(qi.result = 'P') / NULLIF(COUNT(*),0),1)
+                FROM qms_inspection qi JOIN pro_work_order wo ON wo.work_order_id = qi.work_order_id
+                JOIN base_work_unit wu ON wu.unit_id = wo.work_unit_id
+                WHERE wu.factory_id = f.factory_id AND qi.status = '2' AND qi.inspection_round = 1
+                  AND qi.result IN ('P','F') AND qi.inspection_time &gt;= #{start} AND qi.inspection_time &lt;= #{now}
+                <if test="userId != null">AND wo.assignee_user_id = #{userId}</if>) AS first_pass_rate
+        FROM mes_factory f
+        WHERE f.status = '0'
+        <if test="factoryId != null">AND f.factory_id = #{factoryId}</if>
+        <if test="unitId != null">
+            AND EXISTS (SELECT 1 FROM base_work_unit selected WHERE selected.unit_id = #{unitId}
+                AND selected.factory_id = f.factory_id)
+        </if>
+        <if test="userId != null">
+            AND EXISTS (SELECT 1 FROM pro_work_order own_order
+                JOIN base_work_unit own_unit ON own_unit.unit_id = own_order.work_unit_id
+                WHERE own_unit.factory_id = f.factory_id AND own_order.assignee_user_id = #{userId})
+        </if>
+        ORDER BY f.factory_name
     </select>
 </mapper>

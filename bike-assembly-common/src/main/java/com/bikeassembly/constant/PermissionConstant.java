@@ -48,6 +48,9 @@ public final class PermissionConstant {
     // ==================== 库存查询 ====================
     public static final String APP_INVENTORY_VIEW = "app:inventory:view";
 
+    // ==================== AI 助手 ====================
+    public static final String APP_AI_VIEW = "app:ai:view";
+
     // ==================== 管理端 ====================
     public static final String ADMIN_USER_VIEW = "admin:user:view";
     public static final String ADMIN_USER_MANAGE = "admin:user:manage";

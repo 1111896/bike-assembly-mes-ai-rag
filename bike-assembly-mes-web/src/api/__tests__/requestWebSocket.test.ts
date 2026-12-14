@@ -19,10 +19,10 @@ let rejectResponse: (error: unknown) => Promise<unknown>
 beforeEach(async () => {
   vi.resetModules()
   vi.clearAllMocks()
-  localStorage.clear()
+  sessionStorage.clear()
   window.history.replaceState({}, '', '/login')
-  localStorage.setItem('token', 'expired')
-  localStorage.setItem('userInfo', '{}')
+  sessionStorage.setItem('token', 'expired')
+  sessionStorage.setItem('userInfo', '{}')
   vi.stubEnv('VITE_API_BASE_URL', 'http://localhost:8080')
   await import('../request')
   rejectResponse = mocks.responseUse.mock.calls[0]![1]
@@ -37,25 +37,25 @@ describe('HTTP 401 WebSocket cleanup', () => {
     await expect(rejectResponse({ response: { status: 401 }, config: { url: '/admin/list', headers: {} } }))
       .rejects.toThrow('No refresh token')
     expect(disconnect).toHaveBeenCalledTimes(1)
-    expect(localStorage.getItem('token')).toBeNull()
-    expect(localStorage.getItem('userInfo')).toBeNull()
+    expect(sessionStorage.getItem('token')).toBeNull()
+    expect(sessionStorage.getItem('userInfo')).toBeNull()
   })
 
   it('a second 401 after refresh also ends the session', async () => {
     const error = { response: { status: 401 }, config: { url: '/admin/list', _retry: true, headers: {} } }
     await expect(rejectResponse(error)).rejects.toBe(error)
     expect(disconnect).toHaveBeenCalledTimes(1)
-    expect(localStorage.getItem('token')).toBeNull()
+    expect(sessionStorage.getItem('token')).toBeNull()
   })
 
   it('successful access token rotation keeps the active WebSocket', async () => {
-    localStorage.setItem('refreshToken', 'refresh')
+    sessionStorage.setItem('refreshToken', 'refresh')
     mocks.post.mockResolvedValueOnce({ data: { code: 1, data: { accessToken: 'fresh', refreshToken: 'rotated' } } })
     await rejectResponse({ response: { status: 401 }, config: { url: '/admin/list', headers: {} } })
     expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ baseURL: '' }))
     expect(mocks.post).toHaveBeenCalledWith('/admin/user/refresh-token', null, expect.any(Object))
     expect(disconnect).not.toHaveBeenCalled()
-    expect(localStorage.getItem('token')).toBe('fresh')
+    expect(sessionStorage.getItem('token')).toBe('fresh')
     expect(mocks.service).toHaveBeenCalledWith(expect.objectContaining({ headers: { token: 'fresh' } }))
   })
 })

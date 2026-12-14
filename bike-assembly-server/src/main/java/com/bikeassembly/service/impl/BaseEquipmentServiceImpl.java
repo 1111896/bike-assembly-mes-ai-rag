@@ -14,12 +14,14 @@ import com.bikeassembly.mapper.BaseWorkUnitMapper;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.BaseEquipmentService;
 import com.bikeassembly.service.MessageProducerService;
+import com.bikeassembly.service.OutboxPublisher;
 import com.bikeassembly.vo.BaseEquipmentVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 
@@ -38,8 +40,11 @@ public class BaseEquipmentServiceImpl extends ServiceImpl<BaseEquipmentMapper, B
     private BaseWorkUnitMapper baseWorkUnitMapper;
     @Autowired
     private ObjectProvider<MessageProducerService> messageProducerProvider;
+    @Autowired
+    private OutboxPublisher outboxPublisher;
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public BaseEquipmentVO saveEquipment(BaseEquipmentDTO dto) {
         checkEquipmentCodeUnique(dto.getEquipmentCode(), null);
         if (dto.getUnitId() != null) {
@@ -57,6 +62,7 @@ public class BaseEquipmentServiceImpl extends ServiceImpl<BaseEquipmentMapper, B
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public BaseEquipmentVO updateEquipment(Long id, BaseEquipmentDTO dto) {
         BaseEquipment existing = baseEquipmentMapper.selectById(id);
         if (existing == null) {
@@ -76,6 +82,7 @@ public class BaseEquipmentServiceImpl extends ServiceImpl<BaseEquipmentMapper, B
         entity.setEquipmentId(id);
         entity.setRunningStatus(existing.getRunningStatus());
         baseEquipmentMapper.updateById(entity);
+        outboxPublisher.requestGraphRefresh("BASE_EQUIPMENT");
         log.info("修改设备成功：equipmentId={}", id);
 
         BaseEquipment updated = baseEquipmentMapper.selectById(id);
@@ -83,6 +90,7 @@ public class BaseEquipmentServiceImpl extends ServiceImpl<BaseEquipmentMapper, B
     }
 
     @Override
+    @Transactional(readOnly = true)
     public BaseEquipmentVO getEquipmentById(Long id) {
         BaseEquipment entity = baseEquipmentMapper.selectById(id);
         if (entity == null) {
@@ -92,6 +100,7 @@ public class BaseEquipmentServiceImpl extends ServiceImpl<BaseEquipmentMapper, B
     }
 
     @Override
+    @Transactional(readOnly = true)
     public PageResult<BaseEquipmentVO> listEquipments(Long page, Long size, String equipmentCode, String equipmentName) {
         LambdaQueryWrapper<BaseEquipment> wrapper = new LambdaQueryWrapper<>();
         wrapper.like(equipmentCode != null && !equipmentCode.isBlank(), BaseEquipment::getEquipmentCode, equipmentCode)
@@ -105,6 +114,7 @@ public class BaseEquipmentServiceImpl extends ServiceImpl<BaseEquipmentMapper, B
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void deleteEquipment(Long id) {
         BaseEquipment existing = baseEquipmentMapper.selectById(id);
         if (existing == null) {
@@ -117,6 +127,7 @@ public class BaseEquipmentServiceImpl extends ServiceImpl<BaseEquipmentMapper, B
         }
 
         baseEquipmentMapper.deleteById(id);
+        outboxPublisher.requestGraphRefresh("BASE_EQUIPMENT");
         log.info("删除设备成功：equipmentId={}", id);
     }
 

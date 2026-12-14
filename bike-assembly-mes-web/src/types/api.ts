@@ -167,6 +167,9 @@ export interface BaseWorkUnit {
   leader?: string
   status: string
   createTime?: string
+  factoryId?: number | null
+  layoutX?: number | null
+  layoutY?: number | null
 }
 
 // ==================== 库位 ====================

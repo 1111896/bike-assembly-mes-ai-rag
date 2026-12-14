@@ -22,6 +22,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.http.MediaType;
+import com.bikeassembly.annotation.OperLog;
+import com.bikeassembly.service.BomExcelImportService;
 
 @RestController
 @RequestMapping("/admin/base-bom")
@@ -30,6 +34,9 @@ public class BaseBomController {
 
     @Autowired
     private BaseBomService baseBomService;
+
+    @Autowired
+    private BomExcelImportService bomExcelImportService;
 
     @RequirePermission(PermissionConstant.ADMIN_BOM_VIEW)
     @GetMapping("/list")
@@ -66,5 +73,18 @@ public class BaseBomController {
     public Result<Void> delete(@PathVariable Long id) {
         baseBomService.deleteBom(id);
         return Result.success();
+    }
+
+    @RequirePermission(PermissionConstant.ADMIN_BOM_MANAGE)
+    @PostMapping(value = "/import/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Result<BomExcelImportService.Preview> previewImport(@RequestParam("file") MultipartFile file) {
+        return Result.success(bomExcelImportService.preview(file));
+    }
+
+    @RequirePermission(PermissionConstant.ADMIN_BOM_MANAGE)
+    @OperLog(module = "BOM 管理", operType = "Excel 导入")
+    @PostMapping(value = "/import/confirm", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Result<Integer> confirmImport(@RequestParam("file") MultipartFile file) {
+        return Result.success(bomExcelImportService.confirm(file));
     }
 }

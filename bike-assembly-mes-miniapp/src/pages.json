@@ -38,6 +38,20 @@
       }
     },
     {
+      "path": "pages/home-preferences/index",
+      "style": {
+        "navigationBarTitleText": "个性化工作台",
+        "navigationStyle": "default"
+      }
+    },
+    {
+      "path": "pages/ai/index",
+      "style": {
+        "navigationBarTitleText": "AI 助手",
+        "navigationStyle": "default"
+      }
+    },
+    {
       "path": "pages/work-order/index",
       "style": {
         "navigationBarTitleText": "我的工单",

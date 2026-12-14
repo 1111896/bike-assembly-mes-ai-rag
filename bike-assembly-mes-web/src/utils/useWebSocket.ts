@@ -1,4 +1,5 @@
 /** 模块级实时通知连接；业务数据始终通过页面原有 API 查询。 */
+import { authStorage } from '@/utils/authStorage'
 export interface WsMessage {
   bizType: string
   eventType: string
@@ -81,7 +82,7 @@ function clearHeartbeat(): void {
 }
 
 function scheduleReconnect(): void {
-  if (manuallyClosed || reconnectTimer !== null || !localStorage.getItem('token')) return
+  if (manuallyClosed || reconnectTimer !== null || !authStorage.getItem('token')) return
   const delay = Math.min(1000 * 2 ** reconnectAttempts, 30000)
   reconnectAttempts = Math.min(reconnectAttempts + 1, 5)
   reconnectTimer = window.setTimeout(() => {
@@ -101,7 +102,7 @@ function retire(socket: WebSocket): void {
 }
 
 export function connect(): void {
-  const token = localStorage.getItem('token')
+  const token = authStorage.getItem('token')
   if (!token) {
     disconnect()
     return
@@ -127,7 +128,7 @@ export function connect(): void {
     setConnected(true)
     heartbeatTimer = window.setInterval(() => {
       if (ws !== socket || socket.readyState !== WebSocket.OPEN) return
-      if (!localStorage.getItem('token')) {
+      if (!authStorage.getItem('token')) {
         disconnect()
         return
       }

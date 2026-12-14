@@ -42,13 +42,23 @@
 
         <span class="login-kicker">WELCOME BACK</span>
         <h2>登录管理控制台</h2>
-        <p class="login-description">使用账号密码或已注册的人脸模板登录。</p>
+        <p class="login-description">使用账号密码登录，或在服务就绪后启用已注册的人脸模板。</p>
 
         <el-radio-group v-model="authMode" class="auth-modes" size="default">
           <el-radio-button value="password">密码</el-radio-button>
-          <el-radio-button value="account-face">账号 + 人脸</el-radio-button>
-          <el-radio-button value="face">纯人脸</el-radio-button>
+          <el-radio-button value="account-face" :disabled="!faceReady">账号 + 人脸</el-radio-button>
+          <el-radio-button value="face" :disabled="!faceReady">纯人脸</el-radio-button>
         </el-radio-group>
+        <el-alert
+          class="face-readiness"
+          :type="faceReadinessLoading ? 'info' : faceReady && !faceReadiness?.demoMode ? 'success' : 'warning'"
+          :title="faceReadinessLoading ? '正在检查人脸服务' : faceReadiness?.demoMode ? '课程演示 · 阈值未标定' : faceReady ? '人脸登录已就绪' : '人脸登录暂未启用'"
+          :description="faceReadinessLoading
+            ? '正在检查人脸服务。'
+            : (faceReadiness?.reason || '刷脸登录暂不可用，请使用密码登录')"
+          :closable="false"
+          show-icon
+        />
         <el-form
           ref="formRef"
           :model="form"
@@ -71,7 +81,7 @@
           </el-form-item>
           <div v-if="authMode !== 'password'" class="face-capture">
             <el-select
-              v-if="cameraActive && cameraDevices.length > 1"
+              v-if="cameraActive && !loading && cameraDevices.length > 1"
               v-model="selectedCameraId"
               class="camera-select"
               size="small"
@@ -85,19 +95,24 @@
                 :value="device.deviceId"
               />
             </el-select>
-            <video v-if="cameraActive" ref="videoRef" autoplay muted playsinline disablepictureinpicture />
+            <div v-if="cameraActive" class="camera-preview" :style="{ aspectRatio: previewAspect }">
+              <video v-if="cameraActive" ref="videoRef" autoplay muted playsinline disablepictureinpicture />
+              <FaceDetectionOverlay :detection="liveDetection" mirrored />
+            </div>
+            <FaceScanProgress :phase="scanPhase" :captured="captured" :message="scanMessage" />
             <small v-if="cameraActive && activeCameraName">
               {{ activeCameraName }}<span v-if="videoResolution"> · {{ videoResolution }}</span>
             </small>
-            <el-button v-if="!cameraActive" :disabled="loading" @click="startCamera">
+            <el-button v-if="!cameraActive" :disabled="loading || scanPhase === 'prepare'" @click="startCamera()">
               <el-icon><Camera /></el-icon>
-              开启摄像头
+              {{ scanPhase === 'error' ? '重新识别' : '开启摄像头' }}
             </el-button>
-            <el-button v-else type="primary" :loading="loading" @click="captureAndLogin">
+            <el-button v-else type="primary" :loading="loading" :disabled="!liveDetection?.quality" @click="captureAndLogin">
               <el-icon><Camera /></el-icon>
-              拍摄并登录
+              看向摄像头，快速识别
             </el-button>
-            <small>采集照片仅用于本次识别，不会保存在业务服务器。</small>
+            <el-button v-if="cameraActive || loading || scanPhase === 'prepare'" @click="stopCamera">取消采集</el-button>
+            <small v-if="!['error', 'verify', 'success'].includes(scanPhase)">{{ challengeInstruction || liveDetection?.message || '请正视摄像头，等待画面检测合格后完成识别。' }}</small>
           </div>
           <el-form-item class="login-submit-item">
             <el-button v-if="authMode === 'password'" type="primary" native-type="submit" :loading="loading">
@@ -117,20 +132,28 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { Camera } from '@element-plus/icons-vue'
 import axios from 'axios'
 import { useUserStore } from '@/stores/user'
+import { authStorage } from '@/utils/authStorage'
 import { usePermissionStore } from '@/stores/permission'
 import { getCameraAccessErrorMessage } from '@/utils/cameraAccess'
+import { faceRequestError } from '@/utils/facePresentation'
+import FaceScanProgress from '@/components/FaceScanProgress.vue'
+import FaceDetectionOverlay from '@/components/FaceDetectionOverlay.vue'
+import { detectFace, getFaceReadiness, type FaceDetection, type FaceReadiness } from '@/api/face'
 
 const route = useRoute()
 const router = useRouter()
 const formRef = ref<FormInstance>()
 const loading = ref(false)
 const authMode = ref<'password' | 'account-face' | 'face'>('password')
+const faceReadiness = ref<FaceReadiness | null>(null)
+const faceReadinessLoading = ref(true)
+const faceReady = computed(() => faceReadiness.value?.ready === true)
 const videoRef = ref<HTMLVideoElement>()
 const cameraActive = ref(false)
 const cameraDevices = ref<MediaDeviceInfo[]>([])
@@ -143,6 +166,19 @@ const videoResolution = computed(() => {
   const video = videoRef.value
   return video?.videoWidth && video.videoHeight ? `${video.videoWidth} × ${video.videoHeight}` : ''
 })
+const challengeInstruction = ref('')
+const liveDetection = ref<FaceDetection | null>(null)
+const scanPhase = ref<'idle' | 'prepare' | 'detect' | 'capture' | 'verify' | 'success' | 'error'>('idle')
+const scanMessage = ref('')
+const captured = ref(0)
+const previewAspect = ref('4 / 3')
+let detectionTimer = 0
+let detectionPending = false
+let lastDetectionAt = 0
+let cameraGeneration = 0
+let goodPreviews = 0
+let destroyed = false
+let loginAbort: AbortController | null = null
 
 // 与项目种子数据中的演示账号保持一致。
 const form = reactive({ username: 'admin', password: 'Demo@123456' })
@@ -152,31 +188,71 @@ const rules = computed<FormRules>(() => ({
   password: [{ required: authMode.value === 'password', message: '请输入密码', trigger: 'blur' }]
 }))
 
+onMounted(() => { void checkFaceReadiness(); document.addEventListener('visibilitychange', onVisibility) })
+function onVisibility() { if (document.hidden) stopCamera() }
+watch(authMode, () => stopCamera())
+
+async function checkFaceReadiness() {
+  faceReadinessLoading.value = true
+  try {
+    faceReadiness.value = await getFaceReadiness()
+  } catch {
+    faceReadiness.value = null
+  } finally {
+    faceReadinessLoading.value = false
+  }
+}
+
 /**
  * 登录并保存双 Token、用户信息及权限状态。
  */
 async function handleLogin() {
+  if (authMode.value !== 'password') {
+    if (!faceReady.value) return
+    if (cameraActive.value) await captureAndLogin()
+    else await startCamera()
+    return
+  }
   const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) return
   loading.value = true
 
   try {
-    const res = await axios.post('/admin/user/login', form)
-    if (res.data?.code === 1) {
-      await completeLogin(res.data.data)
-    } else {
-      ElMessage.error(res.data?.msg || '登录失败')
+    const res = await axios.post('/admin/user/login', form, { timeout: 15000 })
+    if (typeof res.data?.code !== 'number') {
+      ElMessage.error('登录接口返回异常，请检查当前 MES 访问地址。')
+      return
     }
-  } catch (e: any) {
-    const message = e.response?.data?.msg
-      || (e.code === 'ERR_NETWORK' ? '无法连接 MES 服务，请确认后端已启动。' : '登录失败，请检查账号密码后重试。')
-    ElMessage.error(message)
+    if (res.data.code !== 1) {
+      ElMessage.error(res.data.msg || '账号校验失败，请重试。')
+      return
+    }
+    if (!res.data.data?.accessToken && !res.data.data?.token) {
+      ElMessage.error('登录接口未返回会话信息，请稍后重试。')
+      return
+    }
+    try {
+      await completeLogin(res.data.data)
+    } catch {
+      ElMessage.error('账号已验证，但页面加载失败，请刷新后重试。')
+    }
+  } catch (error: unknown) {
+    if (!axios.isAxiosError(error) || !error.response || error.response.status >= 500) {
+      ElMessage.error('暂时无法连接 MES 登录服务，请稍后重试。')
+    } else if (typeof error.response.data?.msg === 'string' && error.response.data.msg) {
+      ElMessage.error(error.response.data.msg)
+    } else {
+      ElMessage.error('登录请求未通过，请刷新页面后重试。')
+    }
   } finally {
     loading.value = false
   }
 }
 
 async function startCamera(deviceId?: string) {
+  stopCamera()
+  const id = cameraGeneration
+  scanPhase.value = 'prepare'; scanMessage.value = ''; captured.value = 0
   try {
     if (!window.isSecureContext) {
       throw new Error('insecure-context')
@@ -187,19 +263,24 @@ async function startCamera(deviceId?: string) {
     const videoConstraint: MediaTrackConstraints = deviceId
       ? { deviceId: { exact: deviceId } }
       : { facingMode: { ideal: 'user' } }
+    let acquired: MediaStream
     try {
-      cameraStream = await navigator.mediaDevices.getUserMedia({
+      acquired = await navigator.mediaDevices.getUserMedia({
         video: videoConstraint,
         audio: false
       })
     } catch (error: any) {
       if (!['OverconstrainedError', 'NotFoundError'].includes(error?.name)) throw error
-      cameraStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false })
+      if (id !== cameraGeneration || destroyed) return
+      acquired = await navigator.mediaDevices.getUserMedia({ video: true, audio: false })
     }
+    if (id !== cameraGeneration || destroyed) { acquired.getTracks().forEach(track => track.stop()); return }
+    cameraStream = acquired
     const videoTrack = cameraStream.getVideoTracks()[0]
     const settings = videoTrack?.getSettings()
-    cameraDevices.value = (await navigator.mediaDevices.enumerateDevices())
-      .filter(device => device.kind === 'videoinput')
+    const devices = await navigator.mediaDevices.enumerateDevices()
+    if (id !== cameraGeneration || destroyed) return
+    cameraDevices.value = devices.filter(device => device.kind === 'videoinput')
     selectedCameraId.value = settings?.deviceId || cameraDevices.value[0]?.deviceId || ''
     cameraActive.value = true
     await nextTick()
@@ -208,7 +289,15 @@ async function startCamera(deviceId?: string) {
     const frameReady = waitForCameraFrame(video)
     video.srcObject = cameraStream
     await Promise.all([video.play(), frameReady])
+    if (id !== cameraGeneration || destroyed) return
+    previewAspect.value = `${video.videoWidth} / ${video.videoHeight}`
+    scanPhase.value = 'detect'
+    if (authMode.value !== 'password') {
+      liveDetection.value = null
+      detectionTimer = window.setInterval(() => { void checkLiveDetection() }, 1000)
+    }
   } catch (error: any) {
+    if (id !== cameraGeneration || destroyed) return
     stopCamera()
     selectedCameraId.value = ''
     const cameraError = error?.message === 'insecure-context'
@@ -218,7 +307,9 @@ async function startCamera(deviceId?: string) {
         : error?.message === 'camera-frame-timeout' || error?.message === 'camera-video-unavailable'
           ? { name: 'CameraFrameError' }
         : error
-    ElMessage.error(getCameraAccessErrorMessage(cameraError, window.isSecureContext))
+    scanPhase.value = 'error'
+    scanMessage.value = getCameraAccessErrorMessage(cameraError, window.isSecureContext)
+    ElMessage.error(scanMessage.value)
   }
 }
 
@@ -252,45 +343,108 @@ function waitForCameraFrame(video: HTMLVideoElement): Promise<void> {
   })
 }
 
+async function checkLiveDetection() {
+  if (!cameraActive.value || loading.value || detectionPending || Date.now() - lastDetectionAt < 950) return
+  const video = videoRef.value
+  if (!video?.videoWidth || !video.videoHeight) return
+  const id = cameraGeneration
+  detectionPending = true
+  lastDetectionAt = Date.now()
+  const canvas = document.createElement('canvas')
+  canvas.width = 640
+  canvas.height = Math.round(640 * video.videoHeight / video.videoWidth)
+  canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height)
+  try {
+    const result = await detectFace(canvas.toDataURL('image/jpeg', 0.6).split(',')[1])
+    if (id !== cameraGeneration) return
+    liveDetection.value = result
+    goodPreviews = result.quality ? goodPreviews + 1 : 0
+    if (goodPreviews >= 2 && (authMode.value === 'face' || form.username.trim())) void captureAndLogin()
+  } catch (error: any) {
+    if (id !== cameraGeneration) return
+    liveDetection.value = null
+    goodPreviews = 0
+    challengeInstruction.value = error?.message || '实时检测暂不可用'
+  } finally {
+    detectionPending = false
+  }
+}
+
 async function captureAndLogin() {
-  if (!videoRef.value || !cameraActive.value) return
+  if (loading.value || !videoRef.value || !cameraActive.value) return
   if (authMode.value === 'account-face' && !form.username.trim()) {
     ElMessage.warning('请输入用户名')
     return
   }
   const video = videoRef.value
+  if (!liveDetection.value?.quality) {
+    ElMessage.warning(liveDetection.value?.message || '请等待画面检测合格')
+    return
+  }
   if (!video.videoWidth || !video.videoHeight) {
     ElMessage.warning('摄像头画面尚未就绪')
     return
   }
-  const canvas = document.createElement('canvas')
-  canvas.width = video.videoWidth
-  canvas.height = video.videoHeight
-  canvas.getContext('2d')?.drawImage(video, 0, 0)
-  const imageBase64 = canvas.toDataURL('image/jpeg', 0.85).split(',')[1]
+  const id = cameraGeneration
+  const mode = authMode.value
+  const username = form.username.trim()
+  loginAbort = new AbortController()
   loading.value = true
-  stopCamera()
+  scanMessage.value = ''
   try {
+    const challengeResponse = await axios.post('/admin/user/face-challenge', {}, { timeout: 10000, signal: loginAbort.signal })
+    const challenge = challengeResponse.data?.data
+    if (challengeResponse.data?.code !== 1 || !challenge?.challengeId) throw new Error('人脸登录尚未开放，请使用密码登录')
+    if (id !== cameraGeneration) return
+    const frames: string[] = []
+    const capture = () => {
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.min(video.videoWidth, 1280)
+      canvas.height = Math.round(canvas.width * video.videoHeight / video.videoWidth)
+      canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height)
+      return canvas.toDataURL('image/jpeg', 0.85).split(',')[1]
+    }
+    challengeInstruction.value = '正在自动采集，请保持面向摄像头'
+    scanPhase.value = 'capture'; captured.value = 0
+    for (let index = 0; index < 3; index += 1) {
+      if (index > 0) await new Promise(resolve => setTimeout(resolve, 300))
+      if (id !== cameraGeneration || !cameraActive.value) return
+      frames.push(capture())
+      captured.value = frames.length
+    }
+    releaseCamera()
+    scanPhase.value = 'verify'
     const res = await axios.post('/admin/user/face-login', {
-      username: authMode.value === 'face' ? undefined : form.username.trim(),
-      imageBase64
-    })
-    if (res.data?.code === 1) await completeLogin(res.data.data)
-    else ElMessage.error(res.data?.msg || '人脸登录失败')
+      username: mode === 'face' ? undefined : username,
+      challengeId: challenge.challengeId,
+      frames
+    }, { timeout: 15000, signal: loginAbort.signal })
+    if (id !== cameraGeneration || destroyed) return
+    if (res.data?.code !== 1 || (!res.data?.data?.accessToken && !res.data?.data?.token)) throw new Error(res.data?.msg || '人脸登录未完成，请重试')
+    scanPhase.value = 'success'; scanMessage.value = '身份核验通过，正在进入系统。'
+    await nextTick()
+    if (id !== cameraGeneration || destroyed) return
+    await completeLogin(res.data.data)
   } catch (error: any) {
-    const message = error.response?.data?.msg
-      || (error.code === 'ERR_NETWORK' ? '无法连接 MES 服务，请确认后端已启动。' : '人脸登录失败')
-    ElMessage.error(message)
+    if (id !== cameraGeneration || axios.isCancel(error)) return
+    const message = faceRequestError(error, '人脸登录失败')
+    scanPhase.value = 'error'; scanMessage.value = `${message}；可重试或改用密码登录。`
+    ElMessage.error(`${message}；可改用账号密码登录。`)
   } finally {
-    loading.value = false
+    if (id === cameraGeneration) {
+      releaseCamera()
+      loginAbort = null
+      challengeInstruction.value = ''
+      loading.value = false
+    }
   }
 }
 
 async function completeLogin(u: any) {
   const userStore = useUserStore()
   const permissionStore = usePermissionStore()
-  if (u.accessToken) localStorage.setItem('token', u.accessToken)
-  if (u.refreshToken) localStorage.setItem('refreshToken', u.refreshToken)
+  if (u.accessToken) authStorage.setItem('token', u.accessToken)
+  if (u.refreshToken) authStorage.setItem('refreshToken', u.refreshToken)
   userStore.login({
     id: u.id,
     username: u.username,
@@ -311,13 +465,18 @@ async function completeLogin(u: any) {
   await router.replace((route.query.redirect as string) || '/')
 }
 
-function stopCamera() {
+function releaseCamera() {
+  goodPreviews = 0
+  window.clearInterval(detectionTimer)
+  detectionTimer = 0
   cameraStream?.getTracks().forEach(track => track.stop())
   cameraStream = null
   cameraActive.value = false
+  liveDetection.value = null
 }
 
-onBeforeUnmount(stopCamera)
+function stopCamera() { cameraGeneration += 1; loginAbort?.abort(); loginAbort = null; releaseCamera(); loading.value = false; scanPhase.value = 'idle'; scanMessage.value = ''; challengeInstruction.value = '' }
+onBeforeUnmount(() => { destroyed = true; stopCamera(); document.removeEventListener('visibilitychange', onVisibility) })
 </script>
 
 <style scoped lang="scss">
@@ -553,6 +712,10 @@ onBeforeUnmount(stopCamera)
   padding-inline: 8px;
 }
 
+.face-readiness {
+  margin: -8px 0 18px;
+}
+
 .face-capture {
   display: grid;
   justify-items: start;
@@ -561,14 +724,18 @@ onBeforeUnmount(stopCamera)
 }
 
 .face-capture video {
+  display: block;
   width: 100%;
-  max-height: 250px;
-  aspect-ratio: 4 / 3;
-  object-fit: cover;
+  height: 100%;
+  object-fit: contain;
   transform: scaleX(-1);
   background: #101820;
   border-radius: 6px;
 }
+
+.camera-preview { position: relative; width: min(100%, 360px); }
+.face-guide { position: absolute; inset: 12% 25%; border: 3px solid #eab308; border-radius: 48%; pointer-events: none; }
+.face-guide--ready { border-color: #16a34a; }
 
 .camera-select {
   width: 100%;

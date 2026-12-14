@@ -12,10 +12,6 @@
           <div class="stage-top"><span class="stage-number">{{ String(page * 5 + index + 1).padStart(2, '0') }}</span>
             <span class="stage-state"><i :class="{ 'is-warning': stage.abnormal > 0, 'is-idle': !stage.running && !stage.abnormal }" />{{ stage.abnormal ? '需关注' : stage.running ? '作业中' : stage.waiting ? '待检验' : stage.completed === stage.total ? '已完成' : '待流转' }}</span>
           </div>
-          <svg class="station-drawing" viewBox="0 0 180 72" fill="none" aria-hidden="true">
-            <path d="M23 55h134M35 55V30h110v25M45 56v9m90-9v9M55 30V17h70v13M66 17V9h48v8M45 39h14m62 0h14M72 49l13-16 13 16H72Zm13-16h15l11 16M98 49l13-16m-30 0h9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
-            <circle cx="72" cy="49" r="9" stroke="currentColor" stroke-width="1.4" /><circle cx="111" cy="49" r="9" stroke="currentColor" stroke-width="1.4" />
-          </svg>
           <h3 :title="stage.processName">{{ stage.processName }}</h3>
           <div class="stage-figures"><span><b>{{ stage.running }}</b> 作业</span><span><b>{{ stage.waiting }}</b> 待检</span><span :class="{ 'signal-warning': stage.abnormal > 0 }"><b>{{ stage.abnormal }}</b> 异常</span></div>
           <span class="stage-load" aria-hidden="true"><i :style="{ width: `${stage.total ? (stage.completed / stage.total) * 100 : 0}%` }" /></span>

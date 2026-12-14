@@ -34,4 +34,7 @@ public class BaseWorkUnitDTO implements Serializable {
     private String status;
     /** 创建时间 */
     private LocalDateTime createTime;
+    private Long factoryId;
+    private java.math.BigDecimal layoutX;
+    private java.math.BigDecimal layoutY;
 }

@@ -11,6 +11,8 @@ import com.bikeassembly.dto.report.WorkOrderReportDTO;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.result.Result;
 import com.bikeassembly.service.ReportService;
+import com.bikeassembly.service.ReportExcelArtifactWriter;
+import com.bikeassembly.service.ReportArchiveService;
 import com.bikeassembly.vo.report.AndonReportExcelVO;
 import com.bikeassembly.vo.report.AndonReportVO;
 import com.bikeassembly.vo.report.EquipmentRepairReportExcelVO;
@@ -27,6 +29,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import com.bikeassembly.vo.MesReportArchiveVO;
 
 import java.io.IOException;
 import java.net.URLEncoder;
@@ -42,6 +49,10 @@ public class ReportController {
 
     @Autowired
     private ReportService reportService;
+    @Autowired
+    private ReportExcelArtifactWriter artifactWriter;
+    @Autowired
+    private ReportArchiveService archiveService;
 
     // ==================== 工单报表 ====================
 
@@ -55,9 +66,8 @@ public class ReportController {
     @GetMapping("/work-order/export")
     @RequirePermission(PermissionConstant.ADMIN_REPORT_EXPORT)
     public void exportWorkOrder(WorkOrderReportDTO dto, HttpServletResponse response) throws IOException {
-        List<WorkOrderReportExcelVO> excelList = reportService.exportWorkOrderReport(dto);
-        setExcelResponse(response, "生产工单报表_" + today());
-        EasyExcel.write(response.getOutputStream(), WorkOrderReportExcelVO.class).sheet("工单报表").doWrite(excelList);
+        export("work-order", "生产工单报表_" + today() + ".xlsx", dto,
+                "工单报表", WorkOrderReportExcelVO.class, reportService.exportWorkOrderReport(dto), response);
     }
 
     // ==================== 库存报表 ====================
@@ -72,9 +82,8 @@ public class ReportController {
     @GetMapping("/inventory/export")
     @RequirePermission(PermissionConstant.ADMIN_REPORT_EXPORT)
     public void exportInventory(InventoryReportDTO dto, HttpServletResponse response) throws IOException {
-        List<InventoryReportExcelVO> excelList = reportService.exportInventoryReport(dto);
-        setExcelResponse(response, "库存报表_" + today());
-        EasyExcel.write(response.getOutputStream(), InventoryReportExcelVO.class).sheet("库存报表").doWrite(excelList);
+        export("inventory", "库存报表_" + today() + ".xlsx", dto,
+                "库存报表", InventoryReportExcelVO.class, reportService.exportInventoryReport(dto), response);
     }
 
     // ==================== 质检报表 ====================
@@ -89,9 +98,8 @@ public class ReportController {
     @GetMapping("/quality/export")
     @RequirePermission(PermissionConstant.ADMIN_REPORT_EXPORT)
     public void exportQuality(QualityReportDTO dto, HttpServletResponse response) throws IOException {
-        List<QualityReportExcelVO> excelList = reportService.exportQualityReport(dto);
-        setExcelResponse(response, "质检报表_" + today());
-        EasyExcel.write(response.getOutputStream(), QualityReportExcelVO.class).sheet("质检报表").doWrite(excelList);
+        export("quality", "质检报表_" + today() + ".xlsx", dto,
+                "质检报表", QualityReportExcelVO.class, reportService.exportQualityReport(dto), response);
     }
 
     // ==================== 设备维修报表 ====================
@@ -106,9 +114,8 @@ public class ReportController {
     @GetMapping("/equipment-repair/export")
     @RequirePermission(PermissionConstant.ADMIN_REPORT_EXPORT)
     public void exportEquipmentRepair(EquipmentRepairReportDTO dto, HttpServletResponse response) throws IOException {
-        List<EquipmentRepairReportExcelVO> excelList = reportService.exportEquipmentRepairReport(dto);
-        setExcelResponse(response, "设备维修报表_" + today());
-        EasyExcel.write(response.getOutputStream(), EquipmentRepairReportExcelVO.class).sheet("维修报表").doWrite(excelList);
+        export("equipment-repair", "设备维修报表_" + today() + ".xlsx", dto,
+                "维修报表", EquipmentRepairReportExcelVO.class, reportService.exportEquipmentRepairReport(dto), response);
     }
 
     // ==================== 安灯告警报表 ====================
@@ -123,9 +130,27 @@ public class ReportController {
     @GetMapping("/andon/export")
     @RequirePermission(PermissionConstant.ADMIN_REPORT_EXPORT)
     public void exportAndon(AndonReportDTO dto, HttpServletResponse response) throws IOException {
-        List<AndonReportExcelVO> excelList = reportService.exportAndonReport(dto);
-        setExcelResponse(response, "安灯告警报表_" + today());
-        EasyExcel.write(response.getOutputStream(), AndonReportExcelVO.class).sheet("安灯告警报表").doWrite(excelList);
+        export("andon", "安灯告警报表_" + today() + ".xlsx", dto,
+                "安灯告警报表", AndonReportExcelVO.class, reportService.exportAndonReport(dto), response);
+    }
+
+    @GetMapping("/archives")
+    @RequirePermission(PermissionConstant.ADMIN_REPORT_EXPORT)
+    public Result<List<MesReportArchiveVO>> listArchives() {
+        return Result.success(archiveService.listMine());
+    }
+
+    @GetMapping("/archives/{archiveId}/download")
+    @RequirePermission(PermissionConstant.ADMIN_REPORT_EXPORT)
+    public ResponseEntity<byte[]> downloadArchive(@PathVariable Long archiveId) {
+        ReportArchiveService.Download download = archiveService.download(archiveId);
+        String encoded = URLEncoder.encode(download.fileName(), StandardCharsets.UTF_8).replace("+", "%20");
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + encoded)
+                .header("X-Report-SHA256", java.util.HexFormat.of().formatHex(sha256(download.content())))
+                .contentLength(download.content().length)
+                .body(download.content());
     }
 
     // ==================== 工具方法 ====================
@@ -139,5 +164,29 @@ public class ReportController {
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         String encoded = URLEncoder.encode(fileName, StandardCharsets.UTF_8).replace("+", "%20");
         response.setHeader("Content-Disposition", "attachment;filename=" + encoded + ".xlsx");
+    }
+
+    private <T> void export(String type, String fileName, Object filters, String sheet,
+                            Class<T> rowType, List<T> rows, HttpServletResponse response) throws IOException {
+        byte[] content = artifactWriter.write(sheet, rowType, rows);
+        try {
+            archiveService.archive(type, fileName, filters, content);
+        } catch (RuntimeException archiveFailure) {
+            // Keep the existing synchronous download available if the archive service is temporarily down.
+            log.error("即时报表可生成，但历史归档失败：type={}, error={}", type, archiveFailure.toString());
+        }
+        response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        String encoded = URLEncoder.encode(fileName, StandardCharsets.UTF_8).replace("+", "%20");
+        response.setHeader("Content-Disposition", "attachment;filename=" + encoded);
+        response.setHeader("X-Report-SHA256", java.util.HexFormat.of().formatHex(sha256(content)));
+        response.setHeader("X-Report-Size", Integer.toString(content.length));
+        response.setContentLength(content.length);
+        response.getOutputStream().write(content);
+    }
+
+    private static byte[] sha256(byte[] content) {
+        try { return java.security.MessageDigest.getInstance("SHA-256").digest(content); }
+        catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
     }
 }

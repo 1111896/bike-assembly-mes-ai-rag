@@ -10,6 +10,8 @@ import com.bikeassembly.ws.WsMessageDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.amqp.support.AmqpHeaders;
+import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -36,14 +38,14 @@ public class WorkOrderMessageListener {
     private final WebSocketNotifier webSocketNotifier;
 
     @RabbitListener(queues = MessageQueueConstant.WORK_ORDER_QUEUE)
-    public void handleWorkOrderMessage(WorkOrderMessageDTO message) {
+    public void handleWorkOrderMessage(WorkOrderMessageDTO message, @Header(value = AmqpHeaders.CORRELATION_ID, required = false) String eventId) {
         log.info(">>> [工单消息] 收到消息: workOrderId={}, orderNo={}, eventType={}, planQty={}, time={}",
                 message.getWorkOrderId(),
                 message.getOrderNo(),
                 message.getEventType(),
                 message.getPlanQty(),
                 message.getCreateTime());
-        boolean first = consumeLogService.tryConsume("WORK_ORDER", message.getWorkOrderId(),
+        boolean first = consumeLogService.tryConsume(eventId, "WORK_ORDER", message.getWorkOrderId(),
                 message.getWorkOrderId(), message.getEventType(), message.getCreateTime(), message);
         if (!first) {
             log.debug("重复工单消息，跳过业务处理: workOrderId={}, eventType={}",

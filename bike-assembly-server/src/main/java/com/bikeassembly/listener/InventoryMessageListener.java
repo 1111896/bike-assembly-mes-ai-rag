@@ -10,6 +10,8 @@ import com.bikeassembly.ws.WsMessageDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.amqp.support.AmqpHeaders;
+import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -35,7 +37,7 @@ public class InventoryMessageListener {
     private final WebSocketNotifier webSocketNotifier;
 
     @RabbitListener(queues = MessageQueueConstant.INVENTORY_QUEUE)
-    public void handleInventoryMessage(InventoryMessageDTO message) {
+    public void handleInventoryMessage(InventoryMessageDTO message, @Header(value = AmqpHeaders.CORRELATION_ID, required = false) String eventId) {
         log.info(">>> [库存消息] 收到消息: inventoryId={}, itemId={}, locationId={}, quantity={}, eventType={}, time={}",
                 message.getInventoryId(),
                 message.getItemId(),
@@ -43,7 +45,7 @@ public class InventoryMessageListener {
                 message.getQuantity(),
                 message.getEventType(),
                 message.getCreateTime());
-        boolean first = consumeLogService.tryConsume("INVENTORY", message.getInventoryId(), null,
+        boolean first = consumeLogService.tryConsume(eventId, "INVENTORY", message.getInventoryId(), null,
                 message.getEventType(), message.getCreateTime(), message);
         if (!first) {
             log.debug("重复库存消息，跳过业务处理: inventoryId={}, eventType={}",

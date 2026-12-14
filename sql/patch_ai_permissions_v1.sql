@@ -9,7 +9,9 @@ VALUES
     (1602, 1601, '知识库管理', NULL, NULL, NULL, '0', '0', NULL,
      'admin:ai:knowledge-manage', 'F', 1, '0'),
     (1603, 1601, '确认排产建议', NULL, NULL, NULL, '0', '0', NULL,
-     'admin:ai:plan-confirm', 'F', 2, '0')
+     'admin:ai:plan-confirm', 'F', 2, '0'),
+    (1604, 1601, 'GraphRAG 图谱', 'graph', 'ai/graph', 'Share', '1', '1', NULL,
+     'admin:ai:view', 'C', 3, '0')
 ON DUPLICATE KEY UPDATE
     menu_name = VALUES(menu_name),
     path = VALUES(path),
@@ -29,6 +31,18 @@ JOIN sys_menu m ON m.perms IN (
     'admin:ai:view', 'admin:ai:knowledge-manage', 'admin:ai:plan-confirm'
 )
 WHERE r.role_key IN ('admin', 'planner')
+  AND NOT EXISTS (
+      SELECT 1 FROM sys_role_menu rm
+      WHERE rm.role_id = r.role_id AND rm.menu_id = m.menu_id
+  );
+
+-- Demo users may open the AI workbench and chat. Knowledge management and plan
+-- confirmation remain separate permissions and are not granted here.
+INSERT INTO sys_role_menu (role_id, menu_id)
+SELECT r.role_id, m.menu_id
+FROM sys_role r
+JOIN sys_menu m ON m.menu_id = 1601 AND m.status = '0'
+WHERE r.role_key IN ('operator', 'inspector')
   AND NOT EXISTS (
       SELECT 1 FROM sys_role_menu rm
       WHERE rm.role_id = r.role_id AND rm.menu_id = m.menu_id

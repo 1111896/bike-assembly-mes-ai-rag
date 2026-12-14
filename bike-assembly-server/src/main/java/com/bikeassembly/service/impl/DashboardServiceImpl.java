@@ -5,6 +5,7 @@ import com.bikeassembly.service.DashboardService;
 import com.bikeassembly.vo.DashboardVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 生产运营看板服务实现：调用真实 SQL 聚合。
@@ -16,6 +17,7 @@ public class DashboardServiceImpl implements DashboardService {
     private final DashboardMapper dashboardMapper;
 
     @Override
+    @Transactional(readOnly = true)
     public DashboardVO overview() {
         return DashboardVO.builder()
                 .userCount(dashboardMapper.countUsers())

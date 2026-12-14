@@ -67,6 +67,9 @@ public abstract class AbstractMySqlContainerIntegrationTest {
                 if (!schemaInitialized) {
                     System.out.println("[IT Base] Initializing shared MySQL schema...");
                     executeSql("sql/init_database.sql");
+                    executeSql("sql/patch_ai_workbench.sql");
+                    executeSql("sql/patch_ai_workbench_v2.sql");
+                    executeSql("sql/patch_ai_tasks.sql");
                     schemaInitialized = true;
                     System.out.println("[IT Base] Schema ready (database=" + MYSQL.getDatabaseName() + ")");
                 }
@@ -115,7 +118,7 @@ public abstract class AbstractMySqlContainerIntegrationTest {
 
     // ==================== SQL 执行工具 ====================
 
-    static void executeSql(String resourcePath) throws Exception {
+    protected static void executeSql(String resourcePath) throws Exception {
         Path sqlFile = resolveSqlPath(resourcePath);
         System.out.println("[IT Base] Executing: " + sqlFile.getFileName() + " (" + Files.size(sqlFile) + " bytes)");
         MountableFile mf = MountableFile.forHostPath(sqlFile);

@@ -1,58 +1,11 @@
 # ============================================================
 # 一键部署：MySQL + RabbitMQ + Redis + PGVector + BGE-M3 + 后端 + Web 管理端
 # 用法：
-#   docker compose --profile pgvector --profile local-embedding-cpu --profile local-chat --profile graphrag up -d --build
+#   docker compose --profile pgvector --profile graphrag up -d --build
 #   Web 管理端 http://localhost:8081   后端 http://localhost:8080
 # 首次启动会自动执行 sql/init_database.sql 与 sql/dev_seed_full.sql
 # ============================================================
 services:
-  chat-model:
-    image: ${LOCAL_CHAT_IMAGE:-vllm/vllm-openai:v0.32.0}
-    profiles: ["local-chat"]
-    restart: unless-stopped
-    command:
-      - "--model"
-      - "${LOCAL_CHAT_MODEL_PATH:-/models/qwen3-4b-awq}"
-      - "--served-model-name"
-      - "${LOCAL_CHAT_MODEL:-Eslzzyl/Qwen3-4B-Instruct-2507-AWQ}"
-      - "--quantization"
-      - "awq"
-      - "--dtype"
-      - "half"
-      - "--max-model-len"
-      - "${LOCAL_CHAT_MAX_MODEL_LEN:-4096}"
-      - "--gpu-memory-utilization"
-      - "${LOCAL_CHAT_GPU_MEMORY_UTILIZATION:-0.42}"
-      - "--api-key"
-      - "${AI_OPENAI_API_KEY:-local-chat-key}"
-    environment:
-      HF_HOME: /root/.cache/huggingface
-    volumes:
-      - type: bind
-        source: ${LOCAL_CHAT_MODEL_PATH_HOST:-./models/qwen3-4b-awq}
-        target: /models/qwen3-4b-awq
-        read_only: true
-      - type: bind
-        source: ${LOCAL_CHAT_CACHE_PATH:-./.cache/huggingface}
-        target: /root/.cache/huggingface
-        bind:
-          create_host_path: true
-    ports:
-      - "127.0.0.1:${LOCAL_CHAT_PORT:-8002}:8000"
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
-      interval: 15s
-      timeout: 5s
-      retries: 60
-      start_period: 180s
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1
-              capabilities: [gpu]
-
   embedding:
     image: ${LOCAL_EMBEDDING_IMAGE:-vllm/vllm-openai:v0.32.0}
     profiles: ["local-embedding"]
@@ -109,6 +62,8 @@ services:
   embedding-cpu:
     build:
       context: ./embedding-cpu
+      args:
+        PIP_INDEX_URL: ${LOCAL_EMBEDDING_PIP_INDEX_URL:-https://pypi.org/simple}
     profiles: ["local-embedding-cpu"]
     restart: unless-stopped
     environment:
@@ -135,15 +90,18 @@ services:
   face:
     build:
       context: ./face-service
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
     profiles: ["local-face"]
     restart: unless-stopped
     environment:
       FACE_DETECTOR_MODEL: /models/face_detection_yunet_2023mar.onnx
       FACE_RECOGNIZER_MODEL: /models/face_recognition_sface_2021dec.onnx
       FACE_ANTISPOOF_MODEL: /models/minifasnet_v2.onnx
-      FACE_ANTISPOOF_REAL_CLASS_INDEX: ${FACE_ANTISPOOF_REAL_CLASS_INDEX:--1}
+      FACE_ANTISPOOF_REAL_CLASS_INDEX: ${FACE_ANTISPOOF_REAL_CLASS_INDEX:-1}
       FACE_ANTISPOOF_INPUT_SIZE: ${FACE_ANTISPOOF_INPUT_SIZE:-80}
       FACE_ANTISPOOF_THRESHOLD: ${FACE_ANTISPOOF_THRESHOLD:-0.80}
+      FACE_ANTISPOOF_CROP_SCALE: ${FACE_ANTISPOOF_CROP_SCALE:-2.7}
       FACE_MAX_IMAGE_BYTES: ${FACE_MAX_IMAGE_BYTES:-4194304}
     volumes:
       - type: bind
@@ -167,11 +125,19 @@ services:
       MYSQL_DATABASE: bike_assembly_mes
     volumes:
       - mysql-data:/var/lib/mysql
+      - ./sql/patch_face_auth_v2.sql:/docker-entrypoint-initdb.d/10-patch_face_auth_v2.sql:ro
+      - ./sql/patch_face_privacy_events.sql:/docker-entrypoint-initdb.d/12-patch_face_privacy_events.sql:ro
+      - ./sql/patch_user_home_preference.sql:/docker-entrypoint-initdb.d/11-patch_user_home_preference.sql:ro
       - ./sql/init_database.sql:/docker-entrypoint-initdb.d/01-init_database.sql:ro
       - ./sql/dev_seed_full.sql:/docker-entrypoint-initdb.d/02-dev_seed_full.sql:ro
       - ./sql/patch_ai_reliability_v1.sql:/docker-entrypoint-initdb.d/03-patch_ai_reliability_v1.sql:ro
       - ./sql/patch_ai_permissions_v1.sql:/docker-entrypoint-initdb.d/04-patch_ai_permissions_v1.sql:ro
       - ./sql/patch_ai_phase2.sql:/docker-entrypoint-initdb.d/05-patch_ai_phase2.sql:ro
+      - ./sql/patch_ai_llm_settings.sql:/docker-entrypoint-initdb.d/06-patch_ai_llm_settings.sql:ro
+      - ./sql/patch_ai_knowledge_tasks.sql:/docker-entrypoint-initdb.d/07-patch_ai_knowledge_tasks.sql:ro
+      - ./sql/patch_ai_workbench.sql:/docker-entrypoint-initdb.d/08-patch_ai_workbench.sql:ro
+      - ./sql/patch_ai_workbench_v2.sql:/docker-entrypoint-initdb.d/09-patch_ai_workbench_v2.sql:ro
+      - ./sql/patch_ai_tasks.sql:/docker-entrypoint-initdb.d/10-patch_ai_tasks.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p${MYSQL_PASSWORD:-123456}"]
       interval: 10s
@@ -212,6 +178,7 @@ services:
       POSTGRES_PASSWORD: ${PGVECTOR_PASSWORD:-mes123456}
     volumes:
       - pgvector-data:/var/lib/postgresql/data
+      - ./sql/patch_face_vectors_pg.sql:/docker-entrypoint-initdb.d/10-face_vectors.sql:ro
     ports:
       - "${PGVECTOR_PORT:-5432}:5432"
     healthcheck:
@@ -228,7 +195,6 @@ services:
       NEO4J_AUTH: ${AI_NEO4J_USERNAME:-neo4j}/${AI_NEO4J_PASSWORD:-local-change-this-neo4j-password}
       NEO4J_server_memory_heap_initial__size: ${AI_NEO4J_HEAP_INITIAL:-256m}
       NEO4J_server_memory_heap_max__size: ${AI_NEO4J_HEAP_MAX:-512m}
-      NEO4J_server_memory_pagecache_size: ${AI_NEO4J_PAGECACHE:-512m}
     volumes:
       - neo4j-data:/data
     ports:
@@ -242,7 +208,10 @@ services:
       start_period: 45s
 
   backend:
-    build: .
+    build:
+      context: .
+      args:
+        MAVEN_MIRROR_URL: ${MAVEN_MIRROR_URL:-}
     restart: unless-stopped
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
@@ -263,24 +232,34 @@ services:
       RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
       APP_RABBITMQ_ENABLED: ${APP_RABBITMQ_ENABLED:-true}
       JWT_ADMIN_SECRET: ${JWT_ADMIN_SECRET:-replace-with-random-secret-0123456789abcdef}
+      AI_LLM_SETTINGS_SECRET: ${AI_LLM_SETTINGS_SECRET:-}
       JWT_APP_SECRET: ${JWT_APP_SECRET:-replace-with-random-secret-0123456789fedcba}
       WECHAT_APP_ID: ${WECHAT_APP_ID:-}
       WECHAT_APP_SECRET: ${WECHAT_APP_SECRET:-}
-      # Compose reads .env, not application-dev.yml. Keep model credentials
-      # in the local .env or inject them into the Docker environment.
-      AI_OPENAI_BASE_URL: ${AI_OPENAI_BASE_URL:-http://chat-model:8000/v1}
-      AI_OPENAI_API_KEY: ${AI_OPENAI_API_KEY:-local-disabled-key}
-      AI_CHAT_MODEL: ${AI_CHAT_MODEL:-Eslzzyl/Qwen3-4B-Instruct-2507-AWQ}
-      AI_EMBEDDING_BASE_URL: ${AI_EMBEDDING_BASE_URL:-http://embedding-cpu:8000/v1}
-      AI_EMBEDDING_API_KEY: ${AI_EMBEDDING_API_KEY:-local-embedding-key}
-      AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-BAAI/bge-m3}
-      AI_TEMPERATURE: ${AI_TEMPERATURE:-0.3}
-      AI_MAX_TOKENS: ${AI_MAX_TOKENS:-2048}
+      # Embeddings run locally; the admin-managed LLM config is encrypted in MySQL.
+      # Environment values remain available as deployment bootstrap defaults.
+      AI_EMBEDDING_BASE_URL: ${AI_EMBEDDING_BASE_URL:-http://host.docker.internal:11434/v1}
+      AI_EMBEDDING_API_KEY: ${AI_EMBEDDING_API_KEY:-ollama}
+      AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-bge-m3}
+      AI_CLOUD_ENABLED: ${AI_CLOUD_ENABLED:-true}
+      AI_CLOUD_BASE_URL: ${AI_CLOUD_BASE_URL:-${AI_OPENAI_BASE_URL:-}}
+      AI_CLOUD_API_KEY: ${AI_CLOUD_API_KEY:-${AI_OPENAI_API_KEY:-}}
+      AI_CLOUD_MODEL: ${AI_CLOUD_MODEL:-${AI_CHAT_MODEL:-}}
+      AI_LOCAL_CHAT_ENABLED: ${AI_LOCAL_CHAT_ENABLED:-false}
+      AI_LOCAL_CHAT_BASE_URL: ${AI_LOCAL_CHAT_BASE_URL:-}
+      AI_LOCAL_CHAT_API_KEY: ${AI_LOCAL_CHAT_API_KEY:-}
+      AI_LOCAL_CHAT_MODEL: ${AI_LOCAL_CHAT_MODEL:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-${AI_CLOUD_API_KEY:-${AI_OPENAI_API_KEY:-}}}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-${AI_CLOUD_BASE_URL:-${AI_OPENAI_BASE_URL:-}}}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-${AI_CLOUD_MODEL:-${AI_CHAT_MODEL:-}}}
+      AI_MAX_TOKENS: ${AI_MAX_TOKENS:-1200}
       AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-120}
       AI_REASONING_EFFORT: ${AI_REASONING_EFFORT:-medium}
       AI_CONTEXT_MAX_CHARS: ${AI_CONTEXT_MAX_CHARS:-12000}
       AI_RAG_MIN_SIMILARITY: ${AI_RAG_MIN_SIMILARITY:-0.70}
-      AI_KNOWLEDGE_PATH: ${AI_KNOWLEDGE_PATH:-docs}
+      SPRING_AI_RETRY_MAX_ATTEMPTS: ${AI_EMBEDDING_MAX_ATTEMPTS:-1}
+      AI_KNOWLEDGE_PATH: ${AI_KNOWLEDGE_PATH:-.}
+      AI_KNOWLEDGE_CURATED_ROOTS: ${AI_KNOWLEDGE_CURATED_ROOTS:-true}
       AI_PUBLIC_KNOWLEDGE_UPLOAD_PATH: ${AI_PUBLIC_KNOWLEDGE_UPLOAD_PATH:-/app/data/ai/public-uploads}
       AI_PRIVATE_KNOWLEDGE_PATH: ${AI_PRIVATE_KNOWLEDGE_PATH:-/app/data/ai/private}
       AI_NEO4J_ENABLED: ${AI_NEO4J_ENABLED:-false}
@@ -288,9 +267,12 @@ services:
       AI_NEO4J_USERNAME: ${AI_NEO4J_USERNAME:-neo4j}
       AI_NEO4J_PASSWORD: ${AI_NEO4J_PASSWORD:-}
       FACE_SERVICE_URL: ${FACE_SERVICE_URL:-http://face:8092}
+      FACE_VECTOR_ENABLED: ${FACE_VECTOR_ENABLED:-false}
       FACE_TEMPLATE_ENCRYPTION_KEY: ${FACE_TEMPLATE_ENCRYPTION_KEY:-}
       FACE_MATCH_THRESHOLD: ${FACE_MATCH_THRESHOLD:-0.42}
       FACE_AMBIGUITY_MARGIN: ${FACE_AMBIGUITY_MARGIN:-0.06}
+      FACE_THRESHOLD_CALIBRATED: ${FACE_THRESHOLD_CALIBRATED:-false}
+      FACE_DEMO_MODE: ${FACE_DEMO_MODE:-false}
       AI_PGVECTOR_ENABLED: ${AI_PGVECTOR_ENABLED:-false}
       AI_PGVECTOR_DIMENSIONS: ${AI_PGVECTOR_DIMENSIONS:-1024}
       AI_PGVECTOR_TABLE: ${AI_PGVECTOR_TABLE:-vector_store_bge_m3_1024}
@@ -300,9 +282,10 @@ services:
       AI_PGVECTOR_INITIALIZE_SCHEMA: ${AI_PGVECTOR_INITIALIZE_SCHEMA:-true}
       AI_PGVECTOR_SCHEMA_VALIDATION: ${AI_PGVECTOR_SCHEMA_VALIDATION:-false}
       # Keep browser and WebSocket origins aligned with the published web port.
-      BIKE_CORS_ALLOWED_ORIGINS: ${BIKE_CORS_ALLOWED_ORIGINS:-http://localhost:8081},http://localhost:${WEB_PORT:-8081},http://127.0.0.1:${WEB_PORT:-8081}
+      BIKE_CORS_ALLOWED_ORIGINS: ${BIKE_CORS_ALLOWED_ORIGINS:-http://localhost:8081},http://localhost:${WEB_PORT:-8081},http://127.0.0.1:${WEB_PORT:-8081},http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174
     volumes:
       - ./docs:/app/docs:ro
+      - ./README.md:/app/README.md:ro
       - public-ai-files:/app/data/ai/public-uploads
       - private-ai-files:/app/data/ai/private
     ports:
@@ -326,6 +309,9 @@ services:
       context: ./bike-assembly-mes-web
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
+        VITE_AMAP_KEY: ${VITE_AMAP_KEY:-}
+    environment:
+      AMAP_SECURITY_JS_CODE: ${AMAP_SECURITY_JS_CODE:-}
     restart: unless-stopped
     ports:
       - "${WEB_PORT:-8081}:80"

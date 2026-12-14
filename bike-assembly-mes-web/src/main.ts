@@ -9,6 +9,7 @@ import App from './App.vue'
 import router from './router'
 import { permission } from './directives/permission'
 import './styles/index.scss'
+import './styles/ai-theme.scss'
 
 const app = createApp(App)
 

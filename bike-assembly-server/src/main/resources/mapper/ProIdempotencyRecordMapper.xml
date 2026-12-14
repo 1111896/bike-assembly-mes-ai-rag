@@ -13,7 +13,7 @@
             response_code = NULL, response_data = NULL, business_id = NULL
         WHERE id = #{id} AND process_status = #{expectedStatus}
           AND (process_status = '2' OR
-               (process_status = '0' AND COALESCE(updated_at, create_time) &lt; #{cutoff}))
+               (process_status = '0' AND COALESCE(updated_at, create_time) &lt; DATE_SUB(NOW(), INTERVAL #{timeoutMinutes} MINUTE)))
     </update>
 
     <!--

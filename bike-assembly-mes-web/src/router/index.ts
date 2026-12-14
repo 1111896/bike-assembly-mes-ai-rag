@@ -2,6 +2,7 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import Layout from '@/layout/index.vue'
 import { usePermissionStore } from '@/stores/permission'
 import { useUserStore } from '@/stores/user'
+import { authStorage } from '@/utils/authStorage'
 
 // ==================== 静态基础路由 ====================
 
@@ -72,7 +73,7 @@ const SECURITY_PAGES = ['/change-password']
 
 function getSecurityState(): { mustChangePassword: boolean; passwordExpired: boolean } {
   try {
-    const raw = localStorage.getItem('userInfo')
+    const raw = authStorage.getItem('userInfo')
     if (raw) {
       const info = JSON.parse(raw)
       return {
@@ -87,7 +88,7 @@ function getSecurityState(): { mustChangePassword: boolean; passwordExpired: boo
 }
 
 router.beforeEach(async (to) => {
-  const token = localStorage.getItem('token')
+  const token = authStorage.getItem('token')
 
   // ===== 1. 访问登录页 =====
   if (to.path === '/login') {

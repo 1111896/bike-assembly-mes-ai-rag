@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>自行车组装 MES 工程实训一</title>
+  <style>
+    @page { size: A3 landscape; margin: 0; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 420mm; height: 297mm; }
+    body { font-family: "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; color: #182b35; background: #f3f6f5; }
+    .poster { width: 420mm; height: 297mm; padding: 13mm 15mm; display: grid; grid-template-rows: 39mm 34mm 1fr 28mm; gap: 5mm; overflow: hidden; }
+    header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1.2mm solid #e06b4f; padding-bottom: 5mm; }
+    h1 { font-size: 29pt; line-height: 1.15; margin: 0 0 2mm; letter-spacing: 0; }
+    .subtitle { font-size: 13pt; color: #53656b; }
+    .tag { background: #147d78; color: white; padding: 3mm 5mm; font-weight: 700; font-size: 12pt; }
+    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4mm; }
+    .metric { border-left: 1.4mm solid #147d78; padding: 2mm 4mm; background: white; }
+    .metric:nth-child(2) { border-color: #e06b4f; }
+    .metric:nth-child(3) { border-color: #6a8e3a; }
+    .metric:nth-child(4) { border-color: #d7a52d; }
+    .metric strong { display: block; font-size: 17pt; margin-bottom: 1mm; }
+    .metric span { font-size: 10pt; color: #5d6b70; }
+    main { display: grid; grid-template-columns: 1.16fr 0.84fr; gap: 8mm; min-height: 0; }
+    h2 { font-size: 15pt; margin: 0 0 3mm; padding-bottom: 2mm; border-bottom: 0.5mm solid #cad5d3; }
+    .architecture { display: flex; flex-direction: column; gap: 3mm; }
+    .flow { display: grid; grid-template-columns: 1fr 13mm 1.35fr 13mm 1fr; align-items: stretch; gap: 2mm; }
+    .node { background: white; border: 0.4mm solid #d7e0de; padding: 3mm; min-height: 19mm; }
+    .node b { display: block; font-size: 10.5pt; margin-bottom: 1mm; }
+    .node small { color: #607177; font-size: 8.5pt; line-height: 1.35; }
+    .arrow { align-self: center; text-align: center; color: #147d78; font-size: 18pt; font-weight: bold; }
+    .stack { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2mm; }
+    .stack .node { min-height: 18mm; }
+    .data-line { border-left: 1mm dashed #d7a52d; padding: 2mm 3mm; color: #5c4b22; font-size: 9pt; background: #fff9e8; }
+    .right { display: flex; flex-direction: column; gap: 4mm; }
+    .timeline { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2mm 4mm; }
+    .week { border-left: 1mm solid #147d78; padding: 1mm 3mm; }
+    .week b { font-size: 10pt; }
+    .week p { font-size: 8.5pt; color: #5d6b70; margin: 1mm 0 0; line-height: 1.35; }
+    .accept { font-size: 9pt; line-height: 1.55; padding: 2mm 3mm; background: #e8f2ef; }
+    .accept strong { color: #126761; }
+    footer { border-top: 0.5mm solid #cad5d3; display: flex; justify-content: space-between; align-items: center; color: #53656b; font-size: 9pt; }
+    footer b { color: #182b35; }
+    @media screen {
+      body { margin: 12px auto; box-shadow: 0 8px 36px #23343a33; }
+    }
+    @media print { body { background: white; } }
+  </style>
+</head>
+<body>
+  <article class="poster">
+    <header>
+      <div>
+        <h1>自行车组装 MES 工程实训一</h1>
+        <div class="subtitle">从单体制造执行系统到可观测、可扩展的车间数字化平台</div>
+      </div>
+      <div class="tag">阶段实践 · 第 2–8 周</div>
+    </header>
+
+    <section class="metrics" aria-label="项目能力">
+      <div class="metric"><strong>业务连续</strong><span>MySQL 主从读写分离 · 故障回退</span></div>
+      <div class="metric"><strong>实时协同</strong><span>Outbox · RabbitMQ · Redis · WebSocket</span></div>
+      <div class="metric"><strong>关系可追溯</strong><span>Neo4j BOM、工艺路线与工单关系</span></div>
+      <div class="metric"><strong>运行可观测</strong><span>Actuator · Prometheus · 压测指标</span></div>
+    </section>
+
+    <main>
+      <section class="architecture">
+        <h2>目标架构与数据流</h2>
+        <div class="flow">
+          <div class="node"><b>Web 管理端 / 小程序</b><small>Vue 3 · ECharts<br>REST 查询 · WebSocket 更新</small></div>
+          <div class="arrow">→</div>
+          <div class="node"><b>Nginx 入口</b><small>静态压缩 · API 代理<br>轮询 / 最少连接 / IP 哈希</small></div>
+          <div class="arrow">→</div>
+          <div class="node"><b>MES 双节点</b><small>Spring Boot · JWT/RBAC<br>业务写入主库，读请求受控路由</small></div>
+        </div>
+        <div class="flow">
+          <div class="node"><b>主数据缓存</b><small>Memcached Cache-Aside<br>提交后失效，故障回源</small></div>
+          <div class="arrow">↔</div>
+          <div class="node"><b>事件与异步投影</b><small>事务 Outbox → RabbitMQ<br>幂等消费、重试与死信</small></div>
+          <div class="arrow">→</div>
+          <div class="node"><b>Neo4j 图谱</b><small>MySQL 派生只读模型<br>失败可重试、可从主库重建</small></div>
+        </div>
+        <div class="stack">
+          <div class="node"><b>MySQL 主库</b><small>唯一业务事实来源<br>工单、库存、质检写入</small></div>
+          <div class="node"><b>GTID 只读副本</b><small>准实时复制<br>延迟超阈值则读主库</small></div>
+          <div class="node"><b>Reporting Service</b><small>独立报表入口<br>保留原 JWT 与数据范围校验</small></div>
+        </div>
+        <div class="data-line">数据一致性策略：业务写入以 MySQL 主库为准；缓存、复制库和 Neo4j 均为派生读模型。复制为异步模式，监控复制延迟与 GTID，不宣称零延迟。</div>
+      </section>
+
+      <section class="right">
+        <div>
+          <h2>分阶段实施</h2>
+          <div class="timeline">
+            <div class="week"><b>第 2–3 周 · 服务化</b><p>内网只读 RMI、REST 契约、独立报表入口、事务 Outbox。</p></div>
+            <div class="week"><b>第 4–6 周 · 扩展与容错</b><p>Memcached、主从路由、三种负载算法、Redis 广播、Neo4j 投影。</p></div>
+            <div class="week"><b>第 7 周 · 可视化</b><p>实时生产看板、工位平面布局、断线补查、图表与响应式优化。</p></div>
+            <div class="week"><b>第 8 周 · 运维实践</b><p>Log4j2、Excel 校验导入、组件复用、健康指标与并发压测。</p></div>
+          </div>
+        </div>
+        <div>
+          <h2>验收关注点</h2>
+          <div class="accept"><strong>功能：</strong>工单、工序、质检、库存回归；Excel 非法行整批拒绝。<br><strong>容错：</strong>缓存停机回源，副本延迟回退，消息与图谱失败可恢复。<br><strong>可观测：</strong>请求耗时、错误率、JVM、连接池、复制延迟、缓存命中与队列积压。<br><strong>性能：</strong>固定 1 万条数据、50 并发、5 分钟，记录实测吞吐、P95、错误率及资源占用。</div>
+        </div>
+        <div>
+          <h2>验证边界</h2>
+          <div class="accept">自动化单元与前端构建可在本地验证。主从复制、节点故障、MQ/Neo4j 恢复演练及正式压测须在 Docker 训练环境运行；报告只记录实测结果，不预填性能提升值。</div>
+        </div>
+      </section>
+    </main>
+
+    <footer><span><b>技术栈</b> Vue 3 · Spring Boot · MySQL · RabbitMQ · Redis · Memcached · Neo4j · Nginx · ECharts</span><span>自行车组装制造执行系统 · 工程实训一</span></footer>
+  </article>
+</body>
+</html>

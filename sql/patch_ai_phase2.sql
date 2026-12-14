@@ -76,6 +76,15 @@ PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 SET @sql = (
     SELECT IF(COUNT(*) = 0,
+              'ALTER TABLE ai_knowledge_document ADD COLUMN embedding_model VARCHAR(128) NULL',
+              'SELECT 1')
+    FROM information_schema.columns
+    WHERE table_schema = @schema_name AND table_name = 'ai_knowledge_document' AND column_name = 'embedding_model'
+);
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @sql = (
+    SELECT IF(COUNT(*) = 0,
               'ALTER TABLE ai_knowledge_document ADD INDEX idx_ai_knowledge_owner_scope (owner_id, scope)',
               'SELECT 1')
     FROM information_schema.statistics

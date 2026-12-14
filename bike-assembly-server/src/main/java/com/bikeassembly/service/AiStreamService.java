@@ -8,10 +8,9 @@ import com.bikeassembly.ws.WsMessageDTO;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.Map;
@@ -27,8 +26,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Slf4j
 public class AiStreamService {
     private final WebSocketNotifier webSocketNotifier;
-    private final ChatClient.Builder chatClientBuilder;
     private final AiQueryService aiQueryService;
+
+    @Autowired(required = false)
+    private AiCloudClient cloudClient;
+    @Autowired(required = false)
+    private AiLocalChatClient localChatClient;
     private final Executor aiStreamExecutor;
     private final Cache<String, Submission> submissions = Caffeine.newBuilder()
             .maximumSize(10_000)
@@ -50,28 +53,22 @@ public class AiStreamService {
     @Autowired(required = false)
     private AiRequestAuditService auditService;
 
-    @Value("${spring.ai.openai.api-key:}")
-    private String apiKey;
-    @Value("${spring.ai.openai.chat.options.model:}")
-    private String model;
-    @Value("${ai.timeout-seconds:120}")
-    private long timeoutSeconds;
-
     public AiStreamService(WebSocketNotifier webSocketNotifier,
-                           ChatClient.Builder chatClientBuilder,
                            AiQueryService aiQueryService,
                            @Qualifier("aiStreamExecutor") Executor aiStreamExecutor) {
         this.webSocketNotifier = webSocketNotifier;
-        this.chatClientBuilder = chatClientBuilder;
         this.aiQueryService = aiQueryService;
         this.aiStreamExecutor = aiStreamExecutor;
     }
 
     public String submit(Long userId, String idempotencyKey, AiQueryDTO request) {
+        if (request.getProvider() == null) request.setProvider(AiQueryDTO.Provider.CLOUD);
         String key = userId + ":" + idempotencyKey;
         RequestFingerprint fingerprint = new RequestFingerprint(
                 request.getQuestion(), request.getDays(), request.getSessionId(),
-                request.getRetrievalMode() == null ? "RAG" : request.getRetrievalMode().name());
+                request.getRetrievalMode() == null ? "RAG" : request.getRetrievalMode().name(),
+                request.getProvider().name(),
+                request.getMaxTokens() == null ? 1200 : request.getMaxTokens());
         boolean sharedRedis = redisAvailable();
         if (sharedRedis) {
             RedisSubmission remote = redisService.get(submissionRedisKey(key), RedisSubmission.class);
@@ -158,6 +155,12 @@ public class AiStreamService {
             // 否则 DashboardScreenService 会按无用户处理，AI 看到的是空数据。
             BaseContext.setCurrentId(state.userId);
             BaseContext.setCurrentDataScope(state.dataScope);
+            if (request.getProvider() == null) request.setProvider(AiQueryDTO.Provider.CLOUD);
+            if (aiQueryService.isExplicitlyUnsupported(request.getQuestion())) {
+                state.setContext(List.of(), "", state.dataScope, List.of(), List.of());
+                completeLocalRefusal(userId, requestId, sessionId, state);
+                return;
+            }
             AiQueryService.StreamContext context = aiQueryService.buildStreamContext(request);
             if (context == null) {
                 context = new AiQueryService.StreamContext("", List.of(),
@@ -165,26 +168,30 @@ public class AiStreamService {
             }
             state.setContext(context.sources(), context.dataTimeRange(), context.dataScope(),
                     context.graphNodes(), context.graphEdges());
-            if (!aiConfigured()) {
-                // 未配置模型时仍然返回结构化 MES 本地摘要，避免流式入口只能报错。
-                var fallback = aiQueryService.ask(request);
-                if (fallback == null) {
-                    state.fail("AI 未配置：请设置 AI_OPENAI_API_KEY 后使用");
-                    sendError(userId, requestId, sessionId,
-                            "AI 未配置：请设置 AI_OPENAI_API_KEY 后使用", terminalErrorSent);
+            if (request.getProvider() != AiQueryDTO.Provider.LOCAL) {
+                if (!context.cloudEligible()) {
+                    String message = "本次请求包含个人私有知识/图谱，或没有权限内 MES 与公共资料依据，云端请求未发送。";
+                    state.fail(message);
+                    persist(state);
+                    releaseActive(state);
+                    sendError(userId, requestId, sessionId, message, terminalErrorSent);
                     return;
                 }
-                String answer = fallback.getAnswer() == null ? "" : fallback.getAnswer();
-                state.markFallback(fallback.getSources(), fallback.getModel());
-                if (!answer.isBlank() && !cancelledAcrossInstances(requestId, state)) {
-                    long seq = state.append(answer);
+                if (cloudClient == null || !cloudClient.isConfigured()) {
+                    throw new IllegalStateException("LLM API 未配置或不可用");
+                }
+                state.setModel(cloudClient.model());
+                int maxTokens = request.getMaxTokens() == null ? 1200 : request.getMaxTokens();
+                cloudClient.stream(aiQueryService.cloudSystemPrompt(), context.cloudPrompt(), maxTokens, delta -> {
+                    if (cancelledAcrossInstances(requestId, state)) return;
+                    long seq = state.append(delta);
                     persist(state);
                     push(userId, WsMessageDTO.EVENT_AI_DELTA,
                             Map.of("requestId", requestId, "sessionId", sessionId,
-                                    "seq", seq, "delta", answer, "sources", state.sources(),
-                                    "fallback", true, "graphNodes", state.graphNodes(),
-                                    "graphEdges", state.graphEdges()));
-                }
+                                    "seq", seq, "delta", delta, "sources", state.sources(),
+                                    "fallback", false, "graphNodes", state.graphNodes(),
+                                    "graphEdges", state.graphEdges(), "model", state.model()));
+                });
                 if (cancelledAcrossInstances(requestId, state)) return;
                 state.complete();
                 persist(state);
@@ -193,41 +200,57 @@ public class AiStreamService {
                         Map.of("requestId", requestId, "sessionId", sessionId,
                                 "seq", state.sequence(), "sources", state.sources(),
                                 "dataTimeRange", state.dataTimeRange(), "model", state.model(),
-                                "fallback", true, "message",
-                                fallback.getMessage() == null ? "" : fallback.getMessage(),
-                                "graphNodes", state.graphNodes(), "graphEdges", state.graphEdges()));
+                                "fallback", false, "graphNodes", state.graphNodes(),
+                                "graphEdges", state.graphEdges()));
                 return;
             }
-            state.setModel(model);
-            chatClientBuilder.build().prompt()
-                    .system(aiQueryService.systemPrompt())
-                    .user(context.prompt())
-                    .stream()
-                    .content()
-                    .timeout(java.time.Duration.ofSeconds(Math.max(timeoutSeconds, 1)))
-                    .doOnNext(delta -> {
-                        if (cancelledAcrossInstances(requestId, state)) return;
-                        long seq = state.append(delta);
-                        persist(state);
-                        push(userId, WsMessageDTO.EVENT_AI_DELTA,
-                                Map.of("requestId", requestId, "sessionId", sessionId,
-                                        "seq", seq, "delta", delta, "sources", state.sources(),
-                                        "fallback", state.fallback(), "graphNodes", state.graphNodes(),
-                                        "graphEdges", state.graphEdges()));
-                    })
-                    .doOnComplete(() -> {
-                        if (cancelledAcrossInstances(requestId, state)) return;
-                        state.complete();
-                        persist(state);
-                        releaseActive(state);
-                        push(userId, WsMessageDTO.EVENT_AI_COMPLETED,
-                                Map.of("requestId", requestId, "sessionId", sessionId,
-                                        "seq", state.sequence(), "sources", state.sources(),
-                                        "dataTimeRange", state.dataTimeRange(),
-                                        "model", model, "fallback", state.fallback(),
-                                        "graphNodes", state.graphNodes(), "graphEdges", state.graphEdges()));
-                    })
-                    .blockLast();
+            if (localChatClient != null && localChatClient.isConfigured()) {
+                state.setModel(localChatClient.model());
+                localChatClient.stream(aiQueryService.localSystemPrompt(), context.cloudPrompt(),
+                        request.getMaxTokens() == null ? 1200 : request.getMaxTokens(), delta -> {
+                            if (cancelledAcrossInstances(requestId, state)) return;
+                            long seq = state.append(delta);
+                            persist(state);
+                            push(userId, WsMessageDTO.EVENT_AI_DELTA,
+                                    Map.of("requestId", requestId, "sessionId", sessionId,
+                                            "seq", seq, "delta", delta, "sources", state.sources(),
+                                            "fallback", false, "graphNodes", state.graphNodes(),
+                                            "graphEdges", state.graphEdges(), "model", state.model()));
+                        });
+                if (cancelledAcrossInstances(requestId, state)) return;
+                state.complete();
+                persist(state);
+                releaseActive(state);
+                push(userId, WsMessageDTO.EVENT_AI_COMPLETED,
+                        Map.of("requestId", requestId, "sessionId", sessionId,
+                                "seq", state.sequence(), "sources", state.sources(),
+                                "dataTimeRange", state.dataTimeRange(), "model", state.model(),
+                                "fallback", false, "graphNodes", state.graphNodes(),
+                                "graphEdges", state.graphEdges()));
+                return;
+            }
+            String answer = aiQueryService.fallbackAnswer(request);
+            if (answer == null) answer = "当前没有可生成的本地规则摘要。";
+            state.markFallback(state.sources(), "LOCAL_SUMMARY");
+            if (!answer.isBlank() && !cancelledAcrossInstances(requestId, state)) {
+                long seq = state.append(answer);
+                persist(state);
+                push(userId, WsMessageDTO.EVENT_AI_DELTA,
+                        Map.of("requestId", requestId, "sessionId", sessionId,
+                                "seq", seq, "delta", answer, "sources", state.sources(),
+                                "fallback", true, "model", "LOCAL_SUMMARY",
+                                "graphNodes", state.graphNodes(), "graphEdges", state.graphEdges()));
+            }
+            if (cancelledAcrossInstances(requestId, state)) return;
+            state.complete();
+            persist(state);
+            releaseActive(state);
+            push(userId, WsMessageDTO.EVENT_AI_COMPLETED,
+                    Map.of("requestId", requestId, "sessionId", sessionId,
+                            "seq", state.sequence(), "sources", state.sources(),
+                            "dataTimeRange", state.dataTimeRange(), "model", "LOCAL_SUMMARY",
+                            "fallback", true, "message", "本地规则摘要，未调用生成模型",
+                            "graphNodes", state.graphNodes(), "graphEdges", state.graphEdges()));
         } catch (Exception e) {
             String message = conciseError(e);
             log.warn("AI 流式请求失败: requestId={}, message={}", requestId, message);
@@ -235,7 +258,7 @@ public class AiStreamService {
                 try {
                     String fallback = aiQueryService.fallbackAnswer(request);
                     if (fallback != null && !fallback.isBlank()) {
-                        state.markFallback(List.of(), model);
+                        state.markFallback(List.of(), "LOCAL_SUMMARY");
                         long seq = state.append(fallback);
                         persist(state);
                         push(userId, WsMessageDTO.EVENT_AI_DELTA,
@@ -250,7 +273,7 @@ public class AiStreamService {
                                 Map.of("requestId", requestId, "sessionId", sessionId,
                                         "seq", state.sequence(), "sources", state.sources(),
                                         "dataTimeRange", state.dataTimeRange(), "model", state.model(),
-                                        "fallback", true, "message", "模型暂时不可用，已返回 MES 数据摘要",
+                                        "fallback", true, "message", "LLM API 暂不可用，已返回本地 MES 摘要",
                                         "graphNodes", state.graphNodes(), "graphEdges", state.graphEdges()));
                         return;
                     }
@@ -266,6 +289,29 @@ public class AiStreamService {
         } finally {
             BaseContext.removeAll();
         }
+    }
+
+    private void completeLocalRefusal(Long userId, String requestId, String sessionId,
+                                      StreamState state) {
+        if (cancelledAcrossInstances(requestId, state)) return;
+        String answer = aiQueryService.unsupportedQuestionAnswer();
+        state.markFallback(List.of(), "LOCAL_POLICY_REFUSAL");
+        long seq = state.append(answer);
+        persist(state);
+        push(userId, WsMessageDTO.EVENT_AI_DELTA,
+                Map.of("requestId", requestId, "sessionId", sessionId,
+                        "seq", seq, "delta", answer, "sources", state.sources(),
+                        "fallback", true, "model", "LOCAL_POLICY_REFUSAL",
+                        "graphNodes", state.graphNodes(), "graphEdges", state.graphEdges()));
+        state.complete();
+        persist(state);
+        releaseActive(state);
+        push(userId, WsMessageDTO.EVENT_AI_COMPLETED,
+                Map.of("requestId", requestId, "sessionId", sessionId,
+                        "seq", state.sequence(), "sources", state.sources(),
+                        "dataTimeRange", state.dataTimeRange(), "model", "LOCAL_POLICY_REFUSAL",
+                        "fallback", true, "message", "问题超出当前 MES 知识范围，已拒答且未调用 LLM API。",
+                        "graphNodes", state.graphNodes(), "graphEdges", state.graphEdges()));
     }
 
     public boolean cancel(Long userId, String requestId) {
@@ -387,7 +433,7 @@ public class AiStreamService {
     }
 
     private record RequestFingerprint(String question, Integer days, String sessionId,
-                                      String retrievalMode) {}
+                                      String retrievalMode, String provider, Integer maxTokens) {}
 
     private record Submission(String requestId, RequestFingerprint fingerprint) {}
 
@@ -399,6 +445,8 @@ public class AiStreamService {
         private Integer days;
         private String sessionId;
         private String retrievalMode;
+        private String provider;
+        private Integer maxTokens;
 
         private RedisSubmission() {
         }
@@ -409,10 +457,13 @@ public class AiStreamService {
             this.days = fingerprint.days();
             this.sessionId = fingerprint.sessionId();
             this.retrievalMode = fingerprint.retrievalMode();
+            this.provider = fingerprint.provider();
+            this.maxTokens = fingerprint.maxTokens();
         }
 
         private RequestFingerprint fingerprint() {
-            return new RequestFingerprint(question, days, sessionId, retrievalMode);
+            return new RequestFingerprint(question, days, sessionId, retrievalMode,
+                    provider == null ? "LOCAL" : provider, maxTokens == null ? 1200 : maxTokens);
         }
     }
 
@@ -536,9 +587,4 @@ public class AiStreamService {
         return message.length() > 160 ? message.substring(0, 160) + "..." : message;
     }
 
-    private boolean aiConfigured() {
-        return apiKey != null && !apiKey.isBlank()
-                && !"local-disabled-key".equals(apiKey)
-                && model != null && !model.isBlank();
-    }
 }

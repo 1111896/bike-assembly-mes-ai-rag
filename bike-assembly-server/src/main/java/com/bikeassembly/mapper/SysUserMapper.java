@@ -25,5 +25,8 @@ public interface SysUserMapper extends BaseMapper<SysUser> {
      */
     SysUser findByOpenid(@Param("openid") String openid);
 
+    @Select("SELECT * FROM sys_user WHERE user_id = #{userId} FOR UPDATE")
+    SysUser lockByUserId(@Param("userId") Long userId);
+
     Long selectDepartmentRootUnitId(@Param("userId") Long userId);
 }

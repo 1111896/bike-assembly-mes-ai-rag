@@ -120,6 +120,9 @@
 | Maven | 3.8+ | 多模块项目构建 |
 | JWT (jjwt) | 0.11.5 | 管理端+App端双通道认证 |
 | Spring AMQP (RabbitMQ) | — | 事件驱动消息队列 |
+| Java RMI | JDK 17 | 内网只读工单远程对象访问，Registry/Stub 代理调用 |
+| Spring Boot REST Web Service | — | 内嵌 Tomcat，Web/小程序/报表统一 HTTP API |
+| Docker Compose | — | 双 MES 节点、Reporting Service、MySQL 主从、RabbitMQ、Redis、Memcached 训练拓扑 |
 | Caffeine | — | 本地缓存（权限信息） |
 | Spring Data Redis | — | 缓存/登录锁定（Lettuce） |
 | WebSocket | — | 实时推送端点 `/ws`（JWT 握手认证） |
@@ -340,11 +343,11 @@ export MYSQL_PASSWORD=your_password
 | `JWT_APP_SECRET` | 小程序端 JWT 签名密钥（≥32字符） |
 | `WECHAT_APP_ID` | 微信小程序 AppID |
 | `WECHAT_APP_SECRET` | 微信小程序 Secret |
-| `AI_OPENAI_BASE_URL` | OpenAI 兼容聊天接口；Compose 本地模型默认为 `http://chat-model:8000/v1` |
-| `AI_OPENAI_API_KEY` | OpenAI 兼容接口 Key；本地 vLLM 使用仅供本机服务校验的 Key |
-| `AI_CHAT_MODEL` | Chat 模型名；本地默认 `Eslzzyl/Qwen3-4B-Instruct-2507-AWQ`（4-bit AWQ） |
-| `AI_TEMPERATURE` | AI 温度，默认 `0.3` |
-| `AI_MAX_TOKENS` | 单次 AI 最大 token 数，默认 `2048` |
+| `AI_OPENAI_BASE_URL` | 外部 OpenAI 兼容 LLM 地址；仅用于明确选择 LLM API 模式 |
+| `AI_OPENAI_API_KEY` | 外部 LLM 的默认 API 密钥，可由管理员界面保存的配置覆盖 |
+| `AI_CLOUD_MODEL` | 外部 LLM 的模型名（旧配置中的 `AI_CHAT_MODEL` 仍兼容） |
+| `AI_LLM_SETTINGS_SECRET` | 可选，用于加密后台保存的 LLM 配置。留空时使用管理员 JWT 密钥派生。修改加密密钥后需要重新保存 LLM 配置 |
+| `AI_MAX_TOKENS` | 单次 AI 最大 token 数，默认 `300`；演示问答和质检分析均受此上限约束 |
 | `AI_TIMEOUT_SECONDS` | AI 流式请求超时秒数，默认 `120` |
 | `AI_REASONING_EFFORT` | 兼容模型的推理强度提示，默认 `medium` |
 | `AI_CONTEXT_MAX_CHARS` | 单次问答最大上下文字符数，默认 `12000` |
@@ -359,39 +362,39 @@ export MYSQL_PASSWORD=your_password
 | `AI_PUBLIC_KNOWLEDGE_UPLOAD_PATH` | 公共知识文件的可写存储目录 |
 | `AI_PRIVATE_KNOWLEDGE_PATH` | 用户私有知识文件的可写存储目录 |
 | `FACE_TEMPLATE_ENCRYPTION_KEY` | AES-GCM 人脸模板加密密钥，至少 32 字节；未设置或过短时禁用人脸登录 |
+| `FACE_THRESHOLD_CALIBRATED` | 人脸阈值是否已经用自愿样本完成标定；默认 `false`，未标定时禁止人脸登录；模板登记仍要求加密密钥、人脸服务和模型权重就绪 |
 
 配置方式取决于启动方式：
 
-- 本地 IDE/`mvn spring-boot:run` 使用 `dev` profile 时，可在 `application-dev.yml` 中引用环境变量；该文件里的 `${AI_OPENAI_API_KEY:...}` 和 `${AI_CHAT_MODEL:}` 是占位符，不会自动提供真实值。
-- 使用本仓库的 Docker Compose（包括 WSL Docker）时，Compose 默认启用 `prod` profile，且不会读取 `application-dev.yml`。请在项目根目录 `.env` 设置模型及 Key；不要把 `.env` 提交到 Git。修改 `.env` 后需重建后端容器使变量生效。
+- 管理员可在「AI 助手 → 模型服务 → 配置 LLM API」填写公开 HTTPS 地址、模型 ID 和 API 密钥，保存后可直接测试。已存在的 MySQL 数据库升级时执行一次 `sql/patch_ai_llm_settings.sql`，新建的 Compose 数据库会自动执行。
+- 使用本仓库的 Docker Compose（包括 WSL Docker）时，Compose 默认启用 `prod` profile，且不会读取 `application-dev.yml`。后台保存的 LLM 配置优先使用；`.env` 中的 `AI_CLOUD_*` 变量只作为部署默认值。不要把 `.env` 提交到 Git；修改部署默认值后需重建后端容器。
+
+本项目的演示采用“本地 Embedding + 管理端 LLM API”：BGE-M3 通过 Ollama 或本地 CPU Embedding 服务运行；问答、流式回答、排产建议、质检辅助分析和公开资料图谱抽取使用管理员保存的外部 LLM API，未在后台保存时读取部署默认值。本机不运行聊天模型。LLM API 只接收当前用户权限范围内的 MES 摘要、公共知识文档和公开审核图谱；个人私有知识或私有图谱命中时，请求会在出站前被拦截。当前本地只有 Embedding，个人私有资料不会发送到云端，私有图谱抽取因此暂停。LLM API 未配置或调用失败时，MES 问答显示明确标注的本地规则摘要，不会伪装成模型生成内容。
 
 PGVector RAG 使用独立 PostgreSQL，不会替代 MES 的 MySQL。仓库默认使用本地
-`BAAI/bge-m3` Embedding，输出维度为 `1024`。先在项目根目录 `.env` 确认
-`AI_PGVECTOR_ENABLED=true`、`AI_EMBEDDING_MODEL=BAAI/bge-m3`、
-`AI_PGVECTOR_DIMENSIONS=1024`，然后启动向量库和 Embedding 服务。默认使用固定的
-vLLM `v0.32.0` CUDA 13.0 镜像；请确认宿主机 NVIDIA 驱动与该 CUDA 版本兼容。
-如需其他已验证的运行镜像，可通过 `LOCAL_EMBEDDING_IMAGE` 覆盖：
+`bge-m3` Embedding，输出维度为 `1024`。先在项目根目录 `.env` 确认
+`AI_PGVECTOR_ENABLED=true`、`AI_EMBEDDING_MODEL=bge-m3`、
+`AI_PGVECTOR_DIMENSIONS=1024`。Embedding 可通过本机 Ollama 或本仓库的 CPU 服务运行；使用 Ollama 时先拉取模型：
+
+```powershell
+ollama pull bge-m3
+```
+
+Docker 后端默认通过 `host.docker.internal:11434` 访问 Ollama；在 IDE 中运行后端时，将
+`AI_EMBEDDING_BASE_URL` 改为 `http://localhost:11434/v1`。Embedding 模型名和向量维度变更后，重新执行知识库全量索引；
+系统会过滤旧向量版本并重建已上传资料。
+
+聊天、流式回答、排产建议和质检缺陷辅助分析使用管理端保存的 LLM API 配置；也可将 `AI_CLOUD_BASE_URL`、`AI_CLOUD_API_KEY` 和
+`AI_CLOUD_MODEL`（兼容旧变量 `AI_OPENAI_BASE_URL`、`AI_OPENAI_API_KEY` 和 `AI_CHAT_MODEL`）设为部署默认值。进入 AI 助手可分别测试本地 Embedding 和 LLM API；未配置 Key 时可用本地摘要查询工单和库存。LLM API Key 不会发送给本地 Embedding。使用下列命令启动向量库，再启动后端和 Web：
 
 ```bash
-# 默认把 BGE-M3 放在 CPU 上，为 8GB GPU 留出 Qwen 的显存。将
-# Eslzzyl/Qwen3-4B-Instruct-2507-AWQ 权重放到 models/qwen3-4b-awq，
-# BAAI/bge-m3 权重放到 models/bge-m3；也可在 .env 中覆盖本地目录。
-# 首次载入 CPU Embedding 模型会较慢。
-docker compose --profile pgvector --profile local-embedding-cpu --profile local-chat up -d pgvector embedding-cpu chat-model
-docker compose --profile pgvector --profile local-embedding-cpu --profile local-chat ps
-
-# 再启动后端和 Web
+docker compose --profile pgvector up -d pgvector
 docker compose up -d --build backend web
 ```
 
-CPU Embedding 容器使用 FlagEmbedding 加载本地 BGE-M3，并向 Spring AI 提供 OpenAI 兼容的
-`/v1/embeddings` 接口，进程从挂载的 BGE-M3
-本地权重目录启动，不会联网拉取模型。需要 GPU 加速时，可关闭 `local-embedding-cpu` profile，
-改用 `local-embedding` profile，并在 `.env` 将 `AI_EMBEDDING_BASE_URL` 设为
-`http://embedding:8000/v1`；CPU 与 GPU embedding profile 不要同时启用。
-从 IDE 直接运行后端时，按所选服务使用 `localhost:8003`（CPU）或 `localhost:8001`（GPU）。
-如果使用第三方 Embedding API，可不启动本地 profile，并在 `.env` 配置该服务可达的
-`AI_EMBEDDING_BASE_URL`、`AI_EMBEDDING_MODEL`、`AI_EMBEDDING_API_KEY` 和真实输出维度。
+已有 Hugging Face 版 BGE-M3 权重时，也可用 Docker CPU 容器。将 `LOCAL_EMBEDDING_MODEL_PATH_HOST` 指向完整的权重目录，
+设置 `AI_EMBEDDING_BASE_URL=http://embedding-cpu:8000/v1`、`AI_EMBEDDING_MODEL=bge-m3` 和 `AI_EMBEDDING_API_KEY=local-embedding-key`，
+执行 `docker compose --profile local-embedding-cpu up -d --build embedding-cpu`，然后重建后端。该方案无需启动 Ollama。
 
 全新 MySQL 数据卷会按 Compose 顺序自动执行 AI 数据表、权限和阶段二补丁。已有数据库不会重跑初始化脚本，
 需在项目根目录手动执行一次：
@@ -400,12 +403,32 @@ CPU Embedding 容器使用 FlagEmbedding 加载本地 BGE-M3，并向 Spring AI 
 mysql -u root -p bike_assembly_mes < sql/patch_ai_reliability_v1.sql
 mysql -u root -p bike_assembly_mes < sql/patch_ai_permissions_v1.sql
 mysql -u root -p bike_assembly_mes < sql/patch_ai_phase2.sql
+mysql -u root -p bike_assembly_mes < sql/patch_ai_knowledge_tasks.sql
+mysql -u root -p bike_assembly_mes < sql/patch_ai_workbench.sql
+mysql -u root -p bike_assembly_mes < sql/patch_ai_workbench_v2.sql
+mysql -u root -p bike_assembly_mes < sql/patch_ai_tasks.sql
+
+The v2 workflow patch is safe to run again. When it finds an early shipped permission-bypass
+system flow, it publishes a corrected new version and archives the old version so existing
+conversations retain their pinned definition. Rebuild/restart the backend and web after upgrade.
 ```
 
 公共上传和个人上传文件分别写入 `public-ai-files` 与 `private-ai-files` Docker 卷，
 不会写入只读挂载的 `docs/`。个人文件以当前登录用户 ID 隔离；管理员只有公共库管理权限，
 不会因此获得读取他人私有文件的能力。替换或删除上传文件时会清理对应向量和图谱索引。
 支持 MD、TXT、PDF、DOCX、XLSX、PPTX；扫描版 PDF 不做 OCR。
+
+运行知识问答基准集前，先索引基准涉及的公共知识文件，并确认 LLM API、PGVector、Neo4j 和 Embedding 服务已就绪。评测脚本会核对预期文件存在且已索引；运行时需要管理员令牌，并具有 `admin:ai:knowledge-manage` 权限：
+
+```powershell
+$env:MES_API_BASE_URL = "http://localhost:8080"
+$env:MES_API_TOKEN = "<admin-access-token>"
+python scripts/evaluate-ai-rag.py
+```
+
+脚本固定使用管理端已保存的 LLM API，并先发起一次连通性测试；云端故障或 Embedding、PGVector、知识索引、GraphRAG 未就绪时，不会开始问答。Recall@5 按每题预期来源文档逐个统计，只计返回的前五条引用；报告同时记录引用是否指向预期文件、无依据问题拒答率和排除首题后的 p50/p95 延迟，逐题结果写入被 Git 忽略的 `.cache/ai-rag/mes-rag-v1-latest.json`。按文件名评分只能验证来源关联，不能替代人工核查具体结论。云端只接收当前权限范围内的 MES 摘要和公共知识。
+
+CPU Embedding 服务运行在默认端口 `8003` 时，评测报告会读取 `/health` 的模型名、1024 维状态和启动加载耗时；端口变化时设置 `MES_EMBEDDING_HEALTH_URL` 覆盖默认地址。
 
 启用 GraphRAG 时，在 `.env` 配置 Neo4j 密码并启用 `AI_NEO4J_ENABLED=true`：
 
@@ -414,8 +437,16 @@ docker compose --profile graphrag up -d neo4j
 docker compose up -d --build backend web
 ```
 
-实体关系由同一聊天模型抽取，服务端校验类型后使用固定参数化 Cypher 写入；模型不能生成或执行
-Cypher。图谱范围按公共资料或当前用户私有资料过滤。
+公开实体关系由管理端配置的 LLM API 抽取，服务端校验类型后使用固定参数化 Cypher 写入；模型不能生成或执行
+Cypher。个人私有资料不会发送到云端；只有本地聊天模型就绪时才支持私有图谱抽取。图谱查询范围按公共资料或当前用户私有资料过滤。
+
+演示环境可在 Neo4j 就绪后导入 [公开图谱样例](scripts/seed-demo-graph.cypher)。例如从项目根目录使用 PowerShell：
+
+```powershell
+Get-Content -Raw -Encoding UTF8 scripts/seed-demo-graph.cypher | docker compose --profile graphrag exec -T neo4j sh -c 'cypher-shell -u "${NEO4J_AUTH%%/*}" -p "${NEO4J_AUTH#*/}"'
+```
+
+在 GraphRAG 图谱页搜索 `BOM`、`工艺路线` 或 `返工`。样例来自公开项目文档，可在未配置 LLM Key 时检索。
 
 本地人脸服务是独立 CPU 容器，需要预先准备 YuNet、SFace 和 MiniFASNet ONNX 权重到
 `models/face/`，然后启用 `local-face` profile。缺少任一模型、摄像头画面中不是单张人脸或活体未通过，
@@ -426,6 +457,17 @@ MiniFASNet 预处理和类别顺序依具体 checkpoint 而异，默认配置必
 ```bash
 docker compose --profile local-face up -d --build face
 ```
+
+人脸录入与刷脸登录 v2 还需要 PGVector。先执行 sql/patch_face_auth_v2.sql（MySQL 数据库）和
+sql/patch_face_vectors_pg.sql（PGVector 数据库）。启用 PGVector profile 和 FACE_VECTOR_ENABLED=true，
+确认 AI_PGVECTOR_URL、用户名和密码指向该实例后重建后端。旧的 MySQL 加密模板会排队建立向量，
+状态变成“可用”后才能刷脸登录。更新会先停用旧版本；撤销会立即禁止登录；原图不持久化。
+
+用户可在账号安全页或小程序个人中心上传本人照片或进行三帧摄像头录入。管理员可在用户管理中为已获本人授权的账号上传照片。网页登录和小程序登录会提供实时画面质量提示，再由服务端执行活体检测。默认保持 FACE_THRESHOLD_CALIBRATED=false；完成自愿样本匹配阈值标定与翻拍测试后再开启。
+
+个人工作台配置存储在 MySQL 的 `user_home_preference` 表中。新建数据库会由 Docker 初始化脚本自动创建；已有数据库需手动执行 `sql/patch_user_home_preference.sql` 后重启后端。用户在 Web 首页或小程序个人中心设置常用功能，两端共享账号配置，入口仍按当前端的权限过滤。
+
+运行命令：docker compose --profile pgvector --profile local-face up -d --build pgvector face backend
 
 向量表使用独立名称 `vector_store_bge_m3_1024`，避免和先前使用错误维度创建的表冲突；不会删除旧表或
 PGVector 数据卷。修改 Embedding 模型或维度时，应使用新的 `AI_PGVECTOR_TABLE` 名称并重新索引文档。
@@ -452,7 +494,7 @@ GET  /admin/ai/knowledge/tasks/{taskId}
 文档可通过 `AI_KNOWLEDGE_PATH` 指向挂载目录。
 
 索引只依赖 Embedding 服务；要让问答基于检索到的文档生成回答，还需配置可用的
-`AI_OPENAI_API_KEY` 和 `AI_CHAT_MODEL`。
+`AI_OPENAI_API_KEY` 和 `AI_CLOUD_MODEL`（或兼容的 `AI_CHAT_MODEL`）。
 
 “已索引文档/chunk”统计的是 MySQL 中的知识库文件清单和文本分块，不代表已写入向量。
 当 `AI_PGVECTOR_ENABLED=false` 时这些文档不会参与语义向量检索，因此界面同时显示
@@ -541,15 +583,14 @@ spring:
 ### Docker Compose 一键部署
 
 仓库根目录提供 `docker-compose.yml`，一条命令拉起 MySQL 8、RabbitMQ、Redis、
-PGVector、本地 CPU BGE-M3 Embedding、本地 Qwen 聊天模型、后端和 Web 管理端。
-本地 Qwen 聊天模型需要兼容的 NVIDIA GPU 与驱动；BGE-M3 默认走 CPU：
+PGVector、后端和 Web 管理端。Embedding 使用宿主机 Ollama 的 BGE-M3，聊天与生成使用配置的 LLM API：
 
 ```bash
 # 可选：复制 .env.example 为 .env 并按需修改（默认值可直接演示）
 cp .env.example .env
 
-# 构建并启动本地 RAG/聊天全栈（首次启动会自动执行初始化 SQL）
-docker compose --profile pgvector --profile local-embedding-cpu --profile local-chat up -d --build
+# 构建并启动 RAG/LLM API 全栈（首次启动会自动执行初始化 SQL）
+docker compose --profile pgvector up -d --build
 
 # 查看状态
 docker compose ps
@@ -768,6 +809,8 @@ cd bike-assembly-mes-miniapp && npm run test # 小程序
 | [06-安全与基础设施](./docs/06-安全与基础设施.md) | JWT、RBAC、密码策略、幂等、并发安全 |
 | [07-项目总结文档](./docs/07-项目总结文档.md) | 综合总结：问题、技术、架构、决策、统计 |
 | [数据库脚本说明](./sql/README.md) | 初始化步骤、演示账号与脚本维护约定 |
+| [人脸录入与登录运行说明](./docs/人脸录入与登录-运行说明.md) | 人脸服务配置、数据库升级、隐私中心与演示流程；更新后端前执行新增人脸事件表迁移 |
+| [人脸模块验收记录](./docs/ai-evaluation/人脸模块验收-2026-11-26.md) | 代码实现、自动化结果与待执行的真实设备验收分别记录 |
 
 ---
 

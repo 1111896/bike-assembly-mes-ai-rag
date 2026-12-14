@@ -11,11 +11,13 @@ import com.bikeassembly.exception.BaseException;
 import com.bikeassembly.mapper.BaseWorkUnitMapper;
 import com.bikeassembly.result.PageResult;
 import com.bikeassembly.service.BaseWorkUnitService;
+import com.bikeassembly.service.OutboxPublisher;
 import com.bikeassembly.vo.BaseWorkUnitVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -27,19 +29,24 @@ public class BaseWorkUnitServiceImpl extends ServiceImpl<BaseWorkUnitMapper, Bas
 
     @Autowired
     private BaseWorkUnitMapper baseWorkUnitMapper;
+    @Autowired
+    private OutboxPublisher outboxPublisher;
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public BaseWorkUnitVO saveWorkUnit(BaseWorkUnitDTO dto) {
         checkUnitCodeUnique(dto.getUnitCode(), null);
 
         BaseWorkUnit entity = toEntity(dto);
         baseWorkUnitMapper.insert(entity);
+        outboxPublisher.requestGraphRefresh("BASE_WORK_UNIT");
         log.info("新增生产单元成功：unitId={}, unitCode={}", entity.getUnitId(), entity.getUnitCode());
 
         return toVO(entity);
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public BaseWorkUnitVO updateWorkUnit(Long id, BaseWorkUnitDTO dto) {
         BaseWorkUnit existing = baseWorkUnitMapper.selectById(id);
         if (existing == null) {
@@ -51,6 +58,7 @@ public class BaseWorkUnitServiceImpl extends ServiceImpl<BaseWorkUnitMapper, Bas
         BaseWorkUnit entity = toEntity(dto);
         entity.setUnitId(id);
         baseWorkUnitMapper.updateById(entity);
+        outboxPublisher.requestGraphRefresh("BASE_WORK_UNIT");
         log.info("修改生产单元成功：unitId={}", id);
 
         BaseWorkUnit updated = baseWorkUnitMapper.selectById(id);
@@ -58,6 +66,7 @@ public class BaseWorkUnitServiceImpl extends ServiceImpl<BaseWorkUnitMapper, Bas
     }
 
     @Override
+    @Transactional(readOnly = true)
     public BaseWorkUnitVO getWorkUnitById(Long id) {
         BaseWorkUnit entity = baseWorkUnitMapper.selectById(id);
         if (entity == null) {
@@ -67,6 +76,7 @@ public class BaseWorkUnitServiceImpl extends ServiceImpl<BaseWorkUnitMapper, Bas
     }
 
     @Override
+    @Transactional(readOnly = true)
     public PageResult<BaseWorkUnitVO> listWorkUnits(Long page, Long size) {
         Page<BaseWorkUnit> pageParam = new Page<>(page, size);
         IPage<BaseWorkUnit> pageResult = baseWorkUnitMapper.selectPage(pageParam, null);
@@ -77,6 +87,7 @@ public class BaseWorkUnitServiceImpl extends ServiceImpl<BaseWorkUnitMapper, Bas
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void deleteWorkUnit(Long id) {
         BaseWorkUnit existing = baseWorkUnitMapper.selectById(id);
         if (existing == null) {
@@ -89,6 +100,7 @@ public class BaseWorkUnitServiceImpl extends ServiceImpl<BaseWorkUnitMapper, Bas
         }
 
         baseWorkUnitMapper.deleteById(id);
+        outboxPublisher.requestGraphRefresh("BASE_WORK_UNIT");
         log.info("删除生产单元成功：unitId={}", id);
     }
 

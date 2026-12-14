@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.datatype.jsr310.ser.LocalDateTimeSerializer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 
@@ -26,9 +27,12 @@ public class WebSocketNotifier {
 
     private final ObjectMapper objectMapper;
     private final WsSessionManager sessionManager;
+    private final ObjectProvider<WsClusterBroadcaster> clusterBroadcaster;
 
-    public WebSocketNotifier(WsSessionManager sessionManager, ObjectMapper objectMapper) {
+    public WebSocketNotifier(WsSessionManager sessionManager, ObjectMapper objectMapper,
+                             ObjectProvider<WsClusterBroadcaster> clusterBroadcaster) {
         this.sessionManager = sessionManager;
+        this.clusterBroadcaster = clusterBroadcaster;
         SimpleModule dates = new SimpleModule("websocket-timestamps");
         dates.addSerializer(LocalDateTime.class, new LocalDateTimeSerializer(DateTimeFormatter.ISO_LOCAL_DATE_TIME));
         this.objectMapper = objectMapper.copy().registerModule(dates)
@@ -37,8 +41,9 @@ public class WebSocketNotifier {
 
     /** 推送给管理端全部在线连接 */
     public void pushToAdmin(String bizType, String eventType, Map<String, Object> data) {
-        push(sessionManager.getAllByClientType(JwtUtil.CLIENT_TYPE_ADMIN),
-                WsMessageDTO.of(bizType, eventType, data));
+        WsMessageDTO message = WsMessageDTO.of(bizType, eventType, data);
+        push(sessionManager.getAllByClientType(JwtUtil.CLIENT_TYPE_ADMIN), message);
+        clusterBroadcaster.ifAvailable(broadcaster -> broadcaster.publish(JwtUtil.CLIENT_TYPE_ADMIN, null, message));
     }
 
     /** 推送给 app 端指定用户 */
@@ -46,8 +51,9 @@ public class WebSocketNotifier {
         if (userId == null) {
             return;
         }
-        push(sessionManager.getSessions(JwtUtil.CLIENT_TYPE_APP, userId),
-                WsMessageDTO.of(bizType, eventType, data));
+        WsMessageDTO message = WsMessageDTO.of(bizType, eventType, data);
+        push(sessionManager.getSessions(JwtUtil.CLIENT_TYPE_APP, userId), message);
+        clusterBroadcaster.ifAvailable(broadcaster -> broadcaster.publish(JwtUtil.CLIENT_TYPE_APP, userId, message));
     }
 
     /** Push to one authenticated admin session. */
@@ -55,8 +61,17 @@ public class WebSocketNotifier {
         if (userId == null) {
             return;
         }
-        push(sessionManager.getSessions(JwtUtil.CLIENT_TYPE_ADMIN, userId),
-                WsMessageDTO.of(bizType, eventType, data));
+        WsMessageDTO message = WsMessageDTO.of(bizType, eventType, data);
+        push(sessionManager.getSessions(JwtUtil.CLIENT_TYPE_ADMIN, userId), message);
+        clusterBroadcaster.ifAvailable(broadcaster -> broadcaster.publish(JwtUtil.CLIENT_TYPE_ADMIN, userId, message));
+    }
+
+    void deliverLocally(String clientType, Long userId, WsMessageDTO message) {
+        if (JwtUtil.CLIENT_TYPE_ADMIN.equals(clientType) && userId == null) {
+            push(sessionManager.getAllByClientType(clientType), message);
+        } else {
+            push(sessionManager.getSessions(clientType, userId), message);
+        }
     }
 
     private void push(Collection<WebSocketSession> sessions, WsMessageDTO message) {

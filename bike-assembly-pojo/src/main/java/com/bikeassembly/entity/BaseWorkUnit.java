@@ -39,4 +39,10 @@ public class BaseWorkUnit implements Serializable {
     /** 创建时间 */
     @TableField("create_time")
     private LocalDateTime createTime;
+    @TableField("factory_id")
+    private Long factoryId;
+    @TableField("layout_x")
+    private java.math.BigDecimal layoutX;
+    @TableField("layout_y")
+    private java.math.BigDecimal layoutY;
 }

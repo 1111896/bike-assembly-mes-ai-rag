@@ -10,6 +10,8 @@ import com.bikeassembly.ws.WsMessageDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.amqp.support.AmqpHeaders;
+import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -35,14 +37,14 @@ public class AndonMessageListener {
     private final WebSocketNotifier webSocketNotifier;
 
     @RabbitListener(queues = MessageQueueConstant.ANDON_QUEUE)
-    public void handleAndonMessage(AndonMessageDTO message) {
+    public void handleAndonMessage(AndonMessageDTO message, @Header(value = AmqpHeaders.CORRELATION_ID, required = false) String eventId) {
         log.info(">>> [安灯消息] 收到消息: alertId={}, alertType={}, level={}, eventType={}, time={}",
                 message.getAlertId(),
                 message.getAlertType(),
                 message.getLevel(),
                 message.getEventType(),
                 message.getCreateTime());
-        boolean first = consumeLogService.tryConsume("ANDON", message.getAlertId(), null,
+        boolean first = consumeLogService.tryConsume(eventId, "ANDON", message.getAlertId(), null,
                 message.getEventType(), message.getCreateTime(), message);
         if (!first) {
             log.debug("重复安灯消息，跳过业务处理: alertId={}, eventType={}",

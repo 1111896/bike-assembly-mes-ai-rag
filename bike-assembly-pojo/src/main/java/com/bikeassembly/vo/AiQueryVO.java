@@ -21,4 +21,6 @@ public class AiQueryVO implements Serializable {
     private String message;
     private List<KnowledgeGraphNodeVO> graphNodes;
     private List<KnowledgeGraphEdgeVO> graphEdges;
+    private List<AiWorkflowRunStepVO> runSteps;
+    private String status;
 }

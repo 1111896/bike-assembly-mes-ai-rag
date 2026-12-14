@@ -1,11 +1,13 @@
 package com.bikeassembly.controller.app;
 
 import com.bikeassembly.context.BaseContext;
+import com.bikeassembly.annotation.OperLog;
 import com.bikeassembly.dto.UserLoginDTO;
 import com.bikeassembly.dto.WxBindDTO;
 import com.bikeassembly.dto.WxLoginDTO;
 import com.bikeassembly.dto.FaceLoginDTO;
 import com.bikeassembly.dto.FaceTemplateDTO;
+import com.bikeassembly.dto.HomePreferenceDTO;
 import com.bikeassembly.entity.SysRole;
 import com.bikeassembly.entity.SysUser;
 import com.bikeassembly.mapper.SysRoleMapper;
@@ -14,6 +16,15 @@ import com.bikeassembly.result.Result;
 import com.bikeassembly.service.RefreshTokenService;
 import com.bikeassembly.service.SysUserService;
 import com.bikeassembly.service.FaceAuthService;
+import com.bikeassembly.service.FaceEmbeddingClient;
+import com.bikeassembly.service.FaceEventService;
+import com.bikeassembly.vo.FaceEventVO;
+import com.bikeassembly.service.UserHomePreferenceService;
+import com.bikeassembly.dto.FaceDetectionDTO;
+import com.bikeassembly.vo.FaceDetectionVO;
+import com.bikeassembly.vo.FaceTemplateDetailVO;
+import com.bikeassembly.vo.HomePreferenceVO;
+import com.bikeassembly.vo.FaceReadinessVO;
 import com.bikeassembly.utils.JwtUtil;
 import com.bikeassembly.vo.UserLoginVO;
 import com.bikeassembly.vo.UserProfileVO;
@@ -25,6 +36,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -55,6 +67,12 @@ public class AppUserController {
     private JwtUtil jwtUtil;
     @Autowired
     private FaceAuthService faceAuthService;
+    @Autowired
+    private FaceEmbeddingClient faceEmbeddingClient;
+    @Autowired
+    private FaceEventService faceEventService;
+    @Autowired
+    private UserHomePreferenceService homePreferenceService;
 
     /**
      * 微信小程序登录。
@@ -88,13 +106,30 @@ public class AppUserController {
         return Result.success(faceAuthService.login(dto, JwtUtil.CLIENT_TYPE_APP));
     }
 
+    @PostMapping("/face-challenge")
+    public Result<Map<String, String>> faceChallenge() {
+        return Result.success(faceAuthService.issueChallenge());
+    }
+
+    @PostMapping("/face-detection")
+    public Result<FaceDetectionVO> faceDetection(@RequestBody @Valid FaceDetectionDTO dto) {
+        return Result.success(faceEmbeddingClient.detect(dto.getImageBase64()));
+    }
+
+    @GetMapping("/face-template/detail")
+    public Result<FaceTemplateDetailVO> ownFaceDetail() {
+        return Result.success(faceAuthService.detail(BaseContext.getCurrentId()));
+    }
+
     @PostMapping("/face-template")
+    @OperLog(module = "账号隐私", operType = "注册人脸模板")
     public Result<Void> registerOwnFace(@RequestBody @Valid FaceTemplateDTO dto) {
         faceAuthService.register(BaseContext.getCurrentId(), dto);
         return Result.success();
     }
 
     @org.springframework.web.bind.annotation.DeleteMapping("/face-template")
+    @OperLog(module = "账号隐私", operType = "撤销人脸模板")
     public Result<Void> revokeOwnFace() {
         faceAuthService.revoke(BaseContext.getCurrentId());
         return Result.success();
@@ -103,6 +138,21 @@ public class AppUserController {
     @GetMapping("/face-template")
     public Result<Boolean> ownFaceStatus() {
         return Result.success(faceAuthService.isRegistered(BaseContext.getCurrentId()));
+    }
+
+    @GetMapping("/face-readiness")
+    public Result<Boolean> faceReadiness() {
+        return Result.success(faceAuthService.isConfigured());
+    }
+
+    @GetMapping("/face-readiness/detail")
+    public Result<com.bikeassembly.vo.FaceEnrollmentReadinessVO> faceReadinessDetail() {
+        return Result.success(faceAuthService.publicReadiness());
+    }
+
+    @GetMapping("/face-events")
+    public Result<List<FaceEventVO>> ownFaceEvents() {
+        return Result.success(faceEventService.recent(BaseContext.getCurrentId()));
     }
 
     /**
@@ -164,6 +214,16 @@ public class AppUserController {
         return Result.success(vo);
     }
 
+    @GetMapping("/home-preference")
+    public Result<HomePreferenceVO> homePreference() {
+        return Result.success(homePreferenceService.get(BaseContext.getCurrentId()));
+    }
+
+    @PutMapping("/home-preference")
+    public Result<HomePreferenceVO> saveHomePreference(@RequestBody @Valid HomePreferenceDTO dto) {
+        return Result.success(homePreferenceService.save(BaseContext.getCurrentId(), dto));
+    }
+
     /**
      * POST /app/user/refresh-token
      * 使用 Refresh Token 刷新 Access Token。
@@ -202,8 +262,8 @@ public class AppUserController {
                 String tokenJti = jwtUtil.getTokenJti(tokenHeader);
                 String clientType = jwtUtil.getClientType(tokenHeader);
                 if (JwtUtil.CLIENT_TYPE_APP.equals(clientType)) {
-                    sysUserService.logout(tokenJti);
-                    log.info("App用户安全退出：tokenJti={}", tokenJti);
+                    sysUserService.logout(tokenHeader);
+                    log.info("App用户安全退出");
                 }
             } catch (Exception e) {
                 // Token 无效或已过期，仍然返回成功（幂等退出）

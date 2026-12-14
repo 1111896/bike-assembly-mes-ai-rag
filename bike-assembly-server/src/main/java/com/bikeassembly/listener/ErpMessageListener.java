@@ -10,6 +10,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.amqp.support.AmqpHeaders;
+import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -36,7 +38,7 @@ public class ErpMessageListener {
     private final ErpSyncLogService erpSyncLogService;
 
     @RabbitListener(queues = MessageQueueConstant.ERP_QUEUE)
-    public void handleErpSyncMessage(ErpSyncMessageDTO message) {
+    public void handleErpSyncMessage(ErpSyncMessageDTO message, @Header(value = AmqpHeaders.CORRELATION_ID, required = false) String eventId) {
         log.info(">>> [ERP消息] 收到同步消息: bizType={}, bizId={}, direction={}, time={}",
                 message.getBizType(), message.getBizId(), message.getDirection(), message.getCreateTime());
 
@@ -47,7 +49,7 @@ public class ErpMessageListener {
             log.warn("ERP消息 bizId 非法，跳过：bizId={}", message.getBizId());
             return;
         }
-        boolean first = consumeLogService.tryConsume("ERP_SYNC", aggregateId, null,
+        boolean first = consumeLogService.tryConsume(eventId, "ERP_SYNC", aggregateId, null,
                 message.getEventType(), message.getCreateTime(), message);
         if (!first) {
             log.debug("重复ERP同步消息，跳过业务处理: bizType={}, bizId={}",
